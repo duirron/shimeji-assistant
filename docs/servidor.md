@@ -42,9 +42,24 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 | `SKILL_ID` | `amzn1.ask.skill....` | Liga a Alexa (veja abaixo) |
 | `DEFAULT_PEER` | `casa` | Computador da Alexa quando você não diz qual |
 | `SENHA` | | Para escolher a senha dos Aizens, em vez da gerada |
+| `PAINEL_SENHA` | | Senha do painel (/painel), em vez da gerada |
 | `TOKEN` | | Chave interna que os Aizens recebem ao entrar com a senha (gerada sozinha) |
 
 O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
+
+## Painel dos Aizens
+
+Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados, com nome, se está ligado agora, último contato e desde quando ele existe. Cada um tem três botões:
+
+| Botão | O que faz |
+| --- | --- |
+| **Desativar** | Bloqueia aquele Aizen na hora. Ele avisa no balão "Este Aizen foi desativado no painel do servidor" e fica sem servidor, sem mensagens, comandos ou avisos. Nem com a senha ele consegue entrar de novo |
+| **Reativar** | Devolve o acesso. Ele volta sozinho em até 5 minutos, sem pedir nada |
+| **Remover** | Apaga o Aizen do servidor e invalida a chave dele. Para voltar, ele precisa entrar de novo com a senha (botão direito > Conectar ao servidor) |
+
+O painel tem **senha própria** (`PAINEL_SENHA`), diferente da senha dos Aizens. Assim, quem só tem a senha dos Aizens (por exemplo, quem usa o PC de casa) não consegue mexer no painel. Se você não definir uma, ela é gerada e aparece no log do hub.
+
+Por que dá para bloquear um só: cada Aizen recebe **a própria chave** quando entra com a senha. O servidor guarda só um resumo (hash) de cada chave. Desativar ou remover um não afeta os outros.
 
 ## Ligar o PC de casa (Wake-on-LAN)
 

@@ -8,6 +8,7 @@ services:
     restart: unless-stopped
     environment:
       - SENHA=${SENHA:-}
+      - PAINEL_SENHA=${PAINEL_SENHA:-}
       - TOKEN=${TOKEN:-}
       - NOTIFY_PEERS=${NOTIFY_PEERS:-}
       - COOLIFY_URL=${COOLIFY_URL:-}

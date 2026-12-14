@@ -1,5 +1,7 @@
 === Unreleased ===
 
+- New: panel of the Aizens on the hub (/painel, with its own password PAINEL_SENHA): lists every installed Aizen (online, last contact, since when) and deactivates, reactivates or removes each one. Every Aizen now gets its own key when it joins with the password (only its hash is kept), so one can be blocked without touching the others; the Aizen says in its bubble when it was deactivated or removed.
+
 - New: the Shimeji as an assistant. It runs short requests from a fixed list (time, date, open AnyDesk, lock the computer, come to the cursor, open programs and sites set in notify.properties) and answers in its speech bubble. Ask by typing ("Ask Something..." in its right-click menu) or by voice.
 - New: voice commands ("Listen to Voice Commands" in the right-click menu): "Aizen, que horas são?". Recognized offline by Vosk with a small Portuguese model downloaded once (32 MB, SHA-256 checked); no sound leaves the computer.
 - New: commands between computers through your server ("Aizen, abre o acesso remoto em casa"). Every Shimeji-ee connects to the Aizen hub by itself, only outgoing over HTTPS (long polling): nothing to install or open on the computers. Set up from the right-click menu ("Connect to the Server...") with the server's password; the access token is kept encrypted with it (PBKDF2 + AES-GCM) and the password is asked every time Shimeji-ee opens, so a copied settings file or installer is useless without it. Only the actions in servidor.permitir run. The local API accepts connections from this computer only.

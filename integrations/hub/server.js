@@ -15,7 +15,9 @@
 // Environment:
 //   SENHA          the password typed in the Aizens to join. Empty: one is made on the
 //                  first start, saved in /data and shown in the log.
-//   TOKEN          the secret the Aizens get with the password (default: made and saved in /data)
+//   TOKEN          internal secret between the hub and the wol service (default: made in /data)
+//   PAINEL_SENHA   password of the web panel (/painel) where the Aizens are listed and can be
+//                  deactivated or removed. Empty: one is made, saved in /data and shown in the log.
 //   NOTIFY_PEERS   computers that hear about builds, "trabalho,casa" (default: all)
 //   COOLIFY_URL    for example http://host.docker.internal:8000
 //   COOLIFY_TOKEN  Coolify API token (Keys & Tokens > API tokens), read access is enough
@@ -102,7 +104,6 @@ function loadToken() {
   const file = path.join(DATA_DIR, 'token');
   if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(20).toString('hex'), { mode: 0o600 });
   const token = fs.readFileSync(file, 'utf8').trim();
-  console.log(`Token of your Aizens (servidor.token): ${token}`);
   return token;
 }
 
@@ -112,12 +113,33 @@ function sameToken(given) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function hash(text) {
+  return crypto.createHash('sha256').update(String(text)).digest('hex');
+}
+
+/**
+ * Every Aizen has its own key, given by /login: the panel can deactivate or remove one
+ * without touching the others. Only a hash of each key is kept. The internal TOKEN is
+ * accepted too (scripts on the server).
+ */
 function requireToken(req, res, next) {
   const header = req.get('authorization') || '';
-  if (!header.startsWith('Bearer ') || !sameToken(header.slice(7).trim())) {
-    return res.status(401).json({ ok: false, resposta: 'Token errado.' });
+  const given = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (given && sameToken(given)) {
+    req.deviceName = '';
+    return next();
   }
-  next();
+  const keyHash = given ? hash(given) : '';
+  for (const [name, known] of devices) {
+    if (keyHash && known.keyHash === keyHash) {
+      if (known.disabled) {
+        return res.status(403).json({ ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
+      }
+      req.deviceName = name;
+      return next();
+    }
+  }
+  return res.status(401).json({ ok: false, removido: true, resposta: 'Este Aizen não está mais no servidor.' });
 }
 
 function cleanName(name) {
@@ -126,7 +148,7 @@ function cleanName(name) {
 
 // ---------------------------------------------------------------- the computers
 
-/** name -> { lastSeen, mac, queue: [command], waiting: response|null } ; mac is kept on disk */
+/** name -> { lastSeen, mac, keyHash, disabled, createdAt, queue, waiting, wakeWatchers } */
 const devices = new Map();
 const pendingReplies = new Map(); // command id -> resolve(reply)
 const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
@@ -134,7 +156,10 @@ const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
 function loadDevices() {
   try {
     for (const [name, info] of Object.entries(JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8')))) {
-      devices.set(name, { lastSeen: 0, mac: info.mac || '', queue: [], waiting: null, wakeWatchers: [] });
+      devices.set(name, {
+        lastSeen: info.lastSeen || 0, mac: info.mac || '', keyHash: info.keyHash || '', disabled: Boolean(info.disabled),
+        createdAt: info.createdAt || Date.now(), queue: [], waiting: null, wakeWatchers: [],
+      });
     }
   } catch {
     // first start
@@ -143,22 +168,36 @@ function loadDevices() {
 
 function saveDevices() {
   const data = {};
-  for (const [name, device] of devices) data[name] = { mac: device.mac };
+  for (const [name, known] of devices) {
+    data[name] = { mac: known.mac, keyHash: known.keyHash, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
+  }
   fs.writeFile(DEVICES_FILE, JSON.stringify(data, null, 2), () => {});
 }
 
 function device(name) {
-  if (!devices.has(name)) devices.set(name, { lastSeen: 0, mac: '', queue: [], waiting: null, wakeWatchers: [] });
+  if (!devices.has(name)) {
+    devices.set(name, { lastSeen: 0, mac: '', keyHash: '', disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
+  }
   return devices.get(name);
 }
 
 function isOnline(name) {
   const known = devices.get(name);
-  return Boolean(known && (known.waiting || Date.now() - known.lastSeen < ONLINE_MS));
+  return Boolean(known && !known.disabled && (known.waiting || Date.now() - known.lastSeen < ONLINE_MS));
 }
 
+/** The active Aizens (deactivated ones are hidden from the others). */
 function names() {
-  return [...devices.keys()].sort();
+  return [...devices].filter(([, known]) => !known.disabled && known.keyHash).map(([name]) => name).sort();
+}
+
+/** Ends the waiting /poll of an Aizen with this status (deactivated, removed). */
+function kick(name, status, body) {
+  const known = devices.get(name);
+  if (!known || !known.waiting) return;
+  clearTimeout(known.waiting.timer);
+  known.waiting.res.status(status).json(body);
+  known.waiting = null;
 }
 
 /** Hands the waiting /poll of a computer its queued commands. */
@@ -196,6 +235,7 @@ function command(name, body, timeoutMs = 12000) {
 
 /** A notice for a computer that does not need an answer (kept while it is offline for a while). */
 function notice(name, body) {
+  if (!devices.has(cleanName(name)) || devices.get(cleanName(name)).disabled) return;
   const known = device(cleanName(name));
   known.queue.push({ id: crypto.randomUUID(), ...body });
   if (known.queue.length > 50) known.queue.splice(0, known.queue.length - 50);
@@ -386,14 +426,25 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
     console.log(`Wrong password from ${address} (${cleanName(req.body?.nome) || 'no name'})`);
     return res.status(401).json({ ok: false, resposta: 'Senha errada.' });
   }
-  console.log(`${cleanName(req.body?.nome) || 'A computer'} joined with the password`);
-  res.json({ ok: true, token: TOKEN });
+  const name = cleanName(req.body?.nome);
+  if (!name) return res.status(400).json({ ok: false, resposta: 'Falta o nome do computador.' });
+  const known = device(name);
+  if (known.disabled) {
+    return res.status(403).json({ ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
+  }
+  // A key only for this Aizen (a new one replaces the old: the old installation stops)
+  const key = crypto.randomBytes(24).toString('hex');
+  kick(name, 401, { ok: false, removido: true, resposta: 'Este Aizen entrou de novo em outro lugar.' });
+  known.keyHash = hash(key);
+  saveDevices();
+  console.log(`${name} joined with the password`);
+  res.json({ ok: true, token: key });
 });
 
 // A computer waits here for commands
 app.get('/poll', requireToken, (req, res) => {
-  const name = cleanName(req.query.nome);
-  if (!name) return res.status(400).json({ ok: false, resposta: 'Falta o nome do computador.' });
+  const name = req.deviceName; // from its key, never from the request
+  if (!name) return res.status(400).json({ ok: false, resposta: 'Só um Aizen pode esperar comandos.' });
   const known = device(name);
   const wasOnline = isOnline(name);
   known.lastSeen = Date.now();
@@ -452,8 +503,8 @@ app.post('/reply', requireToken, express.json({ limit: '16kb' }), (req, res) => 
 // A computer (or a script) asks another one to do something
 app.post('/send', requireToken, express.json({ limit: '16kb' }), async (req, res) => {
   const to = cleanName(req.body?.para);
-  const body = { acao: String(req.body?.acao || ''), de: String(req.body?.de || ''), texto: req.body?.texto ? String(req.body.texto) : '' };
-  if (!devices.has(to)) return res.json({ ok: false, resposta: `Não conheço o computador ${to}.` });
+  const body = { acao: String(req.body?.acao || ''), de: req.deviceName || String(req.body?.de || ''), texto: req.body?.texto ? String(req.body.texto) : '' };
+  if (!devices.has(to) || devices.get(to).disabled) return res.json({ ok: false, resposta: `Não conheço o computador ${to}.` });
   const reply = await command(to, body);
   if (reply === null) {
     const hint = devices.get(to)?.mac ? ` Peça "liga o computador ${to}".` : '';
@@ -467,7 +518,7 @@ app.get('/computadores', requireToken, (_req, res) => res.json({ ok: true, compu
 app.get('/status', requireToken, async (_req, res) => res.json({ ok: true, resposta: await serverStatus() }));
 
 app.post('/wake', requireToken, express.json({ limit: '4kb' }), async (req, res) => {
-  res.json({ ok: true, resposta: await wake(req.body?.computador, req.body?.de) });
+  res.json({ ok: true, resposta: await wake(req.body?.computador, req.deviceName || req.body?.de) });
 });
 
 if (SKILL_ID) {
@@ -476,6 +527,8 @@ if (SKILL_ID) {
 }
 
 loadDevices();
+setInterval(saveDevices, 60 * 1000);
+require('./panel').mount(app, { devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir: DATA_DIR });
 app.listen(PORT, () => {
   console.log(`Aizen hub on ${PORT}; known computers: ${names().join(', ') || 'none yet'}; Alexa ${SKILL_ID ? 'on' : 'off'}`);
   if (COOLIFY_URL && COOLIFY_TOKEN) {

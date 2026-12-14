@@ -46,6 +46,12 @@ final class ServerLink
 
         /** The names of the computers the server knows changed. */
         void computers( List<String> names );
+
+        /**
+         * The server's panel deactivated this Aizen (it keeps trying, for when it is
+         * reactivated) or removed it (it stops).
+         */
+        void lostAccess( boolean removed, String message );
     }
 
     private final String url;
@@ -61,6 +67,7 @@ final class ServerLink
     } );
 
     private volatile boolean running;
+    private boolean deactivated;
     private List<String> computers = List.of( );
 
     ServerLink( final String url, final String token, final String name, final Handler handler )
@@ -112,11 +119,24 @@ final class ServerLink
                 final HttpResponse<String> response = http.send( request, HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
                 if( response.statusCode( ) == 401 )
                 {
-                    log.warning( "The server refused the token (servidor.token): retrying in a minute" );
+                    log.warning( "This Aizen was removed from the server" );
+                    running = false;
+                    handler.lostAccess( true, message( response.body( ), "Este Aizen foi removido do servidor." ) );
+                    return;
+                }
+                if( response.statusCode( ) == 403 )
+                {
+                    if( !deactivated )
+                    {
+                        log.warning( "This Aizen was deactivated in the server's panel" );
+                        deactivated = true;
+                        handler.lostAccess( false, message( response.body( ), "Este Aizen foi desativado no painel do servidor." ) );
+                    }
                     connected = false;
-                    Thread.sleep( 60_000 );
+                    Thread.sleep( 5 * 60_000 ); // until it is reactivated
                     continue;
                 }
+                deactivated = false;
                 if( response.statusCode( ) != 200 )
                 {
                     throw new java.io.IOException( "HTTP " + response.statusCode( ) );
@@ -309,6 +329,18 @@ final class ServerLink
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static String message( final String body, final String fallback )
+    {
+        try
+        {
+            return JsonParser.parseString( body ).getAsJsonObject( ).get( "resposta" ).getAsString( );
+        }
+        catch( final RuntimeException e )
+        {
+            return fallback;
+        }
+    }
 
     private static String string( final JsonObject json, final String key )
     {

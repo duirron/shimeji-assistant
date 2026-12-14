@@ -139,6 +139,28 @@ public final class Assistant
             {
                 setPeers( names );
             }
+
+            @Override
+            public void lostAccess( final boolean removed, final String message )
+            {
+                setPeers( List.of( ) );
+                if( removed )
+                {
+                    try
+                    {
+                        config.set( "servidor.token.cifrado", "" ); // that key is no good anymore
+                    }
+                    catch( final IOException e )
+                    {
+                        log.log( Level.WARNING, "Could not clear the server key", e );
+                    }
+                    say( message, "Para entrar de novo: botão direito em mim > Conectar ao servidor." );
+                }
+                else
+                {
+                    say( message, "Fico sem o servidor até ser reativado no painel." );
+                }
+            }
         } );
     }
 
