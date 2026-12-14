@@ -79,6 +79,8 @@ public final class Assistant
     /** The other computers connected to the same server; changes while running. */
     private volatile List<RemotePeer> peers = List.of( );
     private final Set<String> remoteAllowed = new LinkedHashSet<>( );
+    /** Programs and sites from abrir.* in the settings: id -> name shown in the menu. */
+    private final Map<String, String> customOpens = new LinkedHashMap<>( );
     private final NotifyConfig config;
     private final Reminders reminders;
     private final Agenda agenda;
@@ -773,6 +775,7 @@ public final class Assistant
             }
             phrases.add( id );
             add( id, "abre " + id, phrases, args -> open( target, id ) );
+            customOpens.put( id, id );
         }
     }
 
@@ -1184,6 +1187,64 @@ public final class Assistant
     }
 
     // ---------------------------------------------------------------- typed requests
+
+    // ---------------------------------------------------------------- right-click menu
+
+    /** A request from the "Assistente" menu: the same as saying it; the answer comes in a bubble. */
+    static void runFromMenu( final String text )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant == null || LockService.isBusy( ) )
+            {
+                return;
+            }
+            final Reply reply = assistant.request( text );
+            if( reply == null )
+            {
+                say( "Não consegui fazer isso.", null );
+            }
+            else if( !reply.text( ).isEmpty( ) )
+            {
+                say( reply.text( ), null );
+            }
+        } );
+    }
+
+    /** A menu item that needs a text (a message, a reminder): the bubble asks it first. */
+    static void askFromMenu( final Mascot mascot, final String question, final String prefix )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant == null || assistant.chat != null || LockService.isBusy( ) )
+            {
+                return;
+            }
+            assistant.openChat( mascot, false );
+            if( assistant.chat == null )
+            {
+                return;
+            }
+            assistant.chat.setOnCancel( assistant::closeChat );
+            assistant.chat.ask( question, false, "", answer ->
+                    assistant.answerTyped( answer.isBlank( ) ? null : assistant.request( prefix + answer.strip( ) ) ) );
+        } );
+    }
+
+    /** The other computers connected to the server right now. */
+    static List<RemotePeer> currentPeers( )
+    {
+        final Assistant assistant = get( );
+        return assistant == null ? List.of( ) : assistant.peers;
+    }
+
+    static Map<String, String> customOpens( )
+    {
+        final Assistant assistant = get( );
+        return assistant == null ? Map.of( ) : assistant.customOpens;
+    }
 
     /** Opens the shimeji's speech bubble to type a request (right-click menu). */
     public static void askTyped( final Mascot mascot )

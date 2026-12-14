@@ -566,20 +566,8 @@ public class Mascot
             popup.add( new JSeparator( ) );
         }
 
-        // Assistant: type a request, or switch the voice commands on or off
-        final JMenuItem askMenu = new JMenuItem( languageBundle.getString( "AssistantAsk" ) );
-        askMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.askTyped( Mascot.this ) );
-        popup.add( askMenu );
-        final JMenuItem serverMenu = new JMenuItem( languageBundle.getString( "ServerConnect" ) );
-        serverMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.setupServer( Mascot.this ) );
-        popup.add( serverMenu );
-        if( com.group_finity.mascot.assistant.Assistant.isVoiceSupported( ) )
-        {
-            final JCheckBoxMenuItem voiceMenu = new JCheckBoxMenuItem( languageBundle.getString( "VoiceCommands" ),
-                                                                       com.group_finity.mascot.assistant.Assistant.isVoiceEnabled( ) );
-            voiceMenu.addItemListener( event -> com.group_finity.mascot.assistant.Assistant.setVoiceEnabled( voiceMenu.isSelected( ) ) );
-            popup.add( voiceMenu );
-        }
+        // Assistant: everything the voice commands do, as a submenu
+        popup.add( com.group_finity.mascot.assistant.AssistantMenu.build( Mascot.this ) );
         popup.add( new JSeparator( ) );
         popup.add( closeMenu );
 

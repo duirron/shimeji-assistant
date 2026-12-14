@@ -1,0 +1,111 @@
+package com.group_finity.mascot.assistant;
+
+import java.util.List;
+import java.util.Map;
+
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+
+import com.group_finity.mascot.Mascot;
+import com.sun.jna.Platform;
+
+/**
+ * The "Assistente" submenu of the shimeji's right-click menu: everything the voice commands
+ * do, as menu items. Each item runs the same request as the spoken phrase.
+ */
+public final class AssistantMenu
+{
+    private AssistantMenu( )
+    {
+    }
+
+    public static JMenu build( final Mascot mascot )
+    {
+        final JMenu menu = new JMenu( "Assistente" );
+
+        item( menu, "Pedir algo... (digitar)", ( ) -> Assistant.askTyped( mascot ) );
+        menu.addSeparator( );
+
+        item( menu, "Que horas são?", say( "que horas são" ) );
+        item( menu, "Que dia é hoje?", say( "que dia é hoje" ) );
+        item( menu, "O que eu tenho hoje? (agenda)", say( "o que eu tenho hoje" ) );
+        item( menu, "Qual a próxima reunião?", say( "qual é a minha próxima reunião" ) );
+
+        final JMenu reminders = new JMenu( "Lembretes" );
+        item( reminders, "Novo lembrete...", ( ) -> Assistant.askFromMenu( mascot,
+                "Me lembra de quê e quando?\n(ex.: em 20 minutos de ligar pro cliente,\nàs 15:30 de buscar o carro)", "me lembra " ) );
+        item( reminders, "Meus lembretes", say( "quais são os meus lembretes" ) );
+        item( reminders, "Apagar todos", say( "apaga os lembretes" ) );
+        menu.add( reminders );
+
+        final JMenu focus = new JMenu( "Modo foco" );
+        item( focus, "25 minutos", say( "modo foco 25 minutos" ) );
+        item( focus, "50 minutos", say( "modo foco 50 minutos" ) );
+        item( focus, "1 hora", say( "modo foco 1 hora" ) );
+        item( focus, "Encerrar o foco", say( "fim do foco" ) );
+        menu.add( focus );
+        menu.addSeparator( );
+
+        item( menu, "Abrir o AnyDesk", say( "abre o anydesk" ) );
+        if( Platform.isWindows( ) )
+        {
+            item( menu, "Travar o computador", say( "trava o computador" ) );
+        }
+        item( menu, "Como está o computador?", say( "como está o computador" ) );
+        item( menu, "Como está o servidor?", say( "como está o servidor" ) );
+        item( menu, "Vem aqui", say( "vem aqui" ) );
+        for( final Map.Entry<String, String> open : Assistant.customOpens( ).entrySet( ) )
+        {
+            item( menu, "Abrir " + open.getValue( ), say( open.getKey( ) ) );
+        }
+        menu.addSeparator( );
+
+        // The other computers connected to the server
+        final JMenu others = new JMenu( "Outros computadores" );
+        final List<RemotePeer> peers = Assistant.currentPeers( );
+        if( peers.isEmpty( ) )
+        {
+            final JMenuItem none = new JMenuItem( "Nenhum outro computador conectado" );
+            none.setEnabled( false );
+            others.add( none );
+        }
+        for( final RemotePeer peer : peers )
+        {
+            final String where = peer.mainSpoken( );
+            final JMenu computer = new JMenu( peer.name( ) );
+            item( computer, "Mandar mensagem...", ( ) -> Assistant.askFromMenu( mascot,
+                    "O que eu digo para " + peer.name( ) + "?", "manda mensagem " + where + ": " ) );
+            item( computer, "Chamar", say( "chama " + where ) );
+            item( computer, "Como está?", say( "como está o computador " + where ) );
+            item( computer, "Abrir o AnyDesk lá", say( "abre o anydesk " + where ) );
+            item( computer, "Travar lá", say( "trava o computador " + where ) );
+            item( computer, "Ligar (pelo servidor)", say( "liga o computador " + where ) );
+            others.add( computer );
+        }
+        menu.add( others );
+        menu.addSeparator( );
+
+        if( Assistant.isVoiceSupported( ) )
+        {
+            final JCheckBoxMenuItem voice = new JCheckBoxMenuItem( "Escutar comandos de voz", Assistant.isVoiceEnabled( ) );
+            voice.addItemListener( event -> Assistant.setVoiceEnabled( voice.isSelected( ) ) );
+            menu.add( voice );
+        }
+        item( menu, "Conectar ao servidor...", ( ) -> Assistant.setupServer( mascot ) );
+        item( menu, "O que você sabe fazer?", say( "ajuda" ) );
+        return menu;
+    }
+
+    private static Runnable say( final String request )
+    {
+        return ( ) -> Assistant.runFromMenu( request );
+    }
+
+    private static void item( final JMenu menu, final String label, final Runnable action )
+    {
+        final JMenuItem item = new JMenuItem( label );
+        item.addActionListener( event -> action.run( ) );
+        menu.add( item );
+    }
+}

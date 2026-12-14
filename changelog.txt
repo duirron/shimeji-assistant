@@ -1,5 +1,7 @@
 === Unreleased ===
 
+- New: "Assistente" submenu in the Shimeji's right-click menu with every voice command as a menu item, and for each other connected computer: send a message, call, status, open AnyDesk, lock, wake up.
+
 - Without the server password the Shimeji is not stuck: a question unanswered for a minute closes and it walks again, and it asks the password again every few minutes (servidor.lembrar.minutos, 5 by default) until it is connected, also after Esc or 5 wrong passwords. The voice question keeps the last answer when nobody answers.
 
 - New: panel of the Aizens on the hub (/painel, with its own password PAINEL_SENHA): lists every installed Aizen (online, last contact, since when) and deactivates, reactivates or removes each one. Every Aizen now gets its own key when it joins with the password (only its hash is kept), so one can be blocked without touching the others; the Aizen says in its bubble when it was deactivated or removed.
