@@ -32,20 +32,22 @@ Na pasta do projeto, rode:
 build.cmd instalador
 ```
 
-Ele cria `target\Shimeji-ee-instalador.zip`, com uns 80 MB.
+Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `target\Shimeji-ee-instalador.zip`, com o mesmo conteúdo. Leva uns minutos: o empacotamento do .exe (feito pelo IExpress, que vem no Windows) é lento.
 
 - O zip já traz o Java dentro, então lá não precisa instalar Java.
 - Também traz **o endereço do seu servidor**, copiado do seu computador. Ele **não** leva a senha nem a chave de acesso: sem a senha, o zip não entra no servidor.
 
 ## 3. Instalar no outro computador
 
-1. Copie o zip para lá (pendrive, Drive, WhatsApp...).
-2. Botão direito no zip > **Extrair tudo**.
-3. Dois cliques em **Instalar.cmd**.
+1. Mande o **`Aizen.exe`** (Google Drive, pendrive... O WhatsApp e o Gmail costumam bloquear .exe; nesse caso, mande o zip).
+2. Dois cliques no `Aizen.exe`. Ele se abre sozinho, instala e abre o Aizen.
+   - Como o .exe não tem assinatura digital, o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações > Executar assim mesmo**.
+   - Com o zip: botão direito > **Extrair tudo** e dois cliques em **Instalar.cmd**.
+3. O Aizen pergunta se quer que ele ouça o microfone (comandos de voz).
 4. O Aizen abre e, depois de uns segundos, pergunta no balão: "Qual nome eu uso para este computador?". Ela responde, por exemplo, `ana`.
 5. Em seguida ele pede a senha do servidor. Você passa a senha para ela pessoalmente.
 
-Pronto: ele está conectado, e pede a senha toda vez que abrir. Fica no Menu Iniciar, abre sozinho com o Windows e não precisa de administrador. Para atualizar, gere um zip novo e rode o `Instalar.cmd` de novo: as configurações são mantidas.
+Pronto: ele está conectado. Toda vez que abrir, ele pergunta primeiro se deve ouvir o microfone e depois pede a senha. Fica no Menu Iniciar, abre sozinho com o Windows e não precisa de administrador. Para atualizar, gere um zip novo e rode o `Instalar.cmd` de novo: as configurações são mantidas.
 
 ## Usar
 
@@ -62,6 +64,10 @@ Mensagens passam mesmo no modo foco.
 Por voz, a lista de nomes é atualizada sozinha quando um computador novo se conecta.
 
 ## Segurança
+
+- O `Aizen.exe` não leva senha nem chave de acesso, só o endereço do servidor. Se alguém pegar o arquivo, instala o Aizen, mas não entra no servidor sem a senha.
+- Para conferir que o arquivo não foi trocado no caminho, o build gera `target\Aizen.exe.sha256.txt`. No outro PC, `Get-FileHash Aizen.exe` no PowerShell tem que dar o mesmo número.
+- Sem a assinatura digital, o aviso do Windows na primeira vez é normal. Para sumir com ele, seria preciso um certificado de assinatura de código, que é pago.
 
 - Só entra no servidor quem sabe a senha. A chave de acesso fica cifrada com ela em cada computador.
 - Cada computador só executa o que está no seu `servidor.permitir` (padrão: `anydesk,travar,status,mensagem,chamar,aviso`).

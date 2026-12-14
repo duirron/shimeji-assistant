@@ -191,17 +191,11 @@ public final class Assistant
             final Assistant assistant = instance;
             log.log( Level.INFO, "Assistant ready: {0} actions", assistant.actions.size( ) );
             SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
-            if( isVoiceEnabled( ) )
-            {
-                assistant.startVoice( false );
-            }
-            // A server is set: ask the password to connect (the token is kept encrypted with it)
-            if( !assistant.config.get( "servidor.url", "" ).isEmpty( ) )
-            {
-                final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
-                later.setRepeats( false );
-                later.start( );
-            }
+            // The microphone is switched on (or not) by the question asked when it opens
+            // When it opens: voice commands on or off, then the server's password (if a server is set)
+            final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
+            later.setRepeats( false );
+            later.start( );
         }
         catch( final IOException | RuntimeException e )
         {
@@ -260,6 +254,40 @@ public final class Assistant
             final Timer retry = new Timer( 15000, e -> askPasswordAtStart( attempt + 1 ) );
             retry.setRepeats( false );
             retry.start( );
+            return;
+        }
+        // First: listen to the microphone? (the last answer is the button on the left)
+        final boolean wasOn = isVoiceEnabled( );
+        final List<String> options = wasOn ? List.of( "Sim, ouvir", "Não" ) : List.of( "Sim, ouvir", "Não, só texto" );
+        chat.choose( "Oi" + greetingName( ) + "! Quer que eu fique ouvindo o microfone para comandos de voz?\n"
+                     + "(o áudio não sai do computador)", options, choice ->
+        {
+            final boolean listen = choice == 0;
+            Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( listen ) );
+            Main.getInstance( ).saveSettings( );
+            if( listen )
+            {
+                startVoice( false );
+            }
+            else
+            {
+                stopVoice( );
+            }
+            afterVoiceQuestion( listen );
+        } );
+    }
+
+    /** Then the server's password, if a server is set; otherwise the bubble closes. */
+    private void afterVoiceQuestion( final boolean listening )
+    {
+        if( chat == null )
+        {
+            return;
+        }
+        if( config.get( "servidor.url", "" ).isEmpty( ) )
+        {
+            chat.say( listening ? "Tô ouvindo! Me chame de Aizen." : "Tá bom, sem microfone. Pode me pedir digitando." );
+            closeChatLater( 3000 );
             return;
         }
         if( config.get( "servidor.token.cifrado", "" ).isEmpty( ) || machineName( ).isEmpty( ) )

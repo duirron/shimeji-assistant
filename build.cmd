@@ -66,9 +66,26 @@ copy /y "integrations\instalador\LEIA-ME.txt" "%STAGE%\LEIA-ME.txt" >nul
 if exist "target\Shimeji-ee-instalador.zip" del "target\Shimeji-ee-instalador.zip"
 powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\*' -DestinationPath 'target\Shimeji-ee-instalador.zip'"
 if errorlevel 1 exit /b 1
+rem One file to send: Aizen.exe, a self-extracting package made by IExpress (part of Windows)
+rem that unpacks to a temporary folder and runs Instalar.cmd. It holds no password or token.
+set "EXEDIR=%~dp0target\aizen-exe"
+if exist "%EXEDIR%" rmdir /s /q "%EXEDIR%"
+mkdir "%EXEDIR%"
+copy /y "integrations\instalador\Instalar.cmd" "%EXEDIR%\Instalar.cmd" >nul
+powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\Shimeji-ee' -DestinationPath '%EXEDIR%\Shimeji-ee.zip'"
+if errorlevel 1 exit /b 1
+powershell -NoProfile -Command "(Get-Content 'integrations\instalador\aizen.sed.template') -replace '__TARGET__', '%~dp0target\Aizen.exe' -replace '__DIR__', '%EXEDIR%' | Set-Content '%EXEDIR%\aizen.sed' -Encoding ASCII"
+if exist "target\Aizen.exe" del "target\Aizen.exe"
+echo Packing Aizen.exe (takes a couple of minutes)...
+start "" /wait "%SystemRoot%\System32\iexpress.exe" /N /Q "%EXEDIR%\aizen.sed"
+if not exist "target\Aizen.exe" (
+  echo Could not make Aizen.exe.
+  exit /b 1
+)
+powershell -NoProfile -Command "$h = (Get-FileHash 'target\Aizen.exe' -Algorithm SHA256).Hash; Set-Content 'target\Aizen.exe.sha256.txt' ($h + '  Aizen.exe') -Encoding ASCII; Write-Host ('SHA-256: ' + $h)"
 echo.
-echo Installer for another computer: %~dp0target\Shimeji-ee-instalador.zip
-echo Copy it there, unzip it and run Instalar.cmd.
+echo One file to send: %~dp0target\Aizen.exe
+echo (or the zip: %~dp0target\Shimeji-ee-instalador.zip, unzip and run Instalar.cmd)
 exit /b 0
 
 :findjava

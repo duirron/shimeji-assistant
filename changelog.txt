@@ -10,6 +10,8 @@
 - New: Claude Code permission requests through the mascot: a question bubble with Permitir / Negar (POST /ask, integrations/claude-code/claude-ask.ps1), only when you are not in VS Code.
 - New: password lock alarm. A webcam picture of whoever gets the password wrong (trava.foto, kept only on the computer, deleted after some days) and a warning to your phone through ntfy (celular.ntfy); when you come back, the Shimeji tells you about the attempts.
 - New: Aizen hub for Coolify (integrations/hub): announces Coolify builds starting, going up or failing; wakes computers with Wake-on-LAN; tells how the server's apps are doing; Alexa skill endpoint.
+- New: "build.cmd instalador" also makes target\Aizen.exe, a single self-extracting file (IExpress) that installs everything with a double click, with its SHA-256 in Aizen.exe.sha256.txt.
+- When it opens, the Shimeji first asks whether to listen to the microphone, then the server password.
 - New: "build.cmd instalador" makes a zip for another computer with its own Java (Eclipse Temurin 21 JRE), installed by Instalar.cmd without administrator rights.
 - Fixed: the Shimeji no longer stays behind the Windows taskbar or other always-on-top windows (it puts itself back on top every second). The Windows 11 Start menu is still above every program.
 - notify.properties files from older versions get the new sections added by themselves.

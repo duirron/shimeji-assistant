@@ -6,6 +6,16 @@ rem configuracoes.
 setlocal
 cd /d "%~dp0"
 set "INSTALL=%LOCALAPPDATA%\Shimeji-ee"
+set "INTERACTIVE=1"
+
+rem Dentro do Aizen.exe (um arquivo so) os arquivos vem num Shimeji-ee.zip: abre ele primeiro
+if exist "Shimeji-ee.zip" (
+  set "INTERACTIVE="
+  echo Preparando os arquivos...
+  if exist "%TEMP%\aizen-instalacao" rmdir /s /q "%TEMP%\aizen-instalacao"
+  powershell -NoProfile -Command "Expand-Archive -LiteralPath 'Shimeji-ee.zip' -DestinationPath '%TEMP%\aizen-instalacao'"
+  cd /d "%TEMP%\aizen-instalacao"
+)
 
 if not exist "Shimeji-ee\Shimeji-ee.exe" (
   echo Extraia o zip inteiro antes de rodar o Instalar.cmd.
@@ -39,4 +49,12 @@ start "" "%INSTALL%\Shimeji-ee.exe"
 echo.
 echo Pronto! O Shimeji abriu e vai abrir sozinho quando o Windows iniciar.
 echo Tambem esta no Menu Iniciar. As configuracoes ficam em %USERPROFILE%\.shimeji-notify
-pause
+if exist "%TEMP%\aizen-instalacao" (
+  cd /d "%TEMP%"
+  rmdir /s /q "%TEMP%\aizen-instalacao"
+)
+if defined INTERACTIVE (
+  pause
+) else (
+  timeout /t 6 >nul
+)
