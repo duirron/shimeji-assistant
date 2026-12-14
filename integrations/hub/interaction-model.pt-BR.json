@@ -1,0 +1,83 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "assistente aizen",
+      "intents": [
+        {
+          "name": "ComandoIntent",
+          "slots": [
+            { "name": "acao", "type": "ACAO" },
+            { "name": "computador", "type": "COMPUTADOR" }
+          ],
+          "samples": [
+            "{acao}",
+            "{acao} em {computador}",
+            "{acao} na {computador}",
+            "{acao} no {computador}",
+            "{acao} do {computador}",
+            "{acao} da {computador}",
+            "para {acao}",
+            "para {acao} em {computador}",
+            "para {acao} no {computador}",
+            "pra {acao} em {computador}",
+            "pra {acao} no {computador}"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] }
+      ],
+      "types": [
+        {
+          "name": "ACAO",
+          "values": [
+            {
+              "id": "anydesk",
+              "name": {
+                "value": "abrir o acesso remoto",
+                "synonyms": ["abre o acesso remoto", "acesso remoto", "abrir o anydesk", "abre o anydesk", "anydesk", "abrir o any desk", "abre o any desk"]
+              }
+            },
+            {
+              "id": "ligar",
+              "name": {
+                "value": "ligar o computador",
+                "synonyms": ["liga o computador", "ligar", "acordar o computador", "acorda o computador"]
+              }
+            },
+            {
+              "id": "status",
+              "name": {
+                "value": "ver como está o computador",
+                "synonyms": ["como está o computador", "status do computador", "ver o computador"]
+              }
+            },
+            {
+              "id": "servidor",
+              "name": {
+                "value": "ver como está o servidor",
+                "synonyms": ["como está o servidor", "status do servidor", "ver o servidor"]
+              }
+            },
+            {
+              "id": "travar",
+              "name": {
+                "value": "travar o computador",
+                "synonyms": ["trava o computador", "bloquear o computador", "bloqueia o computador", "bloquear a tela", "bloqueia a tela", "travar"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COMPUTADOR",
+          "values": [
+            { "id": "casa", "name": { "value": "casa", "synonyms": ["minha casa", "computador de casa"] } },
+            { "id": "trabalho", "name": { "value": "trabalho", "synonyms": ["escritório", "serviço", "computador do trabalho"] } }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -42,11 +42,50 @@ public final class NotificationCenter
         this.imageForSet = imageForSet;
     }
 
+    /** Focus mode: messages wait here, except the assistant's own answers and personal messages. */
+    private final Deque<Notification> held = new ArrayDeque<>( );
+    private boolean holding;
+
+    /** Starts or ends focus mode; when it ends, the messages kept meanwhile are said. Swing thread. */
+    public void setHolding( final boolean hold )
+    {
+        holding = hold;
+        if( !hold )
+        {
+            waiting.addAll( held );
+            held.clear( );
+            if( !showing )
+            {
+                showNext( );
+            }
+        }
+    }
+
+    /** How many messages focus mode is keeping. Swing thread. */
+    public int heldCount( )
+    {
+        return held.size( );
+    }
+
+    private static boolean passesFocus( final Notification notification )
+    {
+        return switch( notification.source( ) )
+        {
+            case "assistente", "lembrete", "mensagem", "trava" -> true;
+            default -> false;
+        };
+    }
+
     public void post( final Notification notification )
     {
         log.log( Level.INFO, "Notification from {0}: {1}", new Object[ ] { notification.source( ), notification.title( ) } );
         SwingUtilities.invokeLater( ( ) ->
         {
+            if( holding && !passesFocus( notification ) )
+            {
+                held.add( notification );
+                return;
+            }
             waiting.add( notification );
             while( waiting.size( ) > MAX_WAITING )
             {

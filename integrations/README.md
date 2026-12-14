@@ -79,3 +79,33 @@ but only while VS Code is not the focused window. Clicking the bubble brings VS 
 
 If you read Claude's answers somewhere else than VS Code, pass that program instead,
 for example `... claude-hook.ps1 -Editors WindowsTerminal.exe`.
+
+## Commands (`/command`) and Alexa
+
+Besides speaking, the mascot can run one action from a fixed list (open AnyDesk, lock
+the computer, tell the time...), asked by voice, typed in its bubble, sent by the
+Shimeji-ee of another computer through your server, or by Alexa, through the hub in
+[hub/](hub) (see [docs/servidor.md](../docs/servidor.md)). See [docs/assistente.md](../docs/assistente.md).
+
+```
+POST http://127.0.0.1:47321/command
+Authorization: Bearer <token>
+{ "acao": "hora" }
+-> { "ok": true, "resposta": "São 14:16." }
+```
+
+## Questions (`/ask`)
+
+The mascot can ask a question with buttons, without taking the keyboard, and the request
+waits for the answer. [claude-code/claude-ask.ps1](claude-code/claude-ask.ps1) uses it so
+Claude Code asks for permissions through the mascot when you are not in VS Code.
+
+```
+POST http://127.0.0.1:47321/ask
+Authorization: Bearer <token>
+{ "question": "Posso rodar npm test?", "options": ["Sim","Não"], "seconds": 60,
+  "cancelIfForeground": ["Code.exe"] }
+-> { "answer": 0 }        (-1 = no answer, or the user went to one of those programs)
+```
+
+`/notify` also takes `"humor": "feliz"` or `"triste"`, to make the mascot celebrate or sulk.

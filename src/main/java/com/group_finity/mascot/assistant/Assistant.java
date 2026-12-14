@@ -1,0 +1,1212 @@
+package com.group_finity.mascot.assistant;
+
+import java.awt.Desktop;
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.group_finity.mascot.Main;
+import com.group_finity.mascot.Mascot;
+import com.group_finity.mascot.lock.LockService;
+import com.group_finity.mascot.notify.ChatWindow;
+import com.group_finity.mascot.notify.Notification;
+import com.group_finity.mascot.notify.NotificationCenter;
+import com.group_finity.mascot.notify.NotifyConfig;
+import com.group_finity.mascot.notify.NotifyService;
+import com.sun.jna.Platform;
+
+/**
+ * The shimeji as an assistant: it runs short requests, said out loud (see {@link VoiceService}),
+ * typed in its speech bubble or sent by the Shimeji-ee of another computer (through your server),
+ * and answers in its speech bubble.
+ *
+ * Only the actions of a fixed list can run, and another computer can only run the ones
+ * listed in servidor.permitir.
+ */
+public final class Assistant
+{
+    private static final Logger log = Logger.getLogger( Assistant.class.getName( ) );
+
+    /** Setting in conf/settings.properties: listen to the microphone. */
+    private static final String VOICE_SETTING = "VoiceCommands";
+
+    /** What other computers may ask when servidor.permitir is empty. */
+    private static final List<String> DEFAULT_REMOTE = List.of( "anydesk", "travar", "status", "mensagem", "chamar", "aviso" );
+
+    /** Actions that take a few seconds: never run on the Swing thread. */
+    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor" );
+
+    private static final Pattern REMIND_IN = Pattern.compile(
+            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
+    private static final Pattern REMIND_AT = Pattern.compile(
+            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:as|a) (\\d{1,2})(?: (\\d{2}))?(?: horas?)?(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
+    private static final Pattern FOCUS = Pattern.compile(
+            "^(?:modo foco|foco|ativa o modo foco|liga o modo foco)(?: (?:de |por )?(.+?) (minuto|minutos|hora|horas))?$" );
+
+    private static Assistant instance;
+
+    private final Map<String, AssistantAction> actions = new LinkedHashMap<>( );
+    /** The other computers connected to the same server; changes while running. */
+    private volatile List<RemotePeer> peers = List.of( );
+    private final Set<String> remoteAllowed = new LinkedHashSet<>( );
+    private final NotifyConfig config;
+    private final Reminders reminders;
+    private final Agenda agenda;
+    private ServerLink link;
+
+    private VoiceService voice;
+    private ChatWindow chat;
+    private Mascot chatMascot;
+
+    /** Result of a command sent through the API: HTTP status and the shimeji's answer. */
+    public record Result( int status, String reply )
+    {
+    }
+
+    /**
+     * The answer to a request.
+     *
+     * @param text     what the shimeji says now ("" = nothing; the answer comes later in a bubble)
+     * @param followUp when not null, the shimeji asks text as a question and this gets the answer
+     */
+    record Reply( String text, Function<String, String> followUp )
+    {
+        static Reply of( final String text )
+        {
+            return new Reply( text, null );
+        }
+    }
+
+    private Assistant( final NotifyConfig config )
+    {
+        this.config = config;
+        remoteAllowed.addAll( config.getList( "servidor.permitir" ).isEmpty( ) ? DEFAULT_REMOTE : config.getList( "servidor.permitir" ) );
+        reminders = new Reminders( config.getDir( ) );
+        agenda = new Agenda( config.getDir( ) );
+        link = newLink( "" ); // connected once the password is typed
+
+        addBuiltInActions( );
+        addOpenActions( );
+    }
+
+    private String machineName( )
+    {
+        return config.get( "servidor.nome", "" ).toLowerCase( Locale.ROOT );
+    }
+
+    private ServerLink newLink( final String token )
+    {
+        return new ServerLink( config.get( "servidor.url", "" ), token, machineName( ), new ServerLink.Handler( )
+        {
+            @Override
+            public String run( final String action, final AssistantAction.Args args )
+            {
+                return runFromServer( action, args );
+            }
+
+            @Override
+            public void computers( final List<String> names )
+            {
+                setPeers( names );
+            }
+        } );
+    }
+
+    /**
+     * The other computers, and how each is said: "em casa", "pro luiz", "o luiz"...
+     * (computador.<name>.fala in the settings replaces the usual forms).
+     */
+    private void setPeers( final List<String> names )
+    {
+        final List<RemotePeer> list = new ArrayList<>( );
+        for( final String name : names )
+        {
+            final String configured = config.get( "computador." + name + ".fala", "" );
+            final List<String> spoken = new ArrayList<>( );
+            final String forms = configured.isEmpty( ) ? "em %s|no %s|na %s|pro %s|pra %s|o %s|a %s|ao %s|à %s|do %s|da %s" : configured;
+            for( final String form : forms.split( "\\|" ) )
+            {
+                if( !form.isBlank( ) )
+                {
+                    spoken.add( clean( form.replace( "%s", name ) ) );
+                }
+            }
+            list.add( new RemotePeer( name, spoken ) );
+        }
+        peers = List.copyOf( list );
+        log.log( Level.INFO, "Other computers on the server: {0}", names );
+        // The voice recognizer knows only the phrases it was started with
+        synchronized( this )
+        {
+            if( voice != null )
+            {
+                stopVoice( );
+                startVoice( false );
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- start
+
+    /** Starts the assistant (and the voice commands, when switched on). Never throws. */
+    public static synchronized void start( )
+    {
+        if( instance != null )
+        {
+            return;
+        }
+        try
+        {
+            instance = new Assistant( NotifyConfig.load( ) );
+            final Assistant assistant = instance;
+            log.log( Level.INFO, "Assistant ready: {0} actions", assistant.actions.size( ) );
+            SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
+            if( isVoiceEnabled( ) )
+            {
+                assistant.startVoice( false );
+            }
+            // A server is set: ask the password to connect (the token is kept encrypted with it)
+            if( !assistant.config.get( "servidor.url", "" ).isEmpty( ) )
+            {
+                final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
+                later.setRepeats( false );
+                later.start( );
+            }
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            log.log( Level.SEVERE, "Assistant not started", e );
+        }
+    }
+
+    private static synchronized Assistant get( )
+    {
+        return instance;
+    }
+
+    // ---------------------------------------------------------------- connecting to the server
+
+    /** The user's name for the greetings ("Oi Luiz"), or empty. */
+    private static String greetingName( )
+    {
+        final String name = LockService.userName( );
+        return name.isEmpty( ) ? "" : " " + name;
+    }
+
+    /** Opens the bubble for a server conversation, when nothing else is using it; false if not now. */
+    private boolean openServerChat( final Mascot mascot )
+    {
+        if( chat != null || LockService.isBusy( ) )
+        {
+            return false;
+        }
+        openChat( mascot, false );
+        if( chat == null )
+        {
+            return false;
+        }
+        chat.setOnCancel( ( ) ->
+        {
+            chat.setOnCancel( null );
+            chat.say( "Tá bom, fico sem o servidor por enquanto.\nPara conectar depois: botão direito em mim > Conectar ao servidor." );
+            closeChatLater( 5000 );
+        } );
+        return true;
+    }
+
+    /**
+     * When Shimeji-ee opens: "Oi Luiz, digita sua senha para acessar o servidor". The token is
+     * kept encrypted with that password, so without it there is no connection to the server.
+     * Waits while the password lock is asking its own password.
+     */
+    private void askPasswordAtStart( final int attempt )
+    {
+        if( attempt > 20 )
+        {
+            return;
+        }
+        if( !openServerChat( null ) )
+        {
+            final Timer retry = new Timer( 15000, e -> askPasswordAtStart( attempt + 1 ) );
+            retry.setRepeats( false );
+            retry.start( );
+            return;
+        }
+        if( config.get( "servidor.token.cifrado", "" ).isEmpty( ) || machineName( ).isEmpty( ) )
+        {
+            askJoin( config.get( "servidor.url", "" ), 1 ); // first time on this computer
+        }
+        else
+        {
+            askUnlock( 1 );
+        }
+    }
+
+    private void askUnlock( final int tries )
+    {
+        chat.ask( "Oi" + greetingName( ) + ", digita sua senha para acessar o servidor, por favor.", true, "", password ->
+        {
+            chat.say( "Conferindo..." );
+            CompletableFuture.supplyAsync( ( ) ->
+            {
+                try
+                {
+                    return TokenVault.unlock( config.get( "servidor.token.cifrado", "" ), password );
+                }
+                catch( final java.security.GeneralSecurityException e )
+                {
+                    log.log( Level.WARNING, "Could not read the encrypted token", e );
+                    return null;
+                }
+            } ).thenAccept( token -> SwingUtilities.invokeLater( ( ) ->
+            {
+                if( chat == null )
+                {
+                    return;
+                }
+                if( token != null )
+                {
+                    connect( token );
+                    chat.say( "Pronto, conectado ao servidor!" );
+                    closeChatLater( 2500 );
+                }
+                else if( tries >= 5 )
+                {
+                    chat.say( "Senha errada de novo. Fico sem o servidor.\nPara tentar depois: botão direito > Conectar ao servidor." );
+                    closeChatLater( 5000 );
+                }
+                else
+                {
+                    chat.say( "Senha errada." );
+                    final Timer again = new Timer( 1500, e -> askUnlock( tries + 1 ) );
+                    again.setRepeats( false );
+                    again.start( );
+                }
+            } ) );
+        } );
+    }
+
+    /**
+     * First time on a computer (or "Conectar ao servidor..."): the name of this computer,
+     * then the server's password; the server gives the token, kept encrypted with the password.
+     */
+    private void askJoin( final String url, final int tries )
+    {
+        if( machineName( ).isEmpty( ) )
+        {
+            final String suggestion = System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT );
+            chat.ask( "Oi! Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, answer ->
+            {
+                final String name = clean( answer ).replace( " ", "" );
+                if( name.isEmpty( ) )
+                {
+                    chat.say( "Preciso de um nome." );
+                    closeChatLater( 3000 );
+                    return;
+                }
+                if( save( "servidor.nome", name ) )
+                {
+                    askJoin( url, tries );
+                }
+            } );
+            return;
+        }
+        chat.ask( "Oi" + greetingName( ) + ", digita a senha do servidor do Aizen, por favor.", true, "", password ->
+        {
+            chat.say( "Entrando no servidor..." );
+            CompletableFuture.supplyAsync( ( ) -> ServerLink.login( url, machineName( ), password ) ).thenAccept( login -> SwingUtilities.invokeLater( ( ) ->
+            {
+                if( chat == null )
+                {
+                    return;
+                }
+                if( login.token( ) == null )
+                {
+                    chat.say( login.error( ) );
+                    if( tries < 5 && login.error( ).startsWith( "Senha errada" ) )
+                    {
+                        final Timer again = new Timer( 1500, e -> askJoin( url, tries + 1 ) );
+                        again.setRepeats( false );
+                        again.start( );
+                    }
+                    else
+                    {
+                        closeChatLater( 5000 );
+                    }
+                    return;
+                }
+                try
+                {
+                    config.set( "servidor.url", url );
+                    config.set( "servidor.token.cifrado", TokenVault.lock( login.token( ), password ) );
+                    if( !config.get( "servidor.token", "" ).isEmpty( ) )
+                    {
+                        config.set( "servidor.token", "" ); // never kept in plain text
+                    }
+                }
+                catch( final IOException | java.security.GeneralSecurityException e )
+                {
+                    log.log( Level.WARNING, "Could not save the server settings", e );
+                    chat.say( "Não consegui salvar as configurações." );
+                    closeChatLater( 3000 );
+                    return;
+                }
+                connect( login.token( ) );
+                chat.say( "Pronto! Este computador é \"" + machineName( ) + "\" no servidor.\nNas próximas vezes eu peço a senha quando abrir." );
+                closeChatLater( 6000 );
+            } ) );
+        } );
+    }
+
+    private boolean save( final String key, final String value )
+    {
+        try
+        {
+            config.set( key, value );
+            return true;
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Could not save " + key, e );
+            chat.say( "Não consegui salvar as configurações." );
+            closeChatLater( 3000 );
+            return false;
+        }
+    }
+
+    private void connect( final String token )
+    {
+        link.stop( );
+        link = newLink( token );
+        link.start( );
+    }
+
+    /** Right-click menu: connect (again) to the server: address, name of this computer, password. */
+    public static void setupServer( final Mascot mascot )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant == null || !assistant.openServerChat( mascot ) )
+            {
+                return;
+            }
+            final String current = assistant.config.get( "servidor.url", "" );
+            assistant.chat.ask( "Qual o endereço do servidor do Aizen?\n(ex.: https://aizen.seudominio.com.br)", false, current, answer ->
+            {
+                final String address = answer.strip( );
+                if( !address.startsWith( "http" ) )
+                {
+                    assistant.chat.say( "Isso não parece um endereço (começa com https://)." );
+                    assistant.closeChatLater( 3000 );
+                    return;
+                }
+                final String name = assistant.machineName( );
+                final String suggestion = name.isEmpty( ) ? System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT ) : name;
+                assistant.chat.ask( "Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, nameAnswer ->
+                {
+                    final String newName = clean( nameAnswer ).replace( " ", "" );
+                    if( newName.isEmpty( ) )
+                    {
+                        assistant.chat.say( "Preciso de um nome." );
+                        assistant.closeChatLater( 3000 );
+                        return;
+                    }
+                    if( assistant.save( "servidor.nome", newName ) )
+                    {
+                        assistant.askJoin( address, 1 );
+                    }
+                } );
+            } );
+        } );
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    private void addBuiltInActions( )
+    {
+        add( "hora", "diz que horas são", List.of( "que horas são", "que hora é", "me diz a hora", "hora" ),
+             args -> "São " + LocalTime.now( ).format( DateTimeFormatter.ofPattern( "HH:mm" ) ) + "." );
+
+        add( "data", "diz que dia é hoje", List.of( "que dia é hoje", "qual é a data de hoje", "data" ),
+             args -> "Hoje é " + LocalDate.now( ).format( DateTimeFormatter.ofPattern( "EEEE, d 'de' MMMM", Locale.forLanguageTag( "pt-BR" ) ) ) + "." );
+
+        add( "agenda", "diz seus compromissos de hoje (Outlook)",
+             List.of( "o que eu tenho hoje", "qual é a minha agenda", "minha agenda", "agenda de hoje", "agenda" ),
+             args -> agenda.today( ) );
+
+        add( "reuniao", "diz sua próxima reunião (Outlook)",
+             List.of( "qual é a minha próxima reunião", "minha próxima reunião", "próxima reunião", "reunião" ),
+             args -> agenda.next( ) );
+
+        add( "lembretes", "lista seus lembretes",
+             List.of( "quais são os meus lembretes", "meus lembretes", "lembretes" ), args -> reminders.describe( ) );
+
+        add( "apagar_lembretes", "apaga todos os lembretes",
+             List.of( "apaga os lembretes", "apaga todos os lembretes", "cancela os lembretes" ), args -> reminders.clear( ) );
+
+        add( "fimfoco", "encerra o modo foco", List.of( "fim do foco", "acabou o foco", "termina o foco", "sai do modo foco" ),
+             args -> Companion.endFocus( ) );
+
+        add( "anydesk", "abre o AnyDesk",
+             List.of( "abre o acesso remoto", "abrir o acesso remoto", "abre o anydesk", "anydesk" ), args -> openAnyDesk( ) );
+
+        if( Platform.isWindows( ) )
+        {
+            add( "travar", "trava o computador (tela de bloqueio do Windows)",
+                 List.of( "trava o computador", "bloqueia o computador", "bloqueia a tela", "travar" ),
+                 args -> com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation( ).booleanValue( )
+                         ? "Computador travado." : "Não consegui travar o computador." );
+        }
+
+        add( "status", "diz se o computador está ligado, em uso ou travado",
+             List.of( "como está o computador", "como tá o computador", "status do computador", "status" ),
+             args -> PcStatus.describe( ) );
+
+        add( "ligar", "liga outro computador (pelo servidor)", List.of( "liga o computador", "ligar o computador" ),
+             args -> "Eu já estou ligado!" );
+
+        add( "servidor", "diz como está o servidor (Coolify)",
+             List.of( "como está o servidor", "como tá o servidor", "status do servidor", "servidor" ), args -> link.serverStatus( ) );
+
+        add( "vem", "vem até a seta do mouse", List.of( "vem aqui", "vem cá", "chega aqui", "vem" ),
+             args ->
+             {
+                 final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
+                 return mascot != null && mascot.chaseMouse( ) ? "Tô indo!" : "Agora não consigo ir.";
+             } );
+
+        add( "comandos", "lista o que eu sei fazer",
+             List.of( "o que você sabe fazer", "quais são os comandos", "ajuda", "comandos" ), args -> describeCommands( ) );
+
+        add( "parar", "para de escutar o microfone", List.of( "para de escutar", "pare de escutar", "desliga o microfone" ),
+             args ->
+             {
+                 setVoiceEnabled( false );
+                 return "Parei de escutar. Pra ligar de novo, clique em mim com o botão direito.";
+             } );
+
+        add( "obrigado", "de nada", List.of( "obrigado", "obrigada", "valeu" ), args -> "De nada!" );
+
+        // Only through the API (from other computers or the server): no phrases of their own
+        add( "mensagem", "mostra uma mensagem de outro computador", List.of( ), args ->
+        {
+            final String from = args.from( ) == null ? "alguém" : args.from( );
+            if( args.text( ) == null || args.text( ).isBlank( ) )
+            {
+                return "A mensagem veio vazia.";
+            }
+            sayFrom( "mensagem", "Mensagem de " + from + ":", args.text( ) );
+            Companion.react( "feliz" );
+            return "Entreguei a mensagem.";
+        } );
+
+        add( "chamar", "avisa que alguém está chamando", List.of( ), args ->
+        {
+            final String from = args.from( ) == null ? "Alguém" : args.from( );
+            sayFrom( "mensagem", from + " está te chamando!", args.text( ) );
+            final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
+            if( mascot != null )
+            {
+                mascot.chaseMouse( );
+            }
+            return "Avisei!";
+        } );
+
+        add( "aviso", "mostra um aviso do servidor (builds)", List.of( ), args ->
+        {
+            sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ) );
+            Companion.react( args.mood( ) );
+            return "Ok.";
+        } );
+    }
+
+    /**
+     * Programs and sites from the settings:
+     * abrir.youtube=https://youtube.com
+     * abrir.youtube.fala=abre o youtube|abre os vídeos
+     */
+    private void addOpenActions( )
+    {
+        for( final String key : config.keysStartingWith( "abrir." ) )
+        {
+            final String id = key.substring( "abrir.".length( ) );
+            if( id.isEmpty( ) || id.contains( "." ) || actions.containsKey( id ) )
+            {
+                continue;
+            }
+            final String target = config.get( key, "" );
+            if( target.isEmpty( ) )
+            {
+                continue;
+            }
+            final List<String> phrases = new ArrayList<>( );
+            for( final String phrase : config.get( key + ".fala", "abre o " + id ).split( "\\|" ) )
+            {
+                if( !phrase.isBlank( ) )
+                {
+                    phrases.add( phrase.strip( ) );
+                }
+            }
+            phrases.add( id );
+            add( id, "abre " + id, phrases, args -> open( target, id ) );
+        }
+    }
+
+    private void add( final String id, final String label, final List<String> phrases, final Function<AssistantAction.Args, String> run )
+    {
+        actions.put( id, new AssistantAction( id, label, List.copyOf( phrases ), run ) );
+    }
+
+    private String openAnyDesk( )
+    {
+        final List<String> candidates = new ArrayList<>( );
+        candidates.add( config.get( "anydesk.caminho", "" ) );
+        candidates.add( System.getenv( "ProgramFiles(x86)" ) + "\\AnyDesk\\AnyDesk.exe" );
+        candidates.add( System.getenv( "ProgramW6432" ) + "\\AnyDesk\\AnyDesk.exe" );
+        candidates.add( System.getenv( "ProgramFiles" ) + "\\AnyDesk\\AnyDesk.exe" );
+        for( final String candidate : candidates )
+        {
+            if( candidate != null && !candidate.isEmpty( ) && !candidate.startsWith( "null" ) && new File( candidate ).isFile( ) )
+            {
+                return open( candidate, "o AnyDesk" );
+            }
+        }
+        return "Não achei o AnyDesk neste computador. Coloque o caminho em anydesk.caminho.";
+    }
+
+    private static String open( final String target, final String name )
+    {
+        try
+        {
+            if( target.startsWith( "https://" ) || target.startsWith( "http://" ) )
+            {
+                Desktop.getDesktop( ).browse( URI.create( target ) );
+            }
+            else
+            {
+                Desktop.getDesktop( ).open( new File( target ) );
+            }
+            return "Abrindo " + name + ".";
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            log.log( Level.WARNING, "Could not open " + target, e );
+            return "Não consegui abrir " + name + ".";
+        }
+    }
+
+    private String describeCommands( )
+    {
+        final StringBuilder text = new StringBuilder( "Me chame de Aizen e diga:" );
+        for( final AssistantAction action : actions.values( ) )
+        {
+            if( !action.phrases( ).isEmpty( ) && !action.id( ).equals( "ligar" ) )
+            {
+                text.append( "\n• " ).append( action.phrases( ).get( 0 ) ).append( " — " ).append( action.label( ) );
+            }
+        }
+        text.append( "\n• me lembra em 20 minutos — e eu pergunto do quê" );
+        text.append( "\n• modo foco — guardo os avisos por 50 minutos" );
+        if( !peers.isEmpty( ) )
+        {
+            final String spoken = peers.get( 0 ).mainSpoken( );
+            text.append( "\n• manda mensagem " ).append( spoken ).append( " — e eu pergunto o quê" );
+            text.append( "\n• liga o computador " ).append( spoken ).append( " — pelo servidor" );
+            text.append( "\nNo fim de um comando, diga " ).append( spoken ).append( " para o outro computador fazer." );
+        }
+        return text.toString( );
+    }
+
+    /** Phrases that can be said (lower case, with accents), for the voice grammar. */
+    Set<String> spokenPhrases( )
+    {
+        final Set<String> phrases = new LinkedHashSet<>( );
+        for( final AssistantAction action : actions.values( ) )
+        {
+            for( final String phrase : action.phrases( ) )
+            {
+                final String cleaned = clean( phrase );
+                phrases.add( cleaned );
+                final boolean remote = action.id( ).equals( "ligar" ) || action.id( ).equals( "status" ) || action.id( ).equals( "anydesk" )
+                                       || action.id( ).equals( "travar" ) || action.id( ).equals( "hora" );
+                if( remote && cleaned.contains( " " ) )
+                {
+                    for( final RemotePeer peer : peers )
+                    {
+                        for( final String spoken : peer.spoken( ) )
+                        {
+                            phrases.add( cleaned + " " + spoken );
+                        }
+                    }
+                }
+            }
+        }
+        for( final String number : PortugueseNumbers.SPOKEN_MINUTES )
+        {
+            phrases.add( "me lembra em " + number + ( number.equals( "um" ) ? " minuto" : " minutos" ) );
+            phrases.add( "me lembra daqui a " + number + ( number.equals( "um" ) ? " minuto" : " minutos" ) );
+        }
+        phrases.addAll( List.of( "me lembra em meia hora", "me lembra em uma hora", "me lembra em duas horas", "me lembra daqui a uma hora",
+                                 "modo foco", "modo foco de vinte e cinco minutos", "modo foco de cinquenta minutos", "modo foco de uma hora" ) );
+        for( final RemotePeer peer : peers )
+        {
+            for( final String spoken : peer.spoken( ) )
+            {
+                phrases.add( "manda mensagem " + spoken );
+                phrases.add( "manda uma mensagem " + spoken );
+                phrases.add( "chama " + spoken );
+            }
+        }
+        return phrases;
+    }
+
+    // ---------------------------------------------------------------- requests from here
+
+    /**
+     * A request said or typed on this computer, such as "abre o acesso remoto",
+     * "abre o acesso remoto em casa", "me lembra em 20 minutos de ligar pro cliente".
+     *
+     * @return the answer, or null when it was not understood
+     */
+    Reply request( final String text )
+    {
+        final String original = text == null ? "" : text.strip( );
+        String request = normalize( original );
+
+        final Reply special = parametrized( original, request );
+        if( special != null )
+        {
+            return special;
+        }
+
+        RemotePeer peer = null;
+        for( final RemotePeer candidate : peers )
+        {
+            for( final String form : candidate.spoken( ) )
+            {
+                final String spoken = normalize( form );
+                if( request.endsWith( " " + spoken ) )
+                {
+                    peer = candidate;
+                    request = request.substring( 0, request.length( ) - spoken.length( ) ).strip( );
+                    break;
+                }
+            }
+            if( peer != null )
+            {
+                break;
+            }
+        }
+
+        final AssistantAction action = find( request );
+        if( action == null || action.phrases( ).isEmpty( ) )
+        {
+            return null;
+        }
+        if( peer == null )
+        {
+            log.log( Level.INFO, "Running \"{0}\" asked on this computer", action.id( ) );
+            if( SLOW.contains( action.id( ) ) )
+            {
+                CompletableFuture.supplyAsync( ( ) -> action.run( ).apply( AssistantAction.Args.NONE ) )
+                                 .thenAccept( answer -> say( answer, null ) );
+                return Reply.of( "Deixa eu ver..." );
+            }
+            return Reply.of( action.run( ).apply( AssistantAction.Args.NONE ) );
+        }
+        if( action.id( ).equals( "ligar" ) )
+        {
+            final RemotePeer target = peer;
+            CompletableFuture.supplyAsync( ( ) -> link.wake( target.name( ) ) ).thenAccept( answer -> say( answer, null ) );
+            return Reply.of( "Pedindo pro servidor ligar o computador " + peer.name( ) + "..." );
+        }
+        return Reply.of( sendToPeer( peer, action.id( ), null ) );
+    }
+
+    /** Requests with a value in them: reminders, focus mode, messages. */
+    private Reply parametrized( final String original, final String request )
+    {
+        Matcher matcher = REMIND_IN.matcher( request );
+        if( matcher.matches( ) )
+        {
+            double amount = PortugueseNumbers.parse( matcher.group( 1 ) );
+            if( amount <= 0 )
+            {
+                return Reply.of( "Não entendi em quanto tempo." );
+            }
+            final boolean hours = matcher.group( 2 ).startsWith( "hora" );
+            final LocalDateTime when = LocalDateTime.now( ).plusSeconds( Math.round( amount * ( hours ? 3600 : 60 ) ) );
+            return remind( when, tail( original, request, matcher.start( 3 ) ) );
+        }
+        matcher = REMIND_AT.matcher( request );
+        if( matcher.matches( ) )
+        {
+            final int hour = Integer.parseInt( matcher.group( 1 ) );
+            final int minute = matcher.group( 2 ) == null ? 0 : Integer.parseInt( matcher.group( 2 ) );
+            if( hour > 23 || minute > 59 )
+            {
+                return Reply.of( "Esse horário não existe." );
+            }
+            LocalDateTime when = LocalDate.now( ).atTime( hour, minute );
+            if( when.isBefore( LocalDateTime.now( ) ) )
+            {
+                when = when.plusDays( 1 );
+            }
+            return remind( when, tail( original, request, matcher.start( 3 ) ) );
+        }
+        matcher = FOCUS.matcher( request );
+        if( matcher.matches( ) )
+        {
+            int minutes = 50;
+            if( matcher.group( 1 ) != null )
+            {
+                final double amount = PortugueseNumbers.parse( matcher.group( 1 ) );
+                if( amount > 0 )
+                {
+                    minutes = (int)Math.round( amount * ( matcher.group( 2 ).startsWith( "hora" ) ? 60 : 1 ) );
+                }
+            }
+            return Reply.of( Companion.startFocus( Math.max( 1, Math.min( 600, minutes ) ) ) );
+        }
+        for( final RemotePeer peer : peers )
+        {
+            for( final String form : peer.spoken( ) )
+            {
+                final String spoken = Pattern.quote( normalize( form ) );
+                matcher = Pattern.compile( "^(?:manda|mande|envia|envie)(?: uma)? mensagem " + spoken + "(?: (.+))?$" ).matcher( request );
+                if( matcher.matches( ) )
+                {
+                    final String message = tail( original, request, matcher.start( 1 ) );
+                    if( message == null )
+                    {
+                        return new Reply( "O que eu digo " + form + "?", answer -> sendToPeer( peer, "mensagem", answer ) );
+                    }
+                    return Reply.of( sendToPeer( peer, "mensagem", message ) );
+                }
+                if( request.matches( "^(?:chama|chame|chamar) " + spoken + "$" ) )
+                {
+                    return Reply.of( sendToPeer( peer, "chamar", null ) );
+                }
+            }
+        }
+        return null;
+    }
+
+    private Reply remind( final LocalDateTime when, final String what )
+    {
+        if( what == null )
+        {
+            return new Reply( "De quê?", answer -> reminders.add( when, answer.strip( ) ) );
+        }
+        return Reply.of( reminders.add( when, what ) );
+    }
+
+    /**
+     * The words of the original text from where a group of the normalized request starts
+     * (normalizing keeps the words, so they line up), keeping the user's own spelling;
+     * a text after ":" is taken as it is.
+     */
+    private static String tail( final String original, final String request, final int start )
+    {
+        if( start < 0 )
+        {
+            return null;
+        }
+        final int colon = original.indexOf( ':' );
+        if( colon >= 0 && colon + 1 < original.length( ) && !original.substring( colon + 1 ).isBlank( )
+            && !original.substring( 0, colon ).matches( ".*\\d$" ) )
+        {
+            return original.substring( colon + 1 ).strip( );
+        }
+        final int skip = request.substring( 0, start ).isBlank( ) ? 0 : request.substring( 0, start ).strip( ).split( " " ).length;
+        final String[] words = original.replaceAll( "[^\\p{L}0-9 ]", " " ).strip( ).split( "\\s+" );
+        if( skip >= words.length )
+        {
+            return null;
+        }
+        return String.join( " ", Arrays.copyOfRange( words, skip, words.length ) );
+    }
+
+    private AssistantAction find( final String request )
+    {
+        if( request.isEmpty( ) )
+        {
+            return null;
+        }
+        final AssistantAction byId = actions.get( request );
+        if( byId != null )
+        {
+            return byId;
+        }
+        for( final AssistantAction action : actions.values( ) )
+        {
+            for( final String phrase : action.phrases( ) )
+            {
+                if( normalize( phrase ).equals( request ) )
+                {
+                    return action;
+                }
+            }
+        }
+        // Typed requests can say a bit more ("abre o anydesk por favor")
+        for( final AssistantAction action : actions.values( ) )
+        {
+            for( final String phrase : action.phrases( ) )
+            {
+                final String normalized = normalize( phrase );
+                if( normalized.contains( " " ) && request.contains( normalized ) )
+                {
+                    return action;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Asks another computer, through the server, to run an action; its answer comes later in a bubble. */
+    private String sendToPeer( final RemotePeer peer, final String actionId, final String text )
+    {
+        if( !link.isConfigured( ) )
+        {
+            return "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
+        }
+        log.log( Level.INFO, "Sending \"{0}\" to {1}", new Object[ ] { actionId, peer.name( ) } );
+        CompletableFuture.supplyAsync( ( ) -> link.send( peer.name( ), actionId, text ) )
+                         .thenAccept( reply -> say( "Computador " + peer.name( ) + ":", reply ) );
+        return actionId.equals( "mensagem" ) ? "Mandando..." : "Pedindo pro computador " + peer.name( ) + "...";
+    }
+
+    // ---------------------------------------------------------------- requests from other computers
+
+    /** A command another computer sent through the server. Only the actions in servidor.permitir run. */
+    private String runFromServer( final String actionId, final AssistantAction.Args args )
+    {
+        final AssistantAction action = actionId == null ? null : actions.get( actionId );
+        if( action == null )
+        {
+            return "Não conheço essa ação.";
+        }
+        if( !remoteAllowed.contains( action.id( ) ) )
+        {
+            log.log( Level.WARNING, "Command \"{0}\" from {1} refused: not in servidor.permitir", new Object[ ] { actionId, args.from( ) } );
+            return "Isso eu não faço a pedido de outro computador.";
+        }
+        return execute( action, args, true );
+    }
+
+    private String execute( final AssistantAction action, final AssistantAction.Args args, final boolean fromElsewhere )
+    {
+        if( LockService.isBusy( ) && !action.id( ).equals( "status" ) )
+        {
+            return "Agora não: estou pedindo a senha.";
+        }
+        log.log( Level.INFO, "Running \"{0}\" asked by {1}", new Object[ ] { action.id( ), args.from( ) } );
+        final String reply = SLOW.contains( action.id( ) ) ? action.run( ).apply( args ) : runOnSwing( action, args );
+        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status" ).contains( action.id( ) );
+        if( !speaksItself && fromElsewhere )
+        {
+            final String who = LockService.userName( ).isEmpty( ) ? "Você" : LockService.userName( );
+            say( reply, who + " pediu " + ( args.from( ) == null ? "de outro computador." : "pelo computador \"" + args.from( ) + "\"." ) );
+        }
+        return reply;
+    }
+
+    // ---------------------------------------------------------------- requests from the API
+
+    /** Runs a command that came through the local API (this computer, with its token). */
+    public static Result runCommand( final String actionId, final JsonObject body )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null )
+        {
+            return new Result( 503, "O assistente não está pronto." );
+        }
+        final AssistantAction action = actionId == null ? null : assistant.actions.get( actionId );
+        if( action == null )
+        {
+            return new Result( 404, "Não conheço essa ação." );
+        }
+        final AssistantAction.Args args = new AssistantAction.Args( string( body, "texto" ), string( body, "de" ),
+                                                                    string( body, "titulo" ), string( body, "humor" ) );
+        return new Result( 200, assistant.execute( action, args, args.from( ) != null ) );
+    }
+
+    private static String string( final JsonObject body, final String key )
+    {
+        return body != null && body.has( key ) && !body.get( key ).isJsonNull( ) ? body.get( key ).getAsString( ) : null;
+    }
+
+    private static String runOnSwing( final AssistantAction action, final AssistantAction.Args args )
+    {
+        if( SwingUtilities.isEventDispatchThread( ) )
+        {
+            return action.run( ).apply( args );
+        }
+        final AtomicReference<String> reply = new AtomicReference<>( "" );
+        try
+        {
+            SwingUtilities.invokeAndWait( ( ) -> reply.set( action.run( ).apply( args ) ) );
+        }
+        catch( final InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
+        }
+        catch( final java.lang.reflect.InvocationTargetException e )
+        {
+            log.log( Level.WARNING, "Action " + action.id( ) + " failed", e.getCause( ) );
+            return "Deu erro ao fazer isso.";
+        }
+        return reply.get( );
+    }
+
+    // ---------------------------------------------------------------- typed requests
+
+    /** Opens the shimeji's speech bubble to type a request (right-click menu). */
+    public static void askTyped( final Mascot mascot )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant != null && assistant.chat == null && !LockService.isBusy( ) )
+            {
+                assistant.openChat( mascot, true );
+            }
+        } );
+    }
+
+    /** @param askRequest ask "O que você quer?" right away */
+    private void openChat( final Mascot preferred, final boolean askRequest )
+    {
+        Mascot mascot = preferred;
+        if( mascot == null || mascot.isAway( ) || mascot.getScreenBounds( ) == null )
+        {
+            mascot = Main.getInstance( ).getManager( ).findMessenger( );
+        }
+        if( mascot == null || mascot.getScreenBounds( ) == null )
+        {
+            return;
+        }
+        final Mascot talking = mascot;
+        talking.setTalking( true );
+        chatMascot = talking;
+        chat = new ChatWindow( ( ) -> talking.isAway( ) ? null : talking.getScreenBounds( ) );
+        chat.setOnCancel( this::closeChat );
+        chat.open( );
+        if( !askRequest )
+        {
+            return;
+        }
+        chat.ask( "O que você quer?", false, "", answer -> answerTyped( answer.isBlank( ) ? null : request( answer ) ) );
+    }
+
+    private void answerTyped( final Reply reply )
+    {
+        if( chat == null )
+        {
+            return;
+        }
+        if( reply != null && reply.followUp( ) != null )
+        {
+            chat.ask( reply.text( ), false, "", answer -> answerTyped( Reply.of( reply.followUp( ).apply( answer ) ) ) );
+            return;
+        }
+        final String text = reply == null ? "Não sei fazer isso. Digite \"ajuda\" para ver o que eu sei."
+                            : reply.text( ).isEmpty( ) ? "Ok!" : reply.text( );
+        chat.say( text );
+        closeChatLater( text.contains( "\n" ) ? 10000 : 3000 );
+    }
+
+    private void closeChatLater( final int millis )
+    {
+        final Timer timer = new Timer( millis, e -> closeChat( ) );
+        timer.setRepeats( false );
+        timer.start( );
+    }
+
+    private void closeChat( )
+    {
+        if( chat != null )
+        {
+            chat.dispose( );
+            chat = null;
+        }
+        if( chatMascot != null )
+        {
+            chatMascot.setTalking( false );
+            chatMascot = null;
+        }
+    }
+
+    // ---------------------------------------------------------------- voice
+
+    public static boolean isVoiceSupported( )
+    {
+        return VoiceService.isSupported( );
+    }
+
+    public static boolean isVoiceEnabled( )
+    {
+        return Boolean.parseBoolean( Main.getInstance( ).getProperties( ).getProperty( VOICE_SETTING, "false" ) );
+    }
+
+    /** Switches the microphone on or off, and remembers it. */
+    public static void setVoiceEnabled( final boolean enabled )
+    {
+        Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( enabled ) );
+        Main.getInstance( ).saveSettings( );
+        final Assistant assistant = get( );
+        if( assistant == null )
+        {
+            return;
+        }
+        if( enabled )
+        {
+            assistant.startVoice( true );
+        }
+        else
+        {
+            assistant.stopVoice( );
+        }
+    }
+
+    private synchronized void startVoice( final boolean announce )
+    {
+        if( voice != null )
+        {
+            return;
+        }
+        voice = new VoiceService( this, config, announce );
+        voice.start( );
+    }
+
+    private synchronized void stopVoice( )
+    {
+        if( voice != null )
+        {
+            voice.stop( );
+            voice = null;
+        }
+    }
+
+    /** Called by the voice service with what was said after the wake word. */
+    void heard( final String text )
+    {
+        if( LockService.isBusy( ) )
+        {
+            return;
+        }
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            if( text.isEmpty( ) )
+            {
+                say( "Oi! Tô ouvindo.", "Diga \"Aizen, ajuda\" para ver o que eu sei fazer." );
+                return;
+            }
+            final Reply reply = request( text );
+            if( reply == null )
+            {
+                say( "Não entendi.", "Você disse: " + text );
+            }
+            else if( reply.followUp( ) != null )
+            {
+                say( reply.text( ), "Pode falar." );
+                final VoiceService listening = voice;
+                if( listening != null )
+                {
+                    listening.dictate( answer -> SwingUtilities.invokeLater( ( ) ->
+                    {
+                        if( answer == null || answer.isBlank( ) )
+                        {
+                            say( "Não ouvi nada.", "Tente de novo." );
+                        }
+                        else
+                        {
+                            say( reply.followUp( ).apply( answer ), "Você disse: " + answer );
+                        }
+                    } ) );
+                }
+            }
+            else if( !reply.text( ).isEmpty( ) )
+            {
+                say( reply.text( ), "Você disse: " + text );
+            }
+        } );
+    }
+
+    // ---------------------------------------------------------------- speaking
+
+    /** The shimeji says something in its speech bubble. */
+    static void say( final String title, final String message )
+    {
+        sayFrom( "assistente", title, message );
+    }
+
+    /** @param source "assistente", "lembrete" and "mensagem" go through focus mode; others wait */
+    static void sayFrom( final String source, final String title, final String message )
+    {
+        if( title == null || title.isEmpty( ) )
+        {
+            return;
+        }
+        final NotificationCenter center = NotifyService.center( );
+        if( center != null )
+        {
+            final int length = title.length( ) + ( message == null ? 0 : message.length( ) );
+            center.post( new Notification( source, title, message, null, Math.max( 6, Math.min( 25, length / 10 ) ) ) );
+        }
+        else
+        {
+            log.log( Level.INFO, "Assistant: {0} {1}", new Object[ ] { title, message } );
+        }
+    }
+
+    // ---------------------------------------------------------------- text
+
+    /** Lower case, without punctuation, single spaces, but with the accents (the voice model needs them). */
+    static String clean( final String text )
+    {
+        return text == null ? "" : text.toLowerCase( Locale.ROOT ).replaceAll( "[^\\p{L}0-9 ]", " " ).replaceAll( "\\s+", " " ).strip( );
+    }
+
+    /** Lower case, no accents, no punctuation, single spaces: how phrases are compared. */
+    static String normalize( final String text )
+    {
+        if( text == null )
+        {
+            return "";
+        }
+        final String noAccents = Normalizer.normalize( text.toLowerCase( Locale.ROOT ), Normalizer.Form.NFD ).replaceAll( "\\p{M}", "" );
+        return noAccents.replaceAll( "[^a-z0-9 ]", " " ).replaceAll( "\\s+", " " ).strip( );
+    }
+}

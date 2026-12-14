@@ -35,3 +35,57 @@ nextcloud.appPassword=
 nextcloud.pollSeconds=60
 # Say how many unread notifications there are when Shimeji-ee starts.
 nextcloud.summaryOnStart=true
+
+# --- Assistant: voice commands ------------------------------------------------------
+# Switch the microphone on or off in the shimeji's right-click menu ("Escutar comandos
+# de voz"). Speech is recognized on this computer (Vosk); no sound leaves it.
+# Wake word, as the voice model writes it ("Aizen" is heard as "ai zen").
+# Empty = no wake word (not recommended: it reacts to any conversation).
+voz.nome=ai zen
+# 0 to 1: how sure the recognizer must be. Raise it if it reacts to things you did not say.
+voz.confianca=0.75
+# Folder of another Vosk model, instead of the small Portuguese one downloaded at first use.
+voz.modelo=
+
+# --- Assistant: programs and sites it can open --------------------------------------
+# abrir.<name>=<program, file or https link>
+# abrir.<name>.fala=<what you say, | between options>
+#abrir.youtube=https://www.youtube.com
+#abrir.youtube.fala=abre o youtube|abre os vídeos
+# Path of AnyDesk, when it is not in Program Files.
+anydesk.caminho=
+
+# --- Assistant: your server (Aizen hub) ------------------------------------------
+# The Aizens of your computers talk through the hub on your server (integrations/hub in
+# Coolify): messages ("manda mensagem pro luiz"), commands ("abre o acesso remoto em casa"),
+# waking a computer that is off, builds. This computer connects to it by itself, only
+# outgoing (HTTPS): nothing to install or open. Easiest: right-click the shimeji >
+# "Conectar ao servidor...".
+servidor.url=
+# Kept encrypted with your password (asked when Shimeji-ee opens): never edit or share.
+servidor.token.cifrado=
+# The name of this computer on the server ("trabalho", "casa", "ana").
+servidor.nome=
+# What the other computers may ask this one to do.
+servidor.permitir=anydesk,travar,status,mensagem,chamar,aviso
+# How another computer is said, | between forms (default: em X|no X|pro X|o X|...):
+#computador.casa.fala=em casa|lá em casa
+
+# --- Companion: breaks, naps, greetings ---------------------------------------------
+# Remind you to take a break after this many minutes using the computer (0 = never).
+pausa.minutos=50
+# Doze off after this many minutes without mouse or keyboard (0 = never).
+soneca.minutos=10
+# Greet you once a day, with the mood of the day.
+humor.saudacoes=true
+
+# --- Password lock alarm ------------------------------------------------------------
+# Take a webcam picture when someone gets the password wrong. The pictures stay only
+# on this computer (fotos folder next to this file) and are deleted after some days.
+trava.foto=false
+trava.foto.dias=7
+# Warn your phone through ntfy (https://ntfy.sh, or your own ntfy in Coolify): the URL of
+# a topic with a hard-to-guess name; install the ntfy app and subscribe to it.
+#celular.ntfy=https://ntfy.example.com/aizen-3f9c1b7e
+celular.ntfy=
+celular.ntfy.token=

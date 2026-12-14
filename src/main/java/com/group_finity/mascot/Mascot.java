@@ -565,6 +565,22 @@ public class Mascot
             popup.add( lockEnabledMenu );
             popup.add( new JSeparator( ) );
         }
+
+        // Assistant: type a request, or switch the voice commands on or off
+        final JMenuItem askMenu = new JMenuItem( languageBundle.getString( "AssistantAsk" ) );
+        askMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.askTyped( Mascot.this ) );
+        popup.add( askMenu );
+        final JMenuItem serverMenu = new JMenuItem( languageBundle.getString( "ServerConnect" ) );
+        serverMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.setupServer( Mascot.this ) );
+        popup.add( serverMenu );
+        if( com.group_finity.mascot.assistant.Assistant.isVoiceSupported( ) )
+        {
+            final JCheckBoxMenuItem voiceMenu = new JCheckBoxMenuItem( languageBundle.getString( "VoiceCommands" ),
+                                                                       com.group_finity.mascot.assistant.Assistant.isVoiceEnabled( ) );
+            voiceMenu.addItemListener( event -> com.group_finity.mascot.assistant.Assistant.setVoiceEnabled( voiceMenu.isSelected( ) ) );
+            popup.add( voiceMenu );
+        }
+        popup.add( new JSeparator( ) );
         popup.add( closeMenu );
 
         getWindow( ).asComponent( ).requestFocus( );
@@ -628,6 +644,38 @@ public class Mascot
             log.log( Level.WARNING, "Could not make the shimeji run to the cursor", e );
             return false;
         }
+    }
+
+    /** Puts the shimeji's window back above the taskbar and other always-on-top windows. */
+    public void keepOnTop( )
+    {
+        getWindow( ).keepOnTop( );
+    }
+
+    /**
+     * Starts the first of these behaviours that this shimeji's image set has (image sets
+     * name them differently, e.g. "Sprawl" or the original Japanese names).
+     */
+    public boolean tryBehaviors( final String... names )
+    {
+        final com.group_finity.mascot.config.Configuration config = Main.getInstance( ).getConfiguration( getImageSet( ) );
+        for( final String name : names )
+        {
+            if( !config.getBehaviorNames( ).contains( name ) )
+            {
+                continue;
+            }
+            try
+            {
+                setBehavior( config.buildBehavior( name, this ) );
+                return true;
+            }
+            catch( final Exception e )
+            {
+                log.log( Level.FINE, "Behaviour " + name + " not started", e );
+            }
+        }
+        return false;
     }
 
     /** Where the shimeji is on the screen (its window), or null if it is not shown. */

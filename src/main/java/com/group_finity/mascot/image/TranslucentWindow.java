@@ -22,6 +22,14 @@ public interface TranslucentWindow
     public void bringToFront( );
 
     /**
+     * Puts the window above the other always-on-top windows again (the Windows taskbar
+     * and other programs' topmost windows go above it when they are clicked).
+     */
+    public default void keepOnTop( )
+    {
+    }
+
+    /**
      * Shows the current image at the given place. Windows that can should move and
      * redraw in one step, so the new picture never appears at the old place.
      */

@@ -9,3 +9,5 @@ target/
 *.log
 *.lck
 Thumbs.db
+node_modules/
+conf/servidor.properties

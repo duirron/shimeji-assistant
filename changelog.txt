@@ -1,5 +1,19 @@
 === Unreleased ===
 
+- New: the Shimeji as an assistant. It runs short requests from a fixed list (time, date, open AnyDesk, lock the computer, come to the cursor, open programs and sites set in notify.properties) and answers in its speech bubble. Ask by typing ("Ask Something..." in its right-click menu) or by voice.
+- New: voice commands ("Listen to Voice Commands" in the right-click menu): "Aizen, que horas são?". Recognized offline by Vosk with a small Portuguese model downloaded once (32 MB, SHA-256 checked); no sound leaves the computer.
+- New: commands between computers through your server ("Aizen, abre o acesso remoto em casa"). Every Shimeji-ee connects to the Aizen hub by itself, only outgoing over HTTPS (long polling): nothing to install or open on the computers. Set up from the right-click menu ("Connect to the Server...") with the server's password; the access token is kept encrypted with it (PBKDF2 + AES-GCM) and the password is asked every time Shimeji-ee opens, so a copied settings file or installer is useless without it. Only the actions in servidor.permitir run. The local API accepts connections from this computer only.
+- New: POST /command in the local API, and an Alexa skill endpoint (now part of the hub, integrations/hub).
+
+- New requests: today's Outlook agenda, next meeting, reminders ("me lembra em 20 minutos de ..." / "às 15:30 de ...", kept in lembretes.json), focus mode (holds notices, tells what came at the end), computer status, server status, messages and calls between computers ("manda mensagem pro luiz", "chama o luiz"), waking a computer that is off. By voice, messages and reminders are dictated freely after the command.
+- New: companion. Greets you once a day with the mood of the day, reminds you to take breaks (pausa.minutos), dozes off when you leave and wakes up when you come back (soneca.minutos), celebrates or sulks on notices with "humor".
+- New: Claude Code permission requests through the mascot: a question bubble with Permitir / Negar (POST /ask, integrations/claude-code/claude-ask.ps1), only when you are not in VS Code.
+- New: password lock alarm. A webcam picture of whoever gets the password wrong (trava.foto, kept only on the computer, deleted after some days) and a warning to your phone through ntfy (celular.ntfy); when you come back, the Shimeji tells you about the attempts.
+- New: Aizen hub for Coolify (integrations/hub): announces Coolify builds starting, going up or failing; wakes computers with Wake-on-LAN; tells how the server's apps are doing; Alexa skill endpoint.
+- New: "build.cmd instalador" makes a zip for another computer with its own Java (Eclipse Temurin 21 JRE), installed by Instalar.cmd without administrator rights.
+- Fixed: the Shimeji no longer stays behind the Windows taskbar or other always-on-top windows (it puts itself back on top every second). The Windows 11 Start menu is still above every program.
+- notify.properties files from older versions get the new sections added by themselves.
+
 - The password question is a screen lock: while it is asked, the mouse does nothing and typing only goes to the Shimeji's password bubble (Windows key, Alt+Tab, Alt+F4, Alt+Esc and Ctrl+Esc are blocked; the bubble takes the focus back). Ctrl+Alt+Del always works.
 
 - There is only one Shimeji, a companion: no cloning (Breeding and Transients are always off), and "Call Shimeji" brings back the one there is instead of creating another. "Call another", "Dismiss others", "Dismiss all others" and "Reduce to one" are gone from the menus.

@@ -87,6 +87,11 @@ public class Main
         {
             System.setProperty( "sun.java2d.uiScale", "1" );
         }
+        // Strings passed to native libraries (the voice model's words) are UTF-8, not the Windows code page
+        if( System.getProperty( "jna.encoding" ) == null )
+        {
+            System.setProperty( "jna.encoding", "UTF-8" );
+        }
 
         try( java.io.InputStream in = Main.class.getResourceAsStream( "/logging.properties" ) )
         {
@@ -336,6 +341,9 @@ public class Main
 
         // Asks for the password when the user comes back after being away (if set up)
         com.group_finity.mascot.lock.LockService.start( );
+
+        // Voice, typed and remote commands (see docs/assistente.md)
+        com.group_finity.mascot.assistant.Assistant.start( );
     }
 
     /** The active image sets (characters). */

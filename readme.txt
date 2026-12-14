@@ -33,7 +33,7 @@ Double Click Shimeji-ee.exe.  Right click the tray icon or the individual Shimej
 
 From the source folder, Shimeji-ee.bat builds Shimeji-ee, installs it in %LOCALAPPDATA%\Shimeji-ee (with shortcuts in the Start menu and in Startup, so it opens when Windows starts) and shows the Shimeji-ee.exe to run.  build.cmd only builds.
 
-What the mascot does, its menus, notifications and password lock are described in docs/interacoes.md and docs/notificacoes.md.
+What the mascot does, its menus, notifications and password lock are described in docs/interacoes.md and docs/notificacoes.md.  Voice commands, typed requests, are in docs/assistente.md; computers talking through your server, the server hub (Coolify builds, Wake-on-LAN, Alexa) and installing on another computer are in docs/outro-computador.md and docs/servidor.md.
 
 ==== Basic Configuration ==== 
 

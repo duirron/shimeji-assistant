@@ -1,0 +1,46 @@
+# Aizen hub for Coolify: create a "Docker Compose" resource from this repository with
+# base directory /integrations/hub and give the hub service a domain with HTTPS.
+# Every variable is optional. The password of your Aizens is made on the first start and
+# shown in the hub's log (or set SENHA yourself).
+services:
+  hub:
+    build: .
+    restart: unless-stopped
+    environment:
+      - SENHA=${SENHA:-}
+      - TOKEN=${TOKEN:-}
+      - NOTIFY_PEERS=${NOTIFY_PEERS:-}
+      - COOLIFY_URL=${COOLIFY_URL:-}
+      - COOLIFY_TOKEN=${COOLIFY_TOKEN:-}
+      - POLL_SECONDS=${POLL_SECONDS:-15}
+      - BUILD_START=${BUILD_START:-true}
+      - NTFY_URL=${NTFY_URL:-}
+      - NTFY_TOKEN=${NTFY_TOKEN:-}
+      - WOL_URL=http://host.docker.internal:3009
+      - SKILL_ID=${SKILL_ID:-}
+      - DEFAULT_PEER=${DEFAULT_PEER:-casa}
+      - DATA_DIR=/data
+      - PORT=3000
+    volumes:
+      - aizen-data:/data
+    expose:
+      - "3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Sends the Wake-on-LAN broadcast on the home network: needs the server's own network
+  wol:
+    build: .
+    restart: unless-stopped
+    command: ["node", "wol.js"]
+    network_mode: host
+    environment:
+      - TOKEN=${TOKEN:-}
+      - DATA_DIR=/data
+      - WOL_PORT=3009
+      - WOL_BROADCAST=${WOL_BROADCAST:-255.255.255.255}
+    volumes:
+      - aizen-data:/data
+
+volumes:
+  aizen-data:

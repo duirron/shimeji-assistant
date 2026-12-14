@@ -62,6 +62,18 @@ public final class LockService
         return LockSettings.hasPassword( );
     }
 
+    /** True while the password is asked or the lock is set up: voice and remote commands wait. */
+    public static boolean isBusy( )
+    {
+        return busy;
+    }
+
+    /** The user's name as set up for the lock, or an empty string. */
+    public static String userName( )
+    {
+        return LockSettings.name( );
+    }
+
     public static void setEnabled( final boolean enabled )
     {
         LockSettings.setEnabled( enabled );
@@ -122,7 +134,7 @@ public final class LockService
     }
 
     /** Milliseconds since the last mouse or keyboard input. */
-    private static long idleMillis( )
+    public static long idleMillis( )
     {
         final LASTINPUTINFO info = new LASTINPUTINFO( );
         if( !User32.INSTANCE.GetLastInputInfo( info ) )
@@ -159,9 +171,11 @@ public final class LockService
                 BLOCKER.stop( );
                 chat.say( name.isEmpty( ) ? "Ah, é você! Pode passar." : "Ah, é você, " + name + "! Pode passar." );
                 later( 2500, LockService::finish );
+                later( 3000, com.group_finity.mascot.assistant.Alarm::rightPassword );
             }
             else
             {
+                com.group_finity.mascot.assistant.Alarm.wrongPassword( );
                 holdCursor( );
             }
         } );

@@ -20,6 +20,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
 /**
@@ -40,10 +41,17 @@ import com.sun.net.httpserver.HttpServer;
  *   "unlessForeground": ["Code.exe"]        optional, skip if the user is already in one of these
  * }
  *
+ * POST http://127.0.0.1:47321/command
+ * Authorization: Bearer &lt;token&gt;
+ * { "acao": "hora" }                          runs one of the assistant's actions
+ *
+ * POST http://127.0.0.1:47321/ask             a question with buttons; waits for the answer
+ *
  * GET http://127.0.0.1:47321/health         no token needed
  * </pre>
  *
- * Only connections from this computer are accepted.
+ * Only connections from this computer are accepted. Other computers reach this one
+ * through the server (see com.group_finity.mascot.assistant.ServerLink).
  */
 final class NotifyServer
 {
@@ -61,14 +69,17 @@ final class NotifyServer
         this.center = center;
         this.defaultSeconds = defaultSeconds;
         this.server = HttpServer.create( new InetSocketAddress( InetAddress.getLoopbackAddress( ), port ), 0 );
-        this.server.setExecutor( Executors.newSingleThreadExecutor( r ->
+        // Several threads: /ask waits for the user while other requests go on
+        this.server.setExecutor( Executors.newFixedThreadPool( 4, r ->
         {
             final Thread thread = new Thread( r, "Shimeji notify API" );
             thread.setDaemon( true );
             return thread;
         } ) );
-        this.server.createContext( "/health", this::health );
-        this.server.createContext( "/notify", this::notify );
+        this.server.createContext( "/health", guarded( this::health ) );
+        this.server.createContext( "/notify", guarded( this::notify ) );
+        this.server.createContext( "/command", guarded( this::command ) );
+        this.server.createContext( "/ask", guarded( this::ask ) );
     }
 
     void start( )
@@ -139,12 +150,134 @@ final class NotifyServer
             final String source = string( body, "source" );
 
             center.post( new Notification( source == null ? "api" : source, title, string( body, "message" ), onClick, seconds ) );
+            // "humor": "feliz" or "triste" makes the shimeji react (celebrate a build, mourn a failure)
+            com.group_finity.mascot.assistant.Companion.react( string( body, "humor" ) );
             respond( exchange, 200, "{\"status\":\"shown\"}" );
         }
         catch( final RuntimeException e )
         {
             log.log( Level.WARNING, "Notification API request failed", e );
             respond( exchange, 500, "{\"error\":\"internal error\"}" );
+        }
+    }
+
+    /**
+     * The shimeji asks a question with buttons and the request waits for the answer.
+     * { "question": "Posso rodar npm test?", "options": ["Sim","Não"], "seconds": 120,
+     *   "unlessForeground": ["Code.exe"] }  ->  { "answer": 0 }  (-1 = no answer)
+     */
+    private void ask( final HttpExchange exchange ) throws IOException
+    {
+        try
+        {
+            if( !"POST".equals( exchange.getRequestMethod( ) ) )
+            {
+                respond( exchange, 405, "{\"error\":\"use POST\"}" );
+                return;
+            }
+            if( !authorized( exchange ) )
+            {
+                respond( exchange, 401, "{\"error\":\"missing or wrong token\"}" );
+                return;
+            }
+            final JsonObject body;
+            try( InputStream in = exchange.getRequestBody( ) )
+            {
+                final byte[] bytes = in.readNBytes( MAX_BODY + 1 );
+                body = JsonParser.parseString( new String( bytes, StandardCharsets.UTF_8 ) ).getAsJsonObject( );
+            }
+            catch( final RuntimeException e )
+            {
+                respond( exchange, 400, "{\"error\":\"body must be a JSON object\"}" );
+                return;
+            }
+            final String question = string( body, "question" );
+            if( question == null || question.isBlank( ) )
+            {
+                respond( exchange, 400, "{\"error\":\"question is required\"}" );
+                return;
+            }
+            if( ForegroundApp.isAnyOf( strings( body, "unlessForeground" ) ) )
+            {
+                respond( exchange, 200, "{\"answer\":-1,\"reason\":\"user is in that program\"}" );
+                return;
+            }
+            List<String> options = strings( body, "options" );
+            if( options.isEmpty( ) )
+            {
+                options = List.of( "Sim", "Não" );
+            }
+            final int seconds = Math.max( 5, Math.min( 600, body.has( "seconds" ) ? body.get( "seconds" ).getAsInt( ) : 120 ) );
+            final int answer = QuestionBubble.ask( question, options, seconds, strings( body, "cancelIfForeground" ) ).join( );
+            respond( exchange, 200, "{\"answer\":" + answer + "}" );
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.WARNING, "Ask API request failed", e );
+            respond( exchange, 500, "{\"error\":\"internal error\"}" );
+        }
+    }
+
+    /** Only this computer: anything else is refused (the server is reached by the Shimeji itself). */
+    private HttpHandler guarded( final HttpHandler handler )
+    {
+        return exchange ->
+        {
+            final InetAddress from = exchange.getRemoteAddress( ).getAddress( );
+            if( from.isLoopbackAddress( ) )
+            {
+                handler.handle( exchange );
+                return;
+            }
+            log.log( Level.WARNING, "Refused API request to {0} from {1}", new Object[ ] { exchange.getRequestURI( ).getPath( ), from } );
+            respond( exchange, 403, "{\"error\":\"not allowed from this address\"}" );
+        };
+    }
+
+    /** Runs one of the assistant's actions (see Assistant). */
+    private void command( final HttpExchange exchange ) throws IOException
+    {
+        try
+        {
+            if( !"POST".equals( exchange.getRequestMethod( ) ) )
+            {
+                respond( exchange, 405, "{\"error\":\"use POST\"}" );
+                return;
+            }
+            final JsonObject body;
+            try( InputStream in = exchange.getRequestBody( ) )
+            {
+                final byte[] bytes = in.readNBytes( MAX_BODY + 1 );
+                if( bytes.length > MAX_BODY )
+                {
+                    respond( exchange, 413, "{\"error\":\"body too large\"}" );
+                    return;
+                }
+                body = JsonParser.parseString( new String( bytes, StandardCharsets.UTF_8 ) ).getAsJsonObject( );
+            }
+            catch( final RuntimeException e )
+            {
+                respond( exchange, 400, "{\"error\":\"body must be a JSON object\"}" );
+                return;
+            }
+
+            if( !authorized( exchange ) )
+            {
+                respond( exchange, 401, "{\"ok\":false,\"resposta\":\"Token errado.\"}" );
+                return;
+            }
+
+            final com.group_finity.mascot.assistant.Assistant.Result result =
+                    com.group_finity.mascot.assistant.Assistant.runCommand( string( body, "acao" ), body );
+            final JsonObject answer = new JsonObject( );
+            answer.addProperty( "ok", result.status( ) == 200 );
+            answer.addProperty( "resposta", result.reply( ) );
+            respond( exchange, result.status( ), answer.toString( ) );
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.WARNING, "Command API request failed", e );
+            respond( exchange, 500, "{\"ok\":false,\"resposta\":\"Erro interno.\"}" );
         }
     }
 

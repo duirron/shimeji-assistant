@@ -1,0 +1,99 @@
+# O Aizen no servidor (Coolify)
+
+O **hub** é a parte do Aizen que mora no seu servidor, com o Coolify. **Todos os Aizens se conectam a ele sozinhos**, só de saída (HTTPS), como um navegador. Nos computadores não precisa instalar nada nem abrir porta. Pelo hub:
+
+- **Os Aizens conversam entre si**: mensagens, "chama o luiz", "abre o acesso remoto em casa". Veja [outro-computador.md](outro-computador.md).
+- **Os builds do Coolify são anunciados.** Quando um deploy começa, os Aizens avisam "Começou o build do loja-web". Quando termina, avisam "Subiu o build do loja-web!" e comemoram, ou "O build do loja-web falhou" e ficam emburrados.
+- **Computadores desligados são ligados** (Wake-on-LAN): "Aizen, liga o computador em casa". Cada Aizen conta ao hub o endereço MAC do seu PC, então não precisa configurar.
+- **Você sabe como está o servidor**: "Aizen, como está o servidor?" responde algo como "O servidor está no ar, mas 1 de 6 apps não está rodando: api (exited). Computadores conectados: casa, trabalho".
+- **A Alexa é atendida**: "Alexa, pede pro assistente aizen ligar o computador de casa".
+
+```
+Aizen (trabalho) ──HTTPS──┐            ┌──── servidor (casa) ───────────────────┐
+Aizen (casa)     ──HTTPS──┼──────────> │ hub ──API──> Coolify                   │
+Aizen (ana)      ──HTTPS──┘            │  └──> wol ──broadcast──> PC de casa    │
+Alexa            ──HTTPS─────────────> │                                        │
+                                       └────────────────────────────────────────┘
+```
+
+Cada Aizen fica "perguntando" ao hub se tem algo para ele, numa conexão que espera até 25 segundos (long polling). Por isso os pedidos chegam na hora, sem nenhuma porta aberta nos computadores.
+
+O código está em [integrations/hub](../integrations/hub).
+
+## 1. Subir o hub
+
+1. No Coolify, crie um recurso **Docker Compose** a partir deste repositório, com base directory `/integrations/hub` (o arquivo é o [docker-compose.yml](../integrations/hub/docker-compose.yml)).
+2. Dê ao serviço **hub** um domínio com HTTPS, por exemplo `https://aizen.seudominio.com.br`, porta 3000.
+3. Faça o deploy. No **log do hub** aparece: `Password of your Aizens (type it in the Aizen): k7m2-p9xq-4tzr`. Essa é a senha que você digita nos Aizens. Ela fica salva no volume, então não muda no próximo deploy. Para escolher a sua, use a variável `SENHA`.
+4. Confira se `https://aizen.seudominio.com.br/health` responde `{"ok":true}`.
+5. No seu computador: botão direito no Aizen > **Conectar ao servidor...** e responda endereço, nome do computador e senha.
+
+Tudo o mais é opcional. Variáveis de ambiente no Coolify:
+
+| Variável | Exemplo | Para quê |
+| --- | --- | --- |
+| `COOLIFY_URL` | `http://host.docker.internal:8000` | Endereço do Coolify visto de dentro do container, para os builds |
+| `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (só leitura) | Para ver builds e apps |
+| `NOTIFY_PEERS` | `trabalho,casa` | Quem ouve os avisos de build (padrão: todos os conectados) |
+| `BUILD_START` | `false` | Para não avisar quando um build começa |
+| `WOL_BROADCAST` | `192.168.0.255` | Broadcast da sua rede, se o padrão `255.255.255.255` não funcionar |
+| `NTFY_URL` | `https://ntfy.seudominio.com.br/aizen-x7k2` | Avisos de build também no celular |
+| `SKILL_ID` | `amzn1.ask.skill....` | Liga a Alexa (veja abaixo) |
+| `DEFAULT_PEER` | `casa` | Computador da Alexa quando você não diz qual |
+| `SENHA` | | Para escolher a senha dos Aizens, em vez da gerada |
+| `TOKEN` | | Chave interna que os Aizens recebem ao entrar com a senha (gerada sozinha) |
+
+O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
+
+## Ligar o PC de casa (Wake-on-LAN)
+
+No PC de casa, uma vez só:
+
+1. **BIOS/UEFI:** ligue "Wake on LAN" (às vezes aparece como "Power On by PCI-E").
+2. **Windows:** Gerenciador de Dispositivos > placa de rede > Propriedades:
+   - Na aba **Gerenciamento de energia**, marque "Permitir que este dispositivo ative o computador".
+   - Na aba **Avançado**, ligue "Wake on Magic Packet".
+3. **Desligue a "Inicialização rápida":** Painel de Controle > Opções de Energia > Escolher a função dos botões de energia. Com ela ligada, o Wake-on-LAN costuma falhar.
+4. Use **cabo de rede**. Pelo Wi-Fi, quase nunca funciona.
+5. Abra o Aizen nesse PC uma vez, com ele ligado no cabo: ele conta o MAC ao servidor sozinho.
+
+Depois diga "Aizen, liga o computador em casa".
+
+- O servidor manda o sinal, e quando o Aizen de casa acordar (depois que alguém entrar no Windows), o seu Aizen avisa "O computador casa ligou!".
+- O **AnyDesk** já funciona na tela de login, antes de alguém entrar.
+
+## Aviso no celular (ntfy)
+
+O [ntfy](https://ntfy.sh) manda notificações para o celular.
+
+1. No Coolify, crie o serviço **ntfy** (está nos serviços prontos, "One-click services") com um domínio, por exemplo `https://ntfy.seudominio.com.br`.
+2. No celular, instale o app **ntfy**, adicione o seu servidor e assine um tópico com nome difícil de adivinhar, por exemplo `aizen-3f9c1b7e`.
+3. Nos computadores, para o alarme da trava de senha: `celular.ntfy=https://ntfy.seudominio.com.br/aizen-3f9c1b7e`. Se o ntfy exigir login, coloque também `celular.ntfy.token`.
+4. No hub, para os builds: `NTFY_URL=https://ntfy.seudominio.com.br/aizen-3f9c1b7e`.
+
+Quando alguém erra a senha, o celular recebe "Alguém errou a senha no computador trabalho às 14:32", com a foto se `trava.foto=true`.
+
+## Alexa
+
+1. Em [developer.amazon.com/alexa/console/ask](https://developer.amazon.com/alexa/console/ask), crie uma skill **Custom**, idioma **Português (BR)**, com hospedagem **Provision your own**.
+2. Copie o Skill ID para a variável `SKILL_ID` do hub.
+3. Em **Interaction Model > JSON Editor**, cole o [interaction-model.pt-BR.json](../integrations/hub/interaction-model.pt-BR.json) e clique em **Build**.
+4. Em **Endpoint**, escolha HTTPS, coloque `https://aizen.seudominio.com.br/alexa` e marque "My development endpoint has a certificate from a trusted certificate authority".
+5. Na aba **Test**, ative o modo "Development". A skill fica disponível nas Alexas da sua conta, sem publicar.
+
+Exemplos:
+
+- "Alexa, pede pro assistente aizen abrir o acesso remoto em casa"
+- "Alexa, pede pro assistente aizen ligar o computador de casa"
+- "Alexa, pede pro assistente aizen ver como está o servidor"
+- "Alexa, abre o assistente aizen" e depois "trava o computador do trabalho"
+
+O hub confere a assinatura da Amazon e o Skill ID, então só a sua skill consegue usá-lo.
+
+## Segurança
+
+- Para entrar, o Aizen manda a senha para `/login` e recebe a chave de acesso, que guarda cifrada com a senha. Depois de 5 senhas erradas, o endereço espera 15 minutos.
+- Todas as outras rotas, menos `/health` e `/alexa`, exigem a chave. A rota `/alexa` é protegida pela assinatura da Amazon.
+- Os computadores não aceitam conexões de fora: são eles que vão até o hub. Cada um só executa o que está no seu `servidor.permitir`.
+- Quem souber a senha pode mandar mensagens e os comandos permitidos para os seus Aizens. Para trocar, mude `SENHA` e `TOKEN` no Coolify, e os Aizens vão pedir para entrar de novo (botão direito > Conectar ao servidor).
+- O token de API do Coolify só precisa de leitura.

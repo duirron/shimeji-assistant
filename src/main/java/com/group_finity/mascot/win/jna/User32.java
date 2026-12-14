@@ -79,6 +79,15 @@ public interface User32 extends StdCallLibrary{
 
 	int BringWindowToTop(Pointer hWnd);
 
+	Pointer HWND_TOPMOST = Pointer.createConstant( -1 );
+	int SWP_NOSIZE = 0x0001;
+	int SWP_NOMOVE = 0x0002;
+	int SWP_NOACTIVATE = 0x0010;
+	int SWP_NOOWNERZORDER = 0x0200;
+	int SWP_ASYNCWINDOWPOS = 0x4000;
+
+	int SetWindowPos( Pointer hWnd, Pointer hWndInsertAfter, int X, int Y, int cx, int cy, int uFlags );
+
 	Pointer GetDC(Pointer hWnd);
 	int ReleaseDC(Pointer hWnd, Pointer hDC);
 

@@ -196,6 +196,18 @@ public final class ChatWindow extends JDialog
         }
     }
 
+    /** Shows the bubble without taking the keyboard from what the user is typing (for buttons only). */
+    public void openWithoutFocus( )
+    {
+        setFocusableWindowState( false );
+        relayout( );
+        setVisible( true );
+        if( speaker != null )
+        {
+            followTimer.start( );
+        }
+    }
+
     @Override
     public void dispose( )
     {
@@ -228,6 +240,37 @@ public final class ChatWindow extends JDialog
             ForegroundApp.forceForeground( this );
         }
         focusField( );
+    }
+
+    /**
+     * The shimeji asks a question with buttons (for example Sim / Não); the number of the
+     * button clicked comes back.
+     */
+    public void choose( final String question, final java.util.List<String> options, final java.util.function.IntConsumer answer )
+    {
+        onAnswer = null;
+        activeField = null;
+        inputRow.removeAll( );
+        final JPanel buttons = new JPanel( new java.awt.FlowLayout( java.awt.FlowLayout.RIGHT, (int)( 6 * scale ), 0 ) );
+        buttons.setOpaque( false );
+        final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean( );
+        for( int i = 0; i < options.size( ); i++ )
+        {
+            final int index = i;
+            final javax.swing.JButton button = new javax.swing.JButton( options.get( i ) );
+            button.setFont( text.getFont( ) );
+            button.setFocusable( false );
+            button.addActionListener( e ->
+            {
+                if( answered.compareAndSet( false, true ) )
+                {
+                    answer.accept( index );
+                }
+            } );
+            buttons.add( button );
+        }
+        inputRow.add( buttons, BorderLayout.CENTER );
+        setText( question, onCancel != null ? "Esc para fechar" : "" );
     }
 
     /** Takes the keyboard focus back if another window has it (the password lock keeps it here). */

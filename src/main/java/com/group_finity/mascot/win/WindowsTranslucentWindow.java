@@ -202,4 +202,17 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
     {
         super.toFront( );
     }
+
+    @Override
+    public void keepOnTop( )
+    {
+        final Pointer hWnd = Native.getComponentPointer( this );
+        if( hWnd != null && isVisible( ) )
+        {
+            // Asynchronous: never waits for the Swing thread
+            User32.INSTANCE.SetWindowPos( hWnd, User32.HWND_TOPMOST, 0, 0, 0, 0,
+                    User32.SWP_NOMOVE | User32.SWP_NOSIZE | User32.SWP_NOACTIVATE
+                    | User32.SWP_NOOWNERZORDER | User32.SWP_ASYNCWINDOWPOS );
+        }
+    }
 }

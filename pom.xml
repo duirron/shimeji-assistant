@@ -56,6 +56,32 @@
             <artifactId>nimrodlf</artifactId>
             <version>1.2d</version>
         </dependency>
+
+        <!-- Webcam picture of whoever gets the lock password wrong (MIT) -->
+        <dependency>
+            <groupId>org.openpnp</groupId>
+            <artifactId>openpnp-capture-java</artifactId>
+            <version>0.0.28-0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>net.java.dev.jna</groupId>
+                    <artifactId>jna</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!-- Offline speech recognition for voice commands (Apache 2.0) -->
+        <dependency>
+            <groupId>com.alphacephei</groupId>
+            <artifactId>vosk</artifactId>
+            <version>0.3.45</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>net.java.dev.jna</groupId>
+                    <artifactId>jna</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
     </dependencies>
 
     <repositories>
@@ -144,10 +170,11 @@
                             <errTitle>Shimeji-ee</errTitle>
                             <downloadUrl>https://adoptium.net/temurin/releases/?version=21</downloadUrl>
                             <jre>
-                                <!-- In order; versions under 21 are skipped. Android Studio ships a Java 21.
+                                <!-- In order; versions under 21 are skipped. "runtime" (next to the exe) is the Java
+                                     bundled by "build.cmd instalador". Android Studio ships a Java 21.
                                      The launcher is 32-bit, where %ProgramFiles% means "Program Files (x86)":
                                      %ProgramW6432% is the 64-bit "Program Files". -->
-                                <path>%SHIMEJI_JAVA_HOME%;%JAVA_HOME%;%PATH%;%ProgramW6432%\Android\Android Studio\jbr</path>
+                                <path>runtime;%SHIMEJI_JAVA_HOME%;%JAVA_HOME%;%PATH%;%ProgramW6432%\Android\Android Studio\jbr</path>
                                 <minVersion>21</minVersion>
                                 <maxHeapSize>1024</maxHeapSize>
                             </jre>

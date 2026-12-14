@@ -28,6 +28,24 @@ NimROD Look and Feel 1.2d, by Nilo J. Gonzalez
   GNU Lesser General Public License version 3.
   The unmodified library jar is in lib/repo/net/sf/nimrod/nimrodlf/1.2d/.
 
+Vosk 0.3.45 (offline speech recognition, with its native libraries), by Alpha Cephei
+  https://alphacephei.com/vosk
+  Apache License 2.0.
+  The Portuguese model vosk-model-small-pt-0.3 is not bundled: it is downloaded
+  at first use of the voice commands; its license is listed at
+  https://alphacephei.com/vosk/models.
+
+openpnp-capture-java 0.0.28-0 (webcam picture for the lock alarm, with its native
+libraries), by OpenPnP
+  https://github.com/openpnp/openpnp-capture
+  MIT License.
+
+Installer zip only ("build.cmd instalador"): Eclipse Temurin 21 JRE, by the Eclipse
+Adoptium project, in the runtime folder
+  https://adoptium.net
+  GNU General Public License version 2 with the Classpath Exception; its own
+  license and notices are in runtime\legal.
+
 --------------------------------------------------------------------------------
 Source code included in this repository
 --------------------------------------------------------------------------------

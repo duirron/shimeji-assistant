@@ -25,6 +25,8 @@ Sozinho, ele anda pelo chão, sobe nas paredes, anda pelo teto, senta, deita e s
 | Pausar animações / Retomar animações | Congela ou descongela o Shimeji |
 | Configurar trava de senha... | Conversa no balão dele para definir nome, senha e tempos (veja Trava de senha) |
 | Trava de senha ligada | Liga e desliga a trava sem apagar a senha |
+| Pedir algo... | Abre o balão dele para digitar um pedido curto: "que horas são", "abre o anydesk em casa" (veja [assistente.md](assistente.md)) |
+| Escutar comandos de voz | Liga e desliga o microfone: "Aizen, que horas são?" (veja [assistente.md](assistente.md)) |
 | Dispensar todos | Fecha o Shimeji |
 
 ## No ícone da bandeja

@@ -1,0 +1,362 @@
+package com.group_finity.mascot.assistant;
+
+import java.net.Inet4Address;
+import java.net.NetworkInterface;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * The connection to your server's Aizen hub (integrations/hub, in Coolify). This computer
+ * connects to it by itself, only outgoing over HTTPS, like a browser: there is nothing to
+ * install or open. Through the hub the Aizens of your computers talk to each other, a
+ * computer that is off can be woken up (the hub learns this computer's MAC address from
+ * here), and the hub's notices (builds) arrive.
+ *
+ * Commands come by long polling: GET /poll waits on the server until there is something to
+ * do; each command is run and answered with POST /reply.
+ */
+final class ServerLink
+{
+    private static final Logger log = Logger.getLogger( ServerLink.class.getName( ) );
+
+    /** What the link needs from the assistant. */
+    interface Handler
+    {
+        /** Runs a command another computer sent; returns the answer. */
+        String run( String action, AssistantAction.Args args );
+
+        /** The names of the computers the server knows changed. */
+        void computers( List<String> names );
+    }
+
+    private final String url;
+    private final String token;
+    private final String name;
+    private final Handler handler;
+    private final HttpClient http = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
+    private final ExecutorService runner = Executors.newSingleThreadExecutor( r ->
+    {
+        final Thread thread = new Thread( r, "Shimeji server commands" );
+        thread.setDaemon( true );
+        return thread;
+    } );
+
+    private volatile boolean running;
+    private List<String> computers = List.of( );
+
+    ServerLink( final String url, final String token, final String name, final Handler handler )
+    {
+        this.url = url.endsWith( "/" ) ? url.substring( 0, url.length( ) - 1 ) : url;
+        this.token = token;
+        this.name = name;
+        this.handler = handler;
+    }
+
+    boolean isConfigured( )
+    {
+        return url.startsWith( "http" ) && token.length( ) >= 16 && !name.isBlank( );
+    }
+
+    void start( )
+    {
+        if( !isConfigured( ) || running )
+        {
+            return;
+        }
+        running = true;
+        final Thread thread = new Thread( this::pollLoop, "Shimeji server link" );
+        thread.setDaemon( true );
+        thread.start( );
+    }
+
+    void stop( )
+    {
+        running = false;
+    }
+
+    // ---------------------------------------------------------------- receiving
+
+    private void pollLoop( )
+    {
+        final String mac = mac( );
+        final String query = "/poll?nome=" + encode( name ) + ( mac.isEmpty( ) ? "" : "&mac=" + encode( mac ) );
+        long backoff = 5_000;
+        boolean connected = false;
+        while( running )
+        {
+            try
+            {
+                final HttpRequest request = HttpRequest.newBuilder( URI.create( url + query ) )
+                        .timeout( Duration.ofSeconds( 45 ) )
+                        .header( "Authorization", "Bearer " + token )
+                        .GET( ).build( );
+                final HttpResponse<String> response = http.send( request, HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+                if( response.statusCode( ) == 401 )
+                {
+                    log.warning( "The server refused the token (servidor.token): retrying in a minute" );
+                    connected = false;
+                    Thread.sleep( 60_000 );
+                    continue;
+                }
+                if( response.statusCode( ) != 200 )
+                {
+                    throw new java.io.IOException( "HTTP " + response.statusCode( ) );
+                }
+                if( !connected )
+                {
+                    log.log( Level.INFO, "Connected to the server {0} as \"{1}\"", new Object[ ] { url, name } );
+                    connected = true;
+                }
+                backoff = 5_000;
+                handle( JsonParser.parseString( response.body( ) ).getAsJsonObject( ) );
+            }
+            catch( final InterruptedException e )
+            {
+                Thread.currentThread( ).interrupt( );
+                return;
+            }
+            catch( final Exception e )
+            {
+                if( connected )
+                {
+                    log.log( Level.WARNING, "Lost the connection to the server: {0}", e.toString( ) );
+                }
+                connected = false;
+                try
+                {
+                    Thread.sleep( backoff );
+                }
+                catch( final InterruptedException interrupted )
+                {
+                    Thread.currentThread( ).interrupt( );
+                    return;
+                }
+                backoff = Math.min( 60_000, backoff * 2 );
+            }
+        }
+    }
+
+    private void handle( final JsonObject answer )
+    {
+        final JsonElement list = answer.get( "computadores" );
+        if( list != null && list.isJsonArray( ) )
+        {
+            final List<String> names = new ArrayList<>( );
+            for( final JsonElement element : list.getAsJsonArray( ) )
+            {
+                final String other = element.getAsString( );
+                if( !other.equalsIgnoreCase( name ) )
+                {
+                    names.add( other );
+                }
+            }
+            Collections.sort( names );
+            if( !names.equals( computers ) )
+            {
+                computers = List.copyOf( names );
+                handler.computers( computers );
+            }
+        }
+        final JsonElement commands = answer.get( "comandos" );
+        if( commands == null || !commands.isJsonArray( ) )
+        {
+            return;
+        }
+        for( final JsonElement element : ( JsonArray ) commands )
+        {
+            final JsonObject command = element.getAsJsonObject( );
+            runner.execute( ( ) -> run( command ) );
+        }
+    }
+
+    private void run( final JsonObject command )
+    {
+        String reply;
+        try
+        {
+            reply = handler.run( string( command, "acao" ),
+                                 new AssistantAction.Args( string( command, "texto" ), string( command, "de" ),
+                                                           string( command, "titulo" ), string( command, "humor" ) ) );
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.WARNING, "Command from the server failed", e );
+            reply = "Deu erro ao fazer isso.";
+        }
+        final JsonObject body = new JsonObject( );
+        body.addProperty( "id", string( command, "id" ) );
+        body.addProperty( "resposta", reply );
+        post( "/reply", body, 10 );
+    }
+
+    // ---------------------------------------------------------------- asking
+
+    /** Asks another computer to run an action; blocks until it answers (some seconds). */
+    String send( final String to, final String action, final String text )
+    {
+        final JsonObject body = new JsonObject( );
+        body.addProperty( "para", to );
+        body.addProperty( "acao", action );
+        body.addProperty( "de", name );
+        if( text != null )
+        {
+            body.addProperty( "texto", text );
+        }
+        return post( "/send", body, 20 );
+    }
+
+    String wake( final String computer )
+    {
+        final JsonObject body = new JsonObject( );
+        body.addProperty( "computador", computer );
+        body.addProperty( "de", name );
+        return post( "/wake", body, 15 );
+    }
+
+    String serverStatus( )
+    {
+        return call( HttpRequest.newBuilder( URI.create( url + "/status" ) ).GET( ), 15 );
+    }
+
+    private String post( final String path, final JsonObject body, final int seconds )
+    {
+        return call( HttpRequest.newBuilder( URI.create( url + path ) )
+                .header( "Content-Type", "application/json; charset=utf-8" )
+                .POST( HttpRequest.BodyPublishers.ofString( body.toString( ), StandardCharsets.UTF_8 ) ), seconds );
+    }
+
+    private String call( final HttpRequest.Builder request, final int seconds )
+    {
+        if( !isConfigured( ) )
+        {
+            return "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
+        }
+        try
+        {
+            final HttpResponse<String> response = http.send( request.timeout( Duration.ofSeconds( seconds ) )
+                    .header( "Authorization", "Bearer " + token ).build( ), HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+            final JsonObject json = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
+            return json.has( "resposta" ) ? json.get( "resposta" ).getAsString( ) : "O servidor respondeu com erro " + response.statusCode( ) + ".";
+        }
+        catch( final InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
+            return "Não consegui falar com o servidor.";
+        }
+        catch( final Exception e )
+        {
+            log.log( Level.WARNING, "Server request failed", e );
+            return "Não consegui falar com o servidor. Ele está no ar?";
+        }
+    }
+
+    /** Result of joining the server with the password: the token, or the reason it failed. */
+    record Login( String token, String error )
+    {
+    }
+
+    /** Joins the server with its password and gets the token. Blocks a few seconds. */
+    static Login login( final String url, final String name, final String password )
+    {
+        final String base = url.endsWith( "/" ) ? url.substring( 0, url.length( ) - 1 ) : url;
+        final JsonObject body = new JsonObject( );
+        body.addProperty( "nome", name );
+        body.addProperty( "senha", password );
+        try
+        {
+            final HttpClient client = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
+            final HttpResponse<String> response = client.send( HttpRequest.newBuilder( URI.create( base + "/login" ) )
+                    .timeout( Duration.ofSeconds( 20 ) )
+                    .header( "Content-Type", "application/json; charset=utf-8" )
+                    .POST( HttpRequest.BodyPublishers.ofString( body.toString( ), StandardCharsets.UTF_8 ) ).build( ),
+                    HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+            final JsonObject json = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
+            if( response.statusCode( ) == 200 && json.has( "token" ) )
+            {
+                return new Login( json.get( "token" ).getAsString( ), null );
+            }
+            return new Login( null, json.has( "resposta" ) ? json.get( "resposta" ).getAsString( ) : "O servidor recusou (" + response.statusCode( ) + ")." );
+        }
+        catch( final InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
+            return new Login( null, "Não consegui falar com o servidor." );
+        }
+        catch( final Exception e )
+        {
+            log.log( Level.WARNING, "Login to the server failed", e );
+            return new Login( null, "Não consegui falar com o servidor. O endereço está certo e ele está no ar?" );
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static String string( final JsonObject json, final String key )
+    {
+        final JsonElement value = json.get( key );
+        return value == null || value.isJsonNull( ) || value.getAsString( ).isEmpty( ) ? null : value.getAsString( );
+    }
+
+    private static String encode( final String value )
+    {
+        return URLEncoder.encode( value, StandardCharsets.UTF_8 );
+    }
+
+    /**
+     * The MAC address of this computer's network card (cable preferred: Wake-on-LAN rarely
+     * works over Wi-Fi), so the server can turn it on. Empty if none is found.
+     */
+    static String mac( )
+    {
+        String best = "";
+        int bestScore = -1;
+        try
+        {
+            for( final NetworkInterface net : Collections.list( NetworkInterface.getNetworkInterfaces( ) ) )
+            {
+                final byte[] address = net.getHardwareAddress( );
+                if( !net.isUp( ) || net.isLoopback( ) || net.isVirtual( ) || address == null || address.length != 6 )
+                {
+                    continue;
+                }
+                final String label = ( net.getName( ) + " " + net.getDisplayName( ) ).toLowerCase( Locale.ROOT );
+                if( label.matches( ".*(virtual|vmware|hyper-v|vethernet|vbox|tailscale|vpn|tap|tun|bluetooth|loopback|wsl|docker).*" ) )
+                {
+                    continue;
+                }
+                final boolean hasIpv4 = net.inetAddresses( ).anyMatch( a -> a instanceof Inet4Address && a.isSiteLocalAddress( ) );
+                final boolean wireless = label.matches( ".*(wi-?fi|wireless|wlan|802\\.11).*" );
+                final int score = ( hasIpv4 ? 2 : 0 ) + ( wireless ? 0 : 1 );
+                if( score > bestScore )
+                {
+                    bestScore = score;
+                    best = HexFormat.ofDelimiter( ":" ).withUpperCase( ).formatHex( address );
+                }
+            }
+        }
+        catch( final Exception e )
+        {
+            log.log( Level.FINE, "No MAC address", e );
+        }
+        return best;
+    }
+}

@@ -146,6 +146,9 @@ public class Manager {
 		}
 	}
 
+	/** Ticks since the windows were last put back on top. */
+	private int onTopTicks = 0;
+
 	private void tick( )
         {
             // Update the first environmental information
@@ -168,6 +171,14 @@ public class Manager {
 			// Advance mascot's time
 			for (final Mascot mascot : this.getMascots()) {
 				mascot.tick();
+			}
+
+			// Once a second, back above the taskbar and other always-on-top windows
+			if (++this.onTopTicks >= 25) {
+				this.onTopTicks = 0;
+				for (final Mascot mascot : this.getMascots()) {
+					mascot.keepOnTop();
+				}
 			}
 			
 			// Advance mascot's time

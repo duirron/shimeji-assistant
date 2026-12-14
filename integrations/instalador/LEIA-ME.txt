@@ -1,0 +1,28 @@
+Shimeji-ee (Aizen)
+==================
+
+Instalar
+--------
+1. Extraia este zip numa pasta qualquer (botão direito > Extrair tudo).
+2. Dê dois cliques em Instalar.cmd.
+3. Depois de uns segundos, o Aizen pergunta no balão qual nome usar para este
+   computador. Responda com o seu nome, por exemplo "ana".
+4. Depois ele pede a senha do servidor (pergunte ao Luiz). Ela é pedida toda
+   vez que o Aizen abrir.
+
+Pronto: o Aizen aparece na tela, abre sozinho quando o Windows liga e fica no Menu
+Iniciar. Não precisa instalar Java nem mais nada. Para atualizar, rode o Instalar.cmd
+de uma versão nova (as configurações são mantidas).
+
+Usar
+----
+- Arraste o Aizen com o mouse, jogue ele longe, clique com o botão direito para ver
+  o menu dele.
+- Botão direito > "Pedir algo...": digite um pedido, como "que horas são" ou
+  "manda mensagem pro luiz: tô saindo".
+- Botão direito > "Escutar comandos de voz": fale "Aizen, ..." no microfone.
+  Exemplos: "Aizen, manda mensagem pro luiz" (e depois fale a mensagem),
+  "Aizen, chama o luiz", "Aizen, que horas são?".
+
+Os Aizens dos outros computadores são encontrados sozinhos, pela internet.
+Se precisar refazer a ligação: botão direito > "Conectar ao servidor...".

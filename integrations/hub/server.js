@@ -1,0 +1,441 @@
+// Aizen hub: the part of the assistant that lives on your server (Coolify).
+//
+// Every Shimeji-ee connects to it by itself (HTTPS, only outgoing, like a browser): nothing
+// to install or open on the computers. Through the hub the Aizens talk to each other
+// ("manda mensagem pro luiz", "abre o acesso remoto em casa"), and the hub also:
+//  - watches Coolify deployments: "Começou o build do X", "Subiu o build do X!", "falhou";
+//  - wakes computers that are off (Wake-on-LAN, through the wol service next to it; each
+//    Shimeji tells the hub its network card's MAC, so there is nothing to set up);
+//  - tells how the server is doing;
+//  - is the endpoint of an Alexa skill.
+//
+// How the computers get their commands: each one keeps asking GET /poll (long polling,
+// the request waits up to 25 s for something to do), runs what comes and answers POST /reply.
+//
+// Environment:
+//   SENHA          the password typed in the Aizens to join. Empty: one is made on the
+//                  first start, saved in /data and shown in the log.
+//   TOKEN          the secret the Aizens get with the password (default: made and saved in /data)
+//   NOTIFY_PEERS   computers that hear about builds, "trabalho,casa" (default: all)
+//   COOLIFY_URL    for example http://host.docker.internal:8000
+//   COOLIFY_TOKEN  Coolify API token (Keys & Tokens > API tokens), read access is enough
+//   POLL_SECONDS   how often deployments are checked (default 15)
+//   BUILD_START    "false" to stay quiet when a build starts (default true)
+//   NTFY_URL       optional ntfy topic URL, to also send build results to your phone
+//   NTFY_TOKEN     optional ntfy access token
+//   WOL_URL        the wol service (default http://host.docker.internal:3009)
+//   SKILL_ID       Alexa skill ID (amzn1.ask.skill....); without it there is no /alexa
+//   DEFAULT_PEER   computer for Alexa when none is said (default: casa)
+//   DATA_DIR       where the token and the known computers are kept (default /data)
+//   PORT           default 3000
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+
+const DATA_DIR = process.env.DATA_DIR || '/data';
+const NOTIFY_PEERS = (process.env.NOTIFY_PEERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const COOLIFY_URL = (process.env.COOLIFY_URL || '').replace(/\/+$/, '');
+const COOLIFY_TOKEN = process.env.COOLIFY_TOKEN || '';
+const POLL_SECONDS = Math.max(5, Number(process.env.POLL_SECONDS || 15));
+const BUILD_START = process.env.BUILD_START !== 'false';
+const NTFY_URL = process.env.NTFY_URL || '';
+const NTFY_TOKEN = process.env.NTFY_TOKEN || '';
+const WOL_URL = (process.env.WOL_URL || 'http://host.docker.internal:3009').replace(/\/+$/, '');
+const SKILL_ID = process.env.SKILL_ID || '';
+const DEFAULT_PEER = (process.env.DEFAULT_PEER || 'casa').toLowerCase();
+const PORT = Number(process.env.PORT || 3000);
+
+const POLL_WAIT_MS = 25000;
+const ONLINE_MS = 45000;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const TOKEN = loadToken();
+const PASSWORD = loadPassword();
+
+/**
+ * The password typed in the Aizens to join (SENHA). The computers never keep the token in
+ * plain text: they get it with this password and keep it encrypted with it, so a copied
+ * settings file or installer is useless without the password.
+ */
+function loadPassword() {
+  const given = (process.env.SENHA || '').trim();
+  if (given) return given;
+  const file = path.join(DATA_DIR, 'senha');
+  if (!fs.existsSync(file)) {
+    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const random = [...crypto.randomBytes(12)].map((b) => letters[b % letters.length]).join('');
+    fs.writeFileSync(file, `${random.slice(0, 4)}-${random.slice(4, 8)}-${random.slice(8)}`, { mode: 0o600 });
+  }
+  const password = fs.readFileSync(file, 'utf8').trim();
+  console.log(`Password of your Aizens (type it in the Aizen): ${password}`);
+  return password;
+}
+
+/** Wrong passwords per address: after 5 in 15 minutes, that address waits. */
+const loginFailures = new Map();
+
+function tooManyFailures(address) {
+  const now = Date.now();
+  const recent = (loginFailures.get(address) || []).filter((time) => now - time < 15 * 60 * 1000);
+  loginFailures.set(address, recent);
+  return recent.length >= 5;
+}
+
+function loadToken() {
+  const given = (process.env.TOKEN || process.env.REMOTE_TOKEN || '').trim();
+  if (given) {
+    if (given.length < 16) {
+      console.error('TOKEN must have at least 16 characters');
+      process.exit(1);
+    }
+    return given;
+  }
+  const file = path.join(DATA_DIR, 'token');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(20).toString('hex'), { mode: 0o600 });
+  const token = fs.readFileSync(file, 'utf8').trim();
+  console.log(`Token of your Aizens (servidor.token): ${token}`);
+  return token;
+}
+
+function sameToken(given) {
+  const a = Buffer.from(given || '');
+  const b = Buffer.from(TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function requireToken(req, res, next) {
+  const header = req.get('authorization') || '';
+  if (!header.startsWith('Bearer ') || !sameToken(header.slice(7).trim())) {
+    return res.status(401).json({ ok: false, resposta: 'Token errado.' });
+  }
+  next();
+}
+
+function cleanName(name) {
+  return String(name || '').trim().toLowerCase().replace(/[^\p{L}0-9 _-]/gu, '').slice(0, 40);
+}
+
+// ---------------------------------------------------------------- the computers
+
+/** name -> { lastSeen, mac, queue: [command], waiting: response|null } ; mac is kept on disk */
+const devices = new Map();
+const pendingReplies = new Map(); // command id -> resolve(reply)
+const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
+
+function loadDevices() {
+  try {
+    for (const [name, info] of Object.entries(JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8')))) {
+      devices.set(name, { lastSeen: 0, mac: info.mac || '', queue: [], waiting: null, wakeWatchers: [] });
+    }
+  } catch {
+    // first start
+  }
+}
+
+function saveDevices() {
+  const data = {};
+  for (const [name, device] of devices) data[name] = { mac: device.mac };
+  fs.writeFile(DEVICES_FILE, JSON.stringify(data, null, 2), () => {});
+}
+
+function device(name) {
+  if (!devices.has(name)) devices.set(name, { lastSeen: 0, mac: '', queue: [], waiting: null, wakeWatchers: [] });
+  return devices.get(name);
+}
+
+function isOnline(name) {
+  const known = devices.get(name);
+  return Boolean(known && (known.waiting || Date.now() - known.lastSeen < ONLINE_MS));
+}
+
+function names() {
+  return [...devices.keys()].sort();
+}
+
+/** Hands the waiting /poll of a computer its queued commands. */
+function flush(name) {
+  const known = devices.get(name);
+  if (!known || !known.waiting || known.queue.length === 0) return;
+  const { res, timer } = known.waiting;
+  clearTimeout(timer);
+  known.waiting = null;
+  res.json({ comandos: known.queue.splice(0), computadores: names() });
+}
+
+/**
+ * Runs an action on a computer's Shimeji-ee; resolves with its answer, or null if the
+ * computer is not connected or did not answer in time.
+ */
+function command(name, body, timeoutMs = 12000) {
+  name = cleanName(name);
+  if (!isOnline(name)) return Promise.resolve(null);
+  const id = crypto.randomUUID();
+  device(name).queue.push({ id, ...body });
+  flush(name);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingReplies.delete(id);
+      resolve(null);
+    }, timeoutMs);
+    pendingReplies.set(id, (reply) => {
+      clearTimeout(timer);
+      pendingReplies.delete(id);
+      resolve(reply);
+    });
+  });
+}
+
+/** A notice for a computer that does not need an answer (kept while it is offline for a while). */
+function notice(name, body) {
+  const known = device(cleanName(name));
+  known.queue.push({ id: crypto.randomUUID(), ...body });
+  if (known.queue.length > 50) known.queue.splice(0, known.queue.length - 50);
+  flush(cleanName(name));
+}
+
+/** A notice said by the Aizens of NOTIFY_PEERS, or of all (and sent to the phone, if NTFY_URL is set). */
+async function announce(title, text, mood) {
+  console.log(`Announce: ${title} ${text || ''}`);
+  const targets = NOTIFY_PEERS.length ? NOTIFY_PEERS : names().filter(isOnline);
+  for (const name of targets) notice(name, { acao: 'aviso', de: 'servidor', titulo: title, texto: text || '', humor: mood || '' });
+  if (NTFY_URL) {
+    const headers = { Title: encodeHeader(title), Tags: { triste: 'x', feliz: 'tada' }[mood] || 'hammer' };
+    if (NTFY_TOKEN) headers.Authorization = `Bearer ${NTFY_TOKEN}`;
+    await fetch(NTFY_URL, { method: 'POST', headers, body: text || title, signal: AbortSignal.timeout(8000) })
+      .catch((error) => console.log(`ntfy failed: ${error.message}`));
+  }
+}
+
+function encodeHeader(text) {
+  return `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
+}
+
+// ---------------------------------------------------------------- Coolify
+
+async function coolify(apiPath) {
+  const response = await fetch(`${COOLIFY_URL}/api/v1${apiPath}`, {
+    headers: { Authorization: `Bearer ${COOLIFY_TOKEN}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`Coolify ${apiPath}: HTTP ${response.status}`);
+  return response.json();
+}
+
+/** Deployments being watched: uuid -> application name. */
+const watching = new Map();
+let coolifyErrorShown = false;
+
+function appName(deployment) {
+  return deployment.application_name || deployment.application?.name || deployment.name || 'um projeto';
+}
+
+function deploymentResult(status, name) {
+  if (status === 'finished') return [`Subiu o build do ${name}!`, 'Já está no ar.', 'feliz'];
+  if (status === 'failed') return [`O build do ${name} falhou.`, 'Veja os logs no Coolify.', 'triste'];
+  if (status.startsWith('cancel')) return [`O build do ${name} foi cancelado.`, '', ''];
+  return [`O build do ${name} terminou.`, `Situação: ${status}.`, ''];
+}
+
+async function watchDeployments() {
+  try {
+    const running = await coolify('/deployments');
+    coolifyErrorShown = false;
+    const runningIds = new Set();
+    for (const deployment of Array.isArray(running) ? running : []) {
+      const id = deployment.deployment_uuid || deployment.uuid;
+      if (!id) continue;
+      runningIds.add(id);
+      if (!watching.has(id)) {
+        watching.set(id, appName(deployment));
+        if (BUILD_START) await announce(`Começou o build do ${appName(deployment)}.`, 'Eu te aviso quando terminar.', '');
+      }
+    }
+    const finished = [...watching].filter(([id]) => !runningIds.has(id));
+    const results = await Promise.all(finished.map(([id]) => coolify(`/deployments/${id}`).then((d) => d.status || 'unknown', () => 'unknown')));
+    for (let i = 0; i < finished.length; i++) {
+      const [id, name] = finished[i];
+      if (results[i] === 'in_progress' || results[i] === 'queued') continue;
+      watching.delete(id);
+      await announce(...deploymentResult(results[i], name));
+    }
+  } catch (error) {
+    if (!coolifyErrorShown) console.error(`Could not read Coolify deployments: ${error.message}`);
+    coolifyErrorShown = true;
+  }
+}
+
+async function serverStatus() {
+  const online = names().filter(isOnline);
+  const computers = online.length ? ` Computadores conectados: ${online.join(', ')}.` : '';
+  if (!COOLIFY_URL || !COOLIFY_TOKEN) return `O servidor está no ar.${computers}`;
+  try {
+    const [apps, services] = await Promise.all([coolify('/applications'), coolify('/services').catch(() => [])]);
+    const all = [...(Array.isArray(apps) ? apps : []), ...(Array.isArray(services) ? services : [])];
+    const bad = all.filter((item) => item.status && !String(item.status).startsWith('running'));
+    let builds = '';
+    if (watching.size === 1) builds = ' Tem 1 build rodando.';
+    else if (watching.size > 1) builds = ` Tem ${watching.size} builds rodando.`;
+    if (bad.length === 0) return `O servidor está bem: ${all.length} apps rodando.${builds}${computers}`;
+    const list = bad.slice(0, 5).map((item) => `${item.name} (${item.status})`).join(', ');
+    return `O servidor está no ar, mas ${bad.length} de ${all.length} apps não estão rodando: ${list}.${builds}${computers}`;
+  } catch (error) {
+    console.error(error.message);
+    return `O servidor está no ar, mas não consegui falar com o Coolify.${computers}`;
+  }
+}
+
+// ---------------------------------------------------------------- Wake-on-LAN
+
+async function wake(name, requester) {
+  name = cleanName(name);
+  if (isOnline(name)) return `O computador ${name} já está ligado.`;
+  const mac = devices.get(name)?.mac;
+  if (!mac) return `Ainda não sei o endereço do computador ${name}: abra o Shimeji nele uma vez com ele ligado.`;
+  try {
+    const response = await fetch(`${WOL_URL}/wake`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mac }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    console.error(`Wake-on-LAN failed: ${error.message}`);
+    return 'Não consegui mandar o sinal para ligar (o serviço wol está rodando?).';
+  }
+  if (requester) device(name).wakeWatchers.push({ requester: cleanName(requester), until: Date.now() + 15 * 60 * 1000 });
+  return `Mandei o sinal para ligar o computador ${name}. Leva uns 2 minutos; o AnyDesk já funciona na tela de login.`;
+}
+
+/** A computer that was asked to wake up connected: tell whoever asked. */
+function cameOnline(name) {
+  const known = devices.get(name);
+  for (const watcher of known.wakeWatchers.splice(0)) {
+    if (Date.now() < watcher.until) {
+      notice(watcher.requester, { acao: 'aviso', de: 'servidor', titulo: `O computador ${name} ligou!`, texto: 'O Aizen de lá já acordou.', humor: 'feliz' });
+    }
+  }
+}
+
+// ---------------------------------------------------------------- HTTP
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', true); // behind Coolify's proxy: the client's address is in X-Forwarded-For
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+// An Aizen joins with the password and gets the token (it keeps it encrypted with the password)
+app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
+  const address = req.ip || 'unknown';
+  if (tooManyFailures(address)) {
+    return res.status(429).json({ ok: false, resposta: 'Muitas senhas erradas. Espere 15 minutos.' });
+  }
+  const given = Buffer.from(String(req.body?.senha || ''));
+  const expected = Buffer.from(PASSWORD);
+  await new Promise((resolve) => setTimeout(resolve, 400)); // slows down guessing
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+    loginFailures.get(address).push(Date.now());
+    console.log(`Wrong password from ${address} (${cleanName(req.body?.nome) || 'no name'})`);
+    return res.status(401).json({ ok: false, resposta: 'Senha errada.' });
+  }
+  console.log(`${cleanName(req.body?.nome) || 'A computer'} joined with the password`);
+  res.json({ ok: true, token: TOKEN });
+});
+
+// A computer waits here for commands
+app.get('/poll', requireToken, (req, res) => {
+  const name = cleanName(req.query.nome);
+  if (!name) return res.status(400).json({ ok: false, resposta: 'Falta o nome do computador.' });
+  const known = device(name);
+  const wasOnline = isOnline(name);
+  known.lastSeen = Date.now();
+  const mac = String(req.query.mac || '').toUpperCase();
+  if (/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/.test(mac) && mac !== known.mac) {
+    known.mac = mac;
+    saveDevices();
+  }
+  if (!wasOnline) {
+    console.log(`${name} connected`);
+    cameOnline(name);
+    // The others learn at once that this computer exists (for "manda mensagem pro ...")
+    for (const [other, info] of devices) {
+      if (other !== name && info.waiting) {
+        clearTimeout(info.waiting.timer);
+        info.waiting.res.json({ comandos: info.queue.splice(0), computadores: names() });
+        info.waiting = null;
+        info.lastSeen = Date.now();
+      }
+    }
+    // And this one gets the list right away
+    if (known.waiting) {
+      clearTimeout(known.waiting.timer);
+      known.waiting = null;
+    }
+    return res.json({ comandos: known.queue.splice(0), computadores: names() });
+  }
+  if (known.waiting) {
+    clearTimeout(known.waiting.timer);
+    known.waiting.res.json({ comandos: [], computadores: names() });
+  }
+  const timer = setTimeout(() => {
+    if (known.waiting?.res === res) {
+      known.waiting = null;
+      known.lastSeen = Date.now();
+      res.json({ comandos: [], computadores: names() });
+    }
+  }, POLL_WAIT_MS);
+  known.waiting = { res, timer };
+  req.on('close', () => {
+    if (known.waiting?.res === res) {
+      clearTimeout(timer);
+      known.waiting = null;
+    }
+  });
+  flush(name);
+});
+
+// A computer answers a command
+app.post('/reply', requireToken, express.json({ limit: '16kb' }), (req, res) => {
+  const resolve = pendingReplies.get(String(req.body?.id || ''));
+  if (resolve) resolve(String(req.body?.resposta || ''));
+  res.json({ ok: true });
+});
+
+// A computer (or a script) asks another one to do something
+app.post('/send', requireToken, express.json({ limit: '16kb' }), async (req, res) => {
+  const to = cleanName(req.body?.para);
+  const body = { acao: String(req.body?.acao || ''), de: String(req.body?.de || ''), texto: req.body?.texto ? String(req.body.texto) : '' };
+  if (!devices.has(to)) return res.json({ ok: false, resposta: `Não conheço o computador ${to}.` });
+  const reply = await command(to, body);
+  if (reply === null) {
+    const hint = devices.get(to)?.mac ? ` Peça "liga o computador ${to}".` : '';
+    return res.json({ ok: false, resposta: `O computador ${to} não está conectado: deve estar desligado ou sem o Shimeji aberto.${hint}` });
+  }
+  res.json({ ok: true, resposta: reply });
+});
+
+app.get('/computadores', requireToken, (_req, res) => res.json({ ok: true, computadores: names().map((n) => ({ nome: n, ligado: isOnline(n) })) }));
+
+app.get('/status', requireToken, async (_req, res) => res.json({ ok: true, resposta: await serverStatus() }));
+
+app.post('/wake', requireToken, express.json({ limit: '4kb' }), async (req, res) => {
+  res.json({ ok: true, resposta: await wake(req.body?.computador, req.body?.de) });
+});
+
+if (SKILL_ID) {
+  const alexa = require('./alexa');
+  app.post('/alexa', alexa.handler({ skillId: SKILL_ID, defaultPeer: DEFAULT_PEER, command, wake, serverStatus }));
+}
+
+loadDevices();
+app.listen(PORT, () => {
+  console.log(`Aizen hub on ${PORT}; known computers: ${names().join(', ') || 'none yet'}; Alexa ${SKILL_ID ? 'on' : 'off'}`);
+  if (COOLIFY_URL && COOLIFY_TOKEN) {
+    setInterval(watchDeployments, POLL_SECONDS * 1000);
+    watchDeployments();
+  } else {
+    console.log('COOLIFY_URL or COOLIFY_TOKEN not set: not watching builds');
+  }
+});
