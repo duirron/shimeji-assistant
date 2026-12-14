@@ -77,7 +77,8 @@ if errorlevel 1 exit /b 1
 powershell -NoProfile -Command "(Get-Content 'integrations\instalador\aizen.sed.template') -replace '__TARGET__', '%~dp0target\Aizen.exe' -replace '__DIR__', '%EXEDIR%' | Set-Content '%EXEDIR%\aizen.sed' -Encoding ASCII"
 if exist "target\Aizen.exe" del "target\Aizen.exe"
 echo Packing Aizen.exe (takes a couple of minutes)...
-start "" /wait "%SystemRoot%\System32\iexpress.exe" /N /Q "%EXEDIR%\aizen.sed"
+rem Tried a few times: right after the zip is written, the antivirus may still be reading it
+powershell -NoProfile -Command "for ($i = 1; $i -le 4 -and -not (Test-Path 'target\Aizen.exe'); $i++) { if ($i -gt 1) { Write-Host 'Trying again...'; Start-Sleep -Seconds 20 }; Start-Process ($env:SystemRoot + '\System32\iexpress.exe') -ArgumentList '/N','/Q','%EXEDIR%\aizen.sed' -Wait }"
 if not exist "target\Aizen.exe" (
   echo Could not make Aizen.exe.
   exit /b 1

@@ -154,7 +154,13 @@ public final class Assistant
                     {
                         log.log( Level.WARNING, "Could not clear the server key", e );
                     }
-                    say( message, "Para entrar de novo: botão direito em mim > Conectar ao servidor." );
+                    say( message, "Se quiser entrar de novo, é só digitar a senha." );
+                    SwingUtilities.invokeLater( ( ) ->
+                    {
+                        final Timer later = new Timer( 8000, e -> askPasswordAgain( ) );
+                        later.setRepeats( false );
+                        later.start( );
+                    } );
                 }
                 else
                 {
@@ -438,6 +444,15 @@ public final class Assistant
         } );
     }
 
+    /** After being removed from the server: the password again (the name and address are kept). */
+    private void askPasswordAgain( )
+    {
+        if( openServerChat( null ) )
+        {
+            askJoin( config.get( "servidor.url", "" ), 1 );
+        }
+    }
+
     private boolean save( final String key, final String value )
     {
         try
@@ -472,6 +487,11 @@ public final class Assistant
                 return;
             }
             final String current = assistant.config.get( "servidor.url", "" );
+            if( current.startsWith( "http" ) )
+            {
+                assistant.askNameAndJoin( current );
+                return;
+            }
             assistant.chat.ask( "Qual o endereço do servidor do Aizen?\n(ex.: https://aizen.seudominio.com.br)", false, current, answer ->
             {
                 final String address = answer.strip( );
@@ -481,23 +501,28 @@ public final class Assistant
                     assistant.closeChatLater( 3000 );
                     return;
                 }
-                final String name = assistant.machineName( );
-                final String suggestion = name.isEmpty( ) ? System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT ) : name;
-                assistant.chat.ask( "Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, nameAnswer ->
-                {
-                    final String newName = clean( nameAnswer ).replace( " ", "" );
-                    if( newName.isEmpty( ) )
-                    {
-                        assistant.chat.say( "Preciso de um nome." );
-                        assistant.closeChatLater( 3000 );
-                        return;
-                    }
-                    if( assistant.save( "servidor.nome", newName ) )
-                    {
-                        assistant.askJoin( address, 1 );
-                    }
-                } );
+                assistant.askNameAndJoin( address );
             } );
+        } );
+    }
+
+    private void askNameAndJoin( final String address )
+    {
+        final String name = machineName( );
+        final String suggestion = name.isEmpty( ) ? System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT ) : name;
+        chat.ask( "Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, nameAnswer ->
+        {
+            final String newName = clean( nameAnswer ).replace( " ", "" );
+            if( newName.isEmpty( ) )
+            {
+                chat.say( "Preciso de um nome." );
+                closeChatLater( 3000 );
+                return;
+            }
+            if( save( "servidor.nome", newName ) )
+            {
+                askJoin( address, 1 );
+            }
         } );
     }
 

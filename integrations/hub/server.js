@@ -444,7 +444,8 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
 // A computer waits here for commands
 app.get('/poll', requireToken, (req, res) => {
   const name = req.deviceName; // from its key, never from the request
-  if (!name) return res.status(400).json({ ok: false, resposta: 'Só um Aizen pode esperar comandos.' });
+  // An Aizen with the old shared key (before each one had its own): join again with the password
+  if (!name) return res.status(401).json({ ok: false, removido: true, resposta: 'O servidor mudou: entre de novo com a senha.' });
   const known = device(name);
   const wasOnline = isOnline(name);
   known.lastSeen = Date.now();

@@ -14,7 +14,8 @@ if errorlevel 1 (
   echo Shimeji-ee was running: closed it to update it.
 )
 
-call "%~dp0build.cmd"
+rem Builds, and also makes target\Aizen.exe: one file to send to another computer
+call "%~dp0build.cmd" instalador
 if errorlevel 1 exit /b 1
 
 set "BUILT="
