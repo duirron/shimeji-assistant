@@ -19,16 +19,21 @@ Shimeji-ee is a Windows desktop mascot that freely wanders and plays around the 
 
 ==== Homepage (with wiki) ==== 
 
-Homepage: http://code.google.com/p/shimeji-ee/
+Original homepage: http://code.google.com/p/shimeji-ee/
+This fork: https://github.com/duirron/shimeji-ee
 
-==== Requirements ==== 
+==== Requirements ====
 
-1. Windows XP or higher
-2. Java 6, must be 32-bit
+1. Windows 10 or higher (Linux and macOS: see Shimeji-ee.sh)
+2. Java 21 or newer (32-bit or 64-bit)
 
-==== How to Start ==== 
+==== How to Start ====
 
-Double Click the Shimeji-ee icon (Shimeji-ee.exe).  Right click the tray icon or the individual Shimeji for options.  Left click the tray icon to create another Shimeji.
+Double Click Shimeji-ee.exe.  Right click the tray icon or the individual Shimeji for options.  Left click the tray icon to create another Shimeji.
+
+From the source folder, Shimeji-ee.bat builds Shimeji-ee, installs it in %LOCALAPPDATA%\Shimeji-ee (with shortcuts in the Start menu and in Startup, so it opens when Windows starts) and shows the Shimeji-ee.exe to run.  build.cmd only builds.
+
+What the mascot does, its menus, notifications and password lock are described in docs/interacoes.md and docs/notificacoes.md.
 
 ==== Basic Configuration ==== 
 
@@ -94,23 +99,21 @@ Delete the unzipped folder.
 
 ==== Source ====
 
-Programmers may feel free to use the source.  The Shimeji-ee source is under the New BSD license.
-Follow the zlib/libpng licenses.
+Programmers may feel free to use the source.  The Shimeji-ee source is under the New BSD license (see LICENSE).
+Follow the zlib/libpng licenses (see originallicense.txt).
 
 ==== Library ====
 
-lib / jna.jar and lib / examples.jar of the JNA library.
-JNA follows the LGPL.
-lib / AbsoluteLayout.jar from Netbeans.
+The libraries bundled with Shimeji-ee (JNA, Gson, Nashorn, AbsoluteLayout, NimROD, hqx-java and the i18n classes) keep their own licenses: see THIRD-PARTY-NOTICES.txt.
 
 ==== Trouble Shooting ====
 
-Shimeji-ee takes a LOT of time to start if you have a lot of image sets, so give it some time.  Try moving all but one image set from the img folder to the img/unused folder to see if you have a memory problem.  If Shimeji is running out of memory, try editing Shimeji-ee.bat and change "-Xmx1000m" to a higher number.
+Shimeji-ee takes a LOT of time to start if you have a lot of image sets, so give it some time.  Try moving all but one image set from the img folder to the img/unused folder to see if you have a memory problem.  If Shimeji is running out of memory, start it from the command line with a higher "-Xmx" value (see below).
 
 If the Shimeji-ee icon appears, but no Shimeji appear:
 
 1. Make sure you have the newest version of Shimeji-ee.
 2. Make sure you only have image set folders in your img directory.
-3. Make sure you have 32-bit Java on your system.  If you have both 32-bit Java and 64-bit Java installed, try double clicking Shimeji-ee.bat or Shimeji-ee.jar (your computer may be defaulting to the 64 bit version.)  Shimeji-ee requires 32-bit Windows DLLs so can not currently work with 64-bit Java.
-4. If you're somewhat computer savvy, you can try running Shimeji-ee from the command line.  Navigate to the Shimeji-ee directory and run this command: "C:\Program Files (x86)\Java\jre6\bin\java" -classpath Shimeji-ee.jar -Xmx512m com.group_finity.mascot.Main -Djava.util.logging.config.file=./conf/logging.properties
+3. Make sure you have Java 21 or newer.  Shimeji-ee.exe looks for it in SHIMEJI_JAVA_HOME, JAVA_HOME, the PATH, Android Studio and the registry.
+4. If you're somewhat computer savvy, you can try running Shimeji-ee from the command line.  Navigate to the Shimeji-ee directory and run this command: java -Xmx1000m -jar Shimeji-ee.jar
 5. Try checking the log (ShimejiLogX.log) for errors.  If you find a bug (which is very likely), post it up on the Shimeji-ee homepage in the issues section.

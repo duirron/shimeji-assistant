@@ -1,0 +1,179 @@
+package com.group_finity.mascot.notify;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javax.imageio.ImageIO;
+
+/**
+ * Starts the notification feature: the mascot that peeks in to tell the user about
+ * new e-mails, upcoming events, intranet notifications and messages from other
+ * programs. Failures here are logged and never stop Shimeji-ee itself.
+ */
+public final class NotifyService
+{
+    private static final Logger log = Logger.getLogger( NotifyService.class.getName( ) );
+
+    private static NotifyService instance;
+
+    private NotificationCenter center;
+    private NotifyServer server;
+    private NextcloudWatcher nextcloud;
+    private OutlookWatcher outlook;
+
+    private NotifyService( )
+    {
+    }
+
+    /**
+     * @param imageSet the first active image set, whose picture is used for the peeking mascot
+     */
+    public static synchronized void start( final String imageSet )
+    {
+        if( instance != null )
+        {
+            return;
+        }
+        instance = new NotifyService( );
+        instance.startAll( imageSet );
+    }
+
+    public static synchronized void stop( )
+    {
+        if( instance != null )
+        {
+            instance.stopAll( );
+            instance = null;
+        }
+    }
+
+    /** Lets Shimeji-ee itself post a message, or null if the feature is not running. */
+    public static synchronized NotificationCenter center( )
+    {
+        return instance == null ? null : instance.center;
+    }
+
+    private void startAll( final String imageSet )
+    {
+        final NotifyConfig config;
+        try
+        {
+            config = NotifyConfig.load( );
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            log.log( Level.SEVERE, "Notifications disabled: could not read their settings", e );
+            return;
+        }
+
+        // The peeking mascot is the character of the shimeji delivering the message
+        // (or of the first image set when none is on the screen), unless peek.image says otherwise
+        final String configuredImage = config.get( "peek.image", "" );
+        center = new NotificationCenter( set -> loadMascotImage( configuredImage, set != null ? set : imageSet ) );
+        final int seconds = config.getInt( "peek.seconds", 15 );
+
+        if( config.getBoolean( "api.enabled", true ) )
+        {
+            try
+            {
+                server = new NotifyServer( config.getInt( "api.port", 47321 ), config.getToken( ), center, seconds );
+                server.start( );
+            }
+            catch( final IOException | RuntimeException e )
+            {
+                log.log( Level.SEVERE, "Notification API not started (is the port in use?)", e );
+            }
+        }
+
+        if( config.getBoolean( "outlook.enabled", true ) && OutlookWatcher.isSupported( ) )
+        {
+            try
+            {
+                outlook = new OutlookWatcher( config, center );
+                outlook.start( );
+            }
+            catch( final IOException | RuntimeException e )
+            {
+                log.log( Level.SEVERE, "Outlook watcher not started", e );
+            }
+        }
+
+        if( config.getBoolean( "nextcloud.enabled", false ) )
+        {
+            if( NextcloudWatcher.isConfigured( config ) )
+            {
+                nextcloud = new NextcloudWatcher( config, center );
+                nextcloud.start( );
+            }
+            else
+            {
+                log.warning( "Nextcloud notifications are enabled but nextcloud.url, nextcloud.user or nextcloud.appPassword is empty" );
+            }
+        }
+
+        Runtime.getRuntime( ).addShutdownHook( new Thread( NotifyService::stop, "Shimeji notify shutdown" ) );
+    }
+
+    private void stopAll( )
+    {
+        if( server != null )
+        {
+            server.stop( );
+        }
+        if( outlook != null )
+        {
+            outlook.stop( );
+        }
+        if( nextcloud != null )
+        {
+            nextcloud.stop( );
+        }
+    }
+
+    /** The picture (shime1.png) of an image set, for a peeking mascot. */
+    public static BufferedImage mascotImage( final String imageSet )
+    {
+        return loadMascotImage( "", imageSet );
+    }
+
+    private static BufferedImage loadMascotImage( final String configured, final String imageSet )
+    {
+        final String path = !configured.isEmpty( ) ? configured : "img/" + imageSet + "/shime1.png";
+        try
+        {
+            final BufferedImage image = ImageIO.read( new File( path ) );
+            if( image != null )
+            {
+                return image;
+            }
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            log.log( Level.WARNING, "Could not load the peeking mascot image " + path, e );
+        }
+        return placeholder( );
+    }
+
+    /** A plain round face, used when no mascot image can be loaded. */
+    private static BufferedImage placeholder( )
+    {
+        final BufferedImage image = new BufferedImage( 128, 128, BufferedImage.TYPE_INT_ARGB );
+        final Graphics2D g = image.createGraphics( );
+        g.setRenderingHint( RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON );
+        g.setColor( Color.WHITE );
+        g.fillOval( 8, 8, 112, 112 );
+        g.setColor( Color.DARK_GRAY );
+        g.setStroke( new BasicStroke( 3 ) );
+        g.drawOval( 8, 8, 112, 112 );
+        g.fillOval( 38, 52, 10, 14 );
+        g.dispose( );
+        return image;
+    }
+}

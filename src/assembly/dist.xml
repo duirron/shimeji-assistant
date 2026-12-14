@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <id>dist</id>
+    <formats>
+        <format>dir</format>
+        <format>zip</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>Shimeji-ee</baseDirectory>
+
+    <files>
+        <file>
+            <source>${project.build.directory}/${project.build.finalName}.jar</source>
+            <outputDirectory>/</outputDirectory>
+        </file>
+        <file>
+            <source>${project.build.directory}/Shimeji-ee.exe</source>
+            <outputDirectory>/</outputDirectory>
+        </file>
+    </files>
+
+    <fileSets>
+        <fileSet>
+            <directory>${project.basedir}</directory>
+            <outputDirectory>/</outputDirectory>
+            <includes>
+                <include>img/**</include>
+                <include>conf/**</include>
+                <include>integrations/**</include>
+                <include>Shimeji-ee.sh</include>
+                <include>ShimejiHomePage.url</include>
+                <include>Shimeji-eeHomePage.url</include>
+                <include>originallicense.txt</include>
+                <include>originalreadme.txt</include>
+                <include>readme.txt</include>
+                <include>changelog.txt</include>
+                <include>LICENSE</include>
+                <include>THIRD-PARTY-NOTICES.txt</include>
+                <include>docs/**</include>
+            </includes>
+        </fileSet>
+    </fileSets>
+</assembly>

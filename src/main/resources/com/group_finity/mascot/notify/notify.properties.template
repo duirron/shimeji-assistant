@@ -1,0 +1,37 @@
+# Shimeji-ee notifications
+#
+# This file lives in your user folder, not in the Shimeji folder, because it can hold
+# passwords. Restart Shimeji-ee after changing it.
+
+# --- Local API --------------------------------------------------------------
+# Programs on this computer (scripts, AI assistants) can make the mascot speak by
+# sending POST http://127.0.0.1:<port>/notify with the token from the "token" file
+# next to this one. Only connections from this computer are accepted.
+api.enabled=true
+api.port=47321
+
+# --- Appearance ---------------------------------------------------------------
+# Image of the mascot that peeks in from the right edge of the screen.
+# Empty = shime1.png of the first active image set.
+peek.image=
+# Seconds the message stays on screen when nobody clicks it.
+peek.seconds=15
+
+# --- Outlook (classic desktop Outlook, must be open) -----------------------------
+outlook.enabled=true
+# Announce new unread e-mails in the Inbox.
+outlook.mail=true
+# Announce calendar events this many minutes before they start (0 = off).
+outlook.reminderMinutes=10
+outlook.pollSeconds=30
+
+# --- Nextcloud (intranet) notifications -----------------------------------------
+# Create an app password in Nextcloud: your avatar > Settings > Security >
+# "Create new app password", and paste it below (never use your normal password).
+nextcloud.enabled=false
+nextcloud.url=
+nextcloud.user=
+nextcloud.appPassword=
+nextcloud.pollSeconds=60
+# Say how many unread notifications there are when Shimeji-ee starts.
+nextcloud.summaryOnStart=true

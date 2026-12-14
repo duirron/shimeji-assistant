@@ -155,6 +155,7 @@
   		<attribute name="Name" type="string" use="required" />
   		<attribute name="Frequency" type="int" use="required" />
   		<attribute name="Condition" type="tns:Parameter" />
+  		<attribute name="Hidden" type="boolean" />
     </complexType>
     
     <complexType name="NextBehaviorList">

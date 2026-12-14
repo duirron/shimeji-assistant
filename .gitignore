@@ -1,0 +1,11 @@
+target/
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+/ActiveShimeji
+*.log
+*.lck
+Thumbs.db

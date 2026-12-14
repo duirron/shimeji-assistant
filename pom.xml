@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.group_finity</groupId>
+    <artifactId>shimeji-ee</artifactId>
+    <version>1.0.23</version>
+    <packaging>jar</packaging>
+
+    <name>Shimeji-ee</name>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <main.class>com.group_finity.mascot.Main</main.class>
+        <jna.version>5.19.1</jna.version>
+        <!-- Windows needs four numbers for the .exe version: keep in step with <version> -->
+        <exe.version>1.0.23.0</exe.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <!-- Windows API types (low-level keyboard and mouse hooks for the password lock) -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-platform</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <!-- Used by the NetBeans-generated ImageSetChooserPanel layout -->
+        <dependency>
+            <groupId>org.netbeans.external</groupId>
+            <artifactId>AbsoluteLayout</artifactId>
+            <version>RELEASE320</version>
+        </dependency>
+        <!-- JavaScript engine for XML conditions/expressions (removed from the JDK in Java 15) -->
+        <dependency>
+            <groupId>org.openjdk.nashorn</groupId>
+            <artifactId>nashorn-core</artifactId>
+            <version>15.7</version>
+        </dependency>
+        <!-- JSON for the notification API and the Nextcloud/Outlook watchers -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.15.0</version>
+        </dependency>
+        <!-- NimROD Look and Feel 1.2d (not on Maven Central; kept in lib/repo) -->
+        <dependency>
+            <groupId>net.sf.nimrod</groupId>
+            <artifactId>nimrodlf</artifactId>
+            <version>1.2d</version>
+        </dependency>
+    </dependencies>
+
+    <repositories>
+        <repository>
+            <id>project-local</id>
+            <url>file://${project.basedir}/lib/repo</url>
+        </repository>
+    </repositories>
+
+    <build>
+        <finalName>Shimeji-ee</finalName>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <compilerArgs>
+                        <arg>-Xlint:deprecation,removal</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+
+            <!-- Single runnable jar with JNA bundled. img/ and conf/ stay outside the jar
+                 and are put on the classpath relative to the jar's folder. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>${main.class}</mainClass>
+                                    <manifestEntries>
+                                        <Class-Path>./ img/ conf/</Class-Path>
+                                        <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                    </manifestEntries>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- target/Shimeji-ee.exe: Windows launcher for Shimeji-ee.jar, rebuilt on every package.
+                 It looks for Java 21+ in JAVA_HOME, PATH and the registry, and runs from its own folder
+                 (img/ and conf/ are found relative to it). Must be declared before the assembly plugin. -->
+            <plugin>
+                <groupId>com.akathist.maven.plugins.launch4j</groupId>
+                <artifactId>launch4j-maven-plugin</artifactId>
+                <version>2.7.0</version>
+                <executions>
+                    <execution>
+                        <id>exe</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>launch4j</goal>
+                        </goals>
+                        <configuration>
+                            <headerType>gui</headerType>
+                            <outfile>${project.build.directory}/Shimeji-ee.exe</outfile>
+                            <jar>Shimeji-ee.jar</jar>
+                            <dontWrapJar>true</dontWrapJar>
+                            <chdir>.</chdir>
+                            <icon>${project.basedir}/img/icon.ico</icon>
+                            <errTitle>Shimeji-ee</errTitle>
+                            <downloadUrl>https://adoptium.net/temurin/releases/?version=21</downloadUrl>
+                            <jre>
+                                <!-- In order; versions under 21 are skipped. Android Studio ships a Java 21.
+                                     The launcher is 32-bit, where %ProgramFiles% means "Program Files (x86)":
+                                     %ProgramW6432% is the 64-bit "Program Files". -->
+                                <path>%SHIMEJI_JAVA_HOME%;%JAVA_HOME%;%PATH%;%ProgramW6432%\Android\Android Studio\jbr</path>
+                                <minVersion>21</minVersion>
+                                <maxHeapSize>1024</maxHeapSize>
+                            </jre>
+                            <versionInfo>
+                                <fileVersion>${exe.version}</fileVersion>
+                                <txtFileVersion>${project.version}</txtFileVersion>
+                                <fileDescription>Shimeji-ee desktop mascot</fileDescription>
+                                <copyright>Shimeji-ee Group</copyright>
+                                <productVersion>${exe.version}</productVersion>
+                                <txtProductVersion>${project.version}</txtProductVersion>
+                                <productName>Shimeji-ee</productName>
+                                <internalName>Shimeji-ee</internalName>
+                                <originalFilename>Shimeji-ee.exe</originalFilename>
+                            </versionInfo>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- target/Shimeji-ee-<version>.zip: ready-to-run folder (jar + exe + img + conf + launchers) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>3.7.1</version>
+                <executions>
+                    <execution>
+                        <id>dist</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <finalName>Shimeji-ee-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <descriptors>
+                                <descriptor>src/assembly/dist.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

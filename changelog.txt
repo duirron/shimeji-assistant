@@ -1,3 +1,40 @@
+=== Unreleased ===
+
+- The password question is a screen lock: while it is asked, the mouse does nothing and typing only goes to the Shimeji's password bubble (Windows key, Alt+Tab, Alt+F4, Alt+Esc and Ctrl+Esc are blocked; the bubble takes the focus back). Ctrl+Alt+Del always works.
+
+- There is only one Shimeji, a companion: no cloning (Breeding and Transients are always off), and "Call Shimeji" brings back the one there is instead of creating another. "Call another", "Dismiss others", "Dismiss all others" and "Reduce to one" are gone from the menus.
+- Wrong password: the Shimeji blocks keyboard and mouse at once, runs to the mouse cursor, grabs it in its hand and holds it for the set time, counting down in its speech bubble; then it asks again.
+- Shimeji-ee.bat closes Shimeji-ee if it is open, updates the installation and opens it again.
+
+- Notifications and the password lock are now said by the Shimeji itself, where it is: it stops and a speech bubble appears next to it (on the side with room), following it if it is moved. A mascot peeks in from the screen edge only when no Shimeji is on the screen.
+- Behaviour names of original Japanese image sets are translated in the right-click menu (Brazilian Portuguese). Cloning (Breeding) is off by default.
+
+- New: password lock (Windows). After some minutes without mouse or keyboard, the Shimeji asks for the password in its speech bubble when you come back; a wrong answer makes it hold the mouse cursor for a while, then it asks again. Set up from the right-click menu as a conversation with the Shimeji. Only a PBKDF2 hash of the password is stored.
+- Shimeji-ee.bat now builds and installs Shimeji-ee in %LOCALAPPDATA%\Shimeji-ee (keeping your settings), with shortcuts in the Start menu and in Startup, and shows the Shimeji-ee.exe to run.
+- Added the Aizen image set by Kyuna (img/Aizen, original Japanese Shimeji format), set as the active Shimeji.
+
+- Smoother movement: windows are now moved 75 times a second instead of 25. The logic still runs 25 times a second, so every image set keeps its speeds and timings; the frames in between are drawn part way along each step (not while dragging, nor on jumps).
+- On Windows, a Shimeji's new picture and new position are now applied in one call, which removes the flicker of a picture briefly shown at the old place.
+- Shimeji-ee.bat starts Shimeji-ee in the background (javaw) and closes at once instead of leaving a console window open.
+
+- Messages are now delivered by the Shimeji already on the screen: it leaves where it is, peeks in from the right edge of the screen with the mouse, and afterwards stays holding onto that edge, instead of a second mascot appearing.
+
+- A Shimeji thrown off the screen now stays away for a while (OffscreenReturnMinutes in conf/settings.properties, 20 minutes by default; 0 = comes back at once as before) and then falls back in from the top. "Call Back Shimeji That Left the Screen" in the tray menu brings them back early.
+- Brazilian Portuguese translation completed (71 missing texts) and set as the default language. Behaviour toggles in the right-click menu now show translated names.
+
+- New: notifications. A mascot peeks in from the right edge of the screen, on top of every window, with a speech bubble, to announce new Outlook e-mails, upcoming Outlook calendar events and Nextcloud notifications. Settings are in %USERPROFILE%\.shimeji-notify\notify.properties.
+- New: local notification API (http://127.0.0.1:47321/notify, protected by a token), so scripts and AI assistants such as Claude Code can make the mascot speak. See integrations/README.md.
+
+- Brought up to date with the features of Shimeji-ee 1.0.23: settings and theme editor, translations, window mode, hotspots, affordances, variables, sounds, scaling, support for original Japanese Shimeji image sets, and more. Much of this code comes from Kilkakon's Shimeji-ee 1.0.23, which is also under the New BSD License of the Shimeji-ee Group.
+- Requires Java 21 or newer; works on 64-bit Java.
+- Built with Maven instead of Ant (use mvnw.cmd / mvnw, no install needed).
+- Updated JNA from 3.2.7 to 5.19.1, bundled inside Shimeji-ee.jar.
+- The JavaScript engine used by XML conditions (Nashorn) now comes from the standalone OpenJDK Nashorn, since Java 15 no longer includes it.
+- Linux/macOS windows now use Java's own transparency instead of the old JNA examples library.
+- Turns off Java's automatic HiDPI window scaling (sun.java2d.uiScale=1), which would otherwise misplace mascots on Windows screens with display scaling above 100%.
+- Shimeji-ee.bat no longer points at a Java 6 install.
+
+
 === Shimeji-ee 1.0.4 ===
 
 - Liz Bitz added some code so you can make the Shimeji interact with any window. Add the titles of the windows to the "windows.txt" file.
