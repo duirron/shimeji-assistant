@@ -108,6 +108,59 @@ public final class Companion
         }
     }
 
+    // ---------------------------------------------------------------- conversation
+
+    private static final String[] SULK = { "crankyonthebottomleftwhilerunning", "imcrankybottomleft", "座ってボーっとする", "SitDown" };
+    private static Timer sulkTimer;
+
+    /**
+     * While a conversation with another computer is open, the shimeji sits there sulking
+     * (it stops after reaching its spot). Swing thread.
+     */
+    static void sulk( final boolean on )
+    {
+        if( sulkTimer != null )
+        {
+            sulkTimer.stop( );
+            sulkTimer = null;
+        }
+        final Mascot mascot = mascot( );
+        if( mascot == null )
+        {
+            return;
+        }
+        if( !on )
+        {
+            mascot.setTalking( false );
+            return;
+        }
+        mascot.setTalking( false );
+        mascot.tryBehaviors( SULK );
+        // Once it has sat down (a few seconds), it stays like that; checked again now and then
+        sulkTimer = new Timer( 6000, e ->
+        {
+            if( ConversationWindow.anyOpen( ) && !mascot.isTalking( ) )
+            {
+                mascot.setTalking( true );
+            }
+        } );
+        sulkTimer.setInitialDelay( 5000 );
+        sulkTimer.start( );
+    }
+
+    /** Someone on another computer asked for attention: the shimeji shakes and says so. */
+    static void nudged( final String from )
+    {
+        final Mascot mascot = mascot( );
+        if( mascot != null )
+        {
+            mascot.shake( );
+        }
+        java.awt.Toolkit.getDefaultToolkit( ).beep( );
+        Assistant.sayFrom( "mensagem", ( from == null ? "Alguém" : from ) + " chamou sua atenção!", null );
+        ConversationWindow.shakeOpen( from );
+    }
+
     // ---------------------------------------------------------------- focus mode
 
     static String startFocus( final int minutes )

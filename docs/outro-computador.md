@@ -65,6 +65,29 @@ Mensagens passam mesmo no modo foco.
 
 Por voz, a lista de nomes é atualizada sozinha quando um computador novo se conecta.
 
+## Conversa e vibrar (como o antigo MSN)
+
+Botão direito no Aizen > **Outros computadores** > nome do computador:
+
+- **Conversar...** abre uma janelinha de chat com o outro computador. Quando chega mensagem, a janela abre sozinha do outro lado. Enquanto alguma conversa está aberta, o Aizen fica **sentado emburrado**.
+- **Vibrar (chamar atenção)**, também na janela da conversa, faz o Aizen do outro lado **tremer** com um bipe e dizer "luiz chamou sua atenção!". Se a conversa estiver aberta, a janela treme junto.
+- **Mandar mensagem...**, **Chamar**, **Como está?**, **Abrir o AnyDesk lá**, **Travar lá** e **Ligar** continuam lá também.
+
+## Ver e responder o Claude de outro computador
+
+É um "AnyDesk pequeno", só para o Claude Code do VS Code.
+
+1. **No computador do Claude** (ex.: o de casa), uma vez só: botão direito no Aizen > Assistente > marque **Deixar ver o Claude daqui**. Sem isso, ninguém vê nada.
+2. **No outro computador** (ex.: o do trabalho): botão direito no Aizen > Outros computadores > casa > **Ver e responder o Claude de lá...**
+
+Abre uma janela grande com a janela do VS Code de casa, que se atualiza a cada segundo.
+
+- **Clicar** na imagem clica no mesmo lugar do VS Code de lá. O botão direito e a rodinha do mouse também funcionam.
+- **Digitar no VS Code**, embaixo: o texto é digitado lá, e **Enviar** aperta Enter.
+- Os botões **Enter, Esc, Tab, ↑, ↓, ⌫ e Ctrl+C** apertam essas teclas lá. As setas e o Enter servem para responder as perguntas do Claude, como as de permissão.
+
+Ele só enxerga e mexe na janela do VS Code: nunca no resto da tela. Antes de clicar ou digitar, ele traz o VS Code para a frente; se não conseguir, não faz nada. O Aizen de lá avisa no balão que alguém está vendo o Claude. Com a tela de lá travada (Win+L), não dá para ver.
+
 ## Segurança
 
 - O `Aizen.exe` não leva senha nem chave de acesso, só o endereço do servidor. Se alguém pegar o arquivo, instala o Aizen, mas não entra no servidor sem a senha.
@@ -74,4 +97,5 @@ Por voz, a lista de nomes é atualizada sozinha quando um computador novo se con
 - Só entra no servidor quem sabe a senha. A chave de acesso fica cifrada com ela em cada computador.
 - Cada computador só executa o que está no seu `servidor.permitir` (padrão: `anydesk,travar,status,mensagem,chamar,aviso`).
 - Mensagem só mostra texto: não abre link nem roda nada.
+- O Claude de um computador só pode ser visto e respondido se "Deixar ver o Claude daqui" estiver marcado **naquele** computador.
 - A API local de cada computador continua aceitando só conexões dele mesmo.

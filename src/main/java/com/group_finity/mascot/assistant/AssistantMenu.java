@@ -61,7 +61,27 @@ public final class AssistantMenu
         }
         menu.addSeparator( );
 
-        // The other computers connected to the server
+        if( Assistant.isVoiceSupported( ) )
+        {
+            final JCheckBoxMenuItem voice = new JCheckBoxMenuItem( "Escutar comandos de voz", Assistant.isVoiceEnabled( ) );
+            voice.addItemListener( event -> Assistant.setVoiceEnabled( voice.isSelected( ) ) );
+            menu.add( voice );
+        }
+        if( ClaudeRemote.isSupported( ) )
+        {
+            final JCheckBoxMenuItem share = new JCheckBoxMenuItem( "Deixar ver o Claude daqui", Assistant.isClaudeShared( ) );
+            share.setToolTipText( "Os seus outros computadores podem ver e responder o Claude do VS Code deste computador" );
+            share.addItemListener( event -> Assistant.setClaudeShared( share.isSelected( ) ) );
+            menu.add( share );
+        }
+        item( menu, "Conectar ao servidor...", ( ) -> Assistant.setupServer( mascot ) );
+        item( menu, "O que você sabe fazer?", say( "ajuda" ) );
+        return menu;
+    }
+
+    /** "Outros computadores": everything to do with each Aizen connected to the server. */
+    public static JMenu buildOthers( final Mascot mascot )
+    {
         final JMenu others = new JMenu( "Outros computadores" );
         final List<RemotePeer> peers = Assistant.currentPeers( );
         if( peers.isEmpty( ) )
@@ -74,27 +94,21 @@ public final class AssistantMenu
         {
             final String where = peer.mainSpoken( );
             final JMenu computer = new JMenu( peer.name( ) );
+            item( computer, "Conversar...", ( ) -> Assistant.openConversation( peer.name( ) ) );
             item( computer, "Mandar mensagem...", ( ) -> Assistant.askFromMenu( mascot,
                     "O que eu digo para " + peer.name( ) + "?", "manda mensagem " + where + ": " ) );
+            item( computer, "Vibrar (chamar atenção)", ( ) -> Assistant.nudge( peer.name( ) ) );
             item( computer, "Chamar", say( "chama " + where ) );
+            computer.addSeparator( );
+            item( computer, "Ver e responder o Claude de lá...", ( ) -> Assistant.openClaude( peer.name( ) ) );
+            computer.addSeparator( );
             item( computer, "Como está?", say( "como está o computador " + where ) );
             item( computer, "Abrir o AnyDesk lá", say( "abre o anydesk " + where ) );
             item( computer, "Travar lá", say( "trava o computador " + where ) );
             item( computer, "Ligar (pelo servidor)", say( "liga o computador " + where ) );
             others.add( computer );
         }
-        menu.add( others );
-        menu.addSeparator( );
-
-        if( Assistant.isVoiceSupported( ) )
-        {
-            final JCheckBoxMenuItem voice = new JCheckBoxMenuItem( "Escutar comandos de voz", Assistant.isVoiceEnabled( ) );
-            voice.addItemListener( event -> Assistant.setVoiceEnabled( voice.isSelected( ) ) );
-            menu.add( voice );
-        }
-        item( menu, "Conectar ao servidor...", ( ) -> Assistant.setupServer( mascot ) );
-        item( menu, "O que você sabe fazer?", say( "ajuda" ) );
-        return menu;
+        return others;
     }
 
     private static Runnable say( final String request )

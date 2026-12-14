@@ -568,6 +568,8 @@ public class Mascot
 
         // Assistant: everything the voice commands do, as a submenu
         popup.add( com.group_finity.mascot.assistant.AssistantMenu.build( Mascot.this ) );
+        // The other computers right below: messages, conversation, nudge, Claude...
+        popup.add( com.group_finity.mascot.assistant.AssistantMenu.buildOthers( Mascot.this ) );
         popup.add( new JSeparator( ) );
         popup.add( closeMenu );
 
@@ -577,6 +579,7 @@ public class Mascot
         // as the shimeji window can't support this we need to set them to heavyweight
         popup.setLightWeightPopupEnabled( false );
         popup.show( getWindow( ).asComponent( ), x, y );
+        PopupCloser.watch( popup );
     }
 
     /**
@@ -632,6 +635,34 @@ public class Mascot
             log.log( Level.WARNING, "Could not make the shimeji run to the cursor", e );
             return false;
         }
+    }
+
+    /** Shakes the shimeji where it is for a moment (someone called its attention, like the old MSN). */
+    public void shake( )
+    {
+        final java.awt.Component component = getWindow( ).asComponent( );
+        if( !component.isVisible( ) )
+        {
+            return;
+        }
+        final boolean wasTalking = isTalking( );
+        setTalking( true );
+        final java.awt.Point start = component.getLocation( );
+        final int[ ] step = { 0 };
+        final javax.swing.Timer timer = new javax.swing.Timer( 30, null );
+        timer.addActionListener( e ->
+        {
+            step[ 0 ]++;
+            if( step[ 0 ] > 20 )
+            {
+                timer.stop( );
+                component.setLocation( start );
+                setTalking( wasTalking );
+                return;
+            }
+            component.setLocation( start.x + ( step[ 0 ] % 2 == 0 ? 10 : -10 ), start.y + ( step[ 0 ] % 4 < 2 ? 3 : -3 ) );
+        } );
+        timer.start( );
     }
 
     /** Puts the shimeji's window back above the taskbar and other always-on-top windows. */

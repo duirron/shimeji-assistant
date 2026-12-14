@@ -61,10 +61,11 @@ public final class Assistant
     private static final String VOICE_SETTING = "VoiceCommands";
 
     /** What other computers may ask when servidor.permitir is empty. */
-    private static final List<String> DEFAULT_REMOTE = List.of( "anydesk", "travar", "status", "mensagem", "chamar", "aviso" );
+    private static final List<String> DEFAULT_REMOTE = List.of( "anydesk", "travar", "status", "mensagem", "chamar", "aviso",
+            "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor" );
+    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     private static final Pattern REMIND_IN = Pattern.compile(
             "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
@@ -118,6 +119,8 @@ public final class Assistant
     {
         this.config = config;
         remoteAllowed.addAll( config.getList( "servidor.permitir" ).isEmpty( ) ? DEFAULT_REMOTE : config.getList( "servidor.permitir" ) );
+        // Always allowed: talking and nudging; the Claude actions check claude.remoto themselves
+        remoteAllowed.addAll( List.of( "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
         reminders = new Reminders( config.getDir( ) );
         agenda = new Agenda( config.getDir( ) );
         link = newLink( "" ); // connected once the password is typed
@@ -738,6 +741,26 @@ public final class Assistant
             return "Avisei!";
         } );
 
+        add( "conversa", "uma mensagem da conversa com outro computador", List.of( ), args ->
+        {
+            final String from = args.from( ) == null ? "alguém" : args.from( );
+            SwingUtilities.invokeLater( ( ) -> ConversationWindow.received( from, args.text( ) == null ? "" : args.text( ),
+                                                                            ( action, text ) -> link.send( from, action, text ) ) );
+            return "ok";
+        } );
+
+        add( "vibrar", "faz o Aizen tremer, como o antigo MSN", List.of( ), args ->
+        {
+            SwingUtilities.invokeLater( ( ) -> Companion.nudged( args.from( ) ) );
+            return "ok";
+        } );
+
+        // Claude Code (VS Code) of this computer, seen and answered from another one: only when allowed here
+        add( "claude_tela", "mostra a janela do VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.screenshot( ) : claudeRefused( ) );
+        add( "claude_clique", "clica na janela do VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.click( String.valueOf( args.text( ) ) ) : claudeRefused( ) );
+        add( "claude_texto", "digita no VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.type( args.text( ) ) : claudeRefused( ) );
+        add( "claude_tecla", "aperta uma tecla no VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.key( args.text( ) ) : claudeRefused( ) );
+
         add( "aviso", "mostra um aviso do servidor (builds)", List.of( ), args ->
         {
             sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ) );
@@ -1129,7 +1152,8 @@ public final class Assistant
         }
         log.log( Level.INFO, "Running \"{0}\" asked by {1}", new Object[ ] { action.id( ), args.from( ) } );
         final String reply = SLOW.contains( action.id( ) ) ? action.run( ).apply( args ) : runOnSwing( action, args );
-        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status" ).contains( action.id( ) );
+        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status", "conversa", "vibrar",
+                "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ).contains( action.id( ) );
         if( !speaksItself && fromElsewhere )
         {
             final String who = LockService.userName( ).isEmpty( ) ? "Você" : LockService.userName( );
@@ -1187,6 +1211,98 @@ public final class Assistant
     }
 
     // ---------------------------------------------------------------- typed requests
+
+    // ---------------------------------------------------------------- Claude of this computer, from another one
+
+    private long claudeAnnounced;
+
+    /** Allowed only when switched on here (claude.remoto=true); the shimeji says who is using it. */
+    private boolean claudeAllowed( final AssistantAction.Args args )
+    {
+        if( !ClaudeRemote.isSupported( ) || !config.getBoolean( "claude.remoto", false ) )
+        {
+            return false;
+        }
+        if( System.currentTimeMillis( ) - claudeAnnounced > 10 * 60_000L )
+        {
+            claudeAnnounced = System.currentTimeMillis( );
+            say( "O computador \"" + ( args.from( ) == null ? "?" : args.from( ) ) + "\" está vendo o Claude daqui.",
+                 "Para não deixar: botão direito > Assistente > Deixar ver o Claude daqui." );
+        }
+        return true;
+    }
+
+    private static String claudeRefused( )
+    {
+        return "Esse computador não deixa ver o Claude. Lá: botão direito > Assistente > Deixar ver o Claude daqui.";
+    }
+
+    static boolean isClaudeShared( )
+    {
+        final Assistant assistant = get( );
+        return assistant != null && assistant.config.getBoolean( "claude.remoto", false );
+    }
+
+    static void setClaudeShared( final boolean shared )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null )
+        {
+            return;
+        }
+        try
+        {
+            assistant.config.set( "claude.remoto", String.valueOf( shared ) );
+            say( shared ? "Pronto: os seus outros computadores podem ver e responder o Claude (VS Code) daqui."
+                        : "Pronto: ninguém mais vê o Claude daqui.", null );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Could not save claude.remoto", e );
+        }
+    }
+
+    /** Menu: the chat window with another computer. */
+    static void openConversation( final String computer )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant != null )
+            {
+                ConversationWindow.open( computer, ( action, text ) -> assistant.link.send( computer, action, text ), true );
+            }
+        } );
+    }
+
+    /** Menu: shake the other computer's Aizen. */
+    static void nudge( final String computer )
+    {
+        final Assistant assistant = get( );
+        if( assistant != null )
+        {
+            CompletableFuture.supplyAsync( ( ) -> assistant.link.send( computer, "vibrar", null ) ).thenAccept( reply ->
+            {
+                if( !"ok".equals( reply ) )
+                {
+                    say( "Computador " + computer + ":", reply );
+                }
+            } );
+        }
+    }
+
+    /** Menu: the window with the other computer's Claude (VS Code). */
+    static void openClaude( final String computer )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant != null )
+            {
+                ClaudeViewer.show( assistant.link, computer );
+            }
+        } );
+    }
 
     // ---------------------------------------------------------------- right-click menu
 

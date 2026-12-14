@@ -495,7 +495,8 @@ app.get('/poll', requireToken, (req, res) => {
 });
 
 // A computer answers a command
-app.post('/reply', requireToken, express.json({ limit: '16kb' }), (req, res) => {
+app.post('/reply', requireToken, express.json({ limit: '4mb' }), // answers can be pictures (Claude's window)
+   (req, res) => {
   const resolve = pendingReplies.get(String(req.body?.id || ''));
   if (resolve) resolve(String(req.body?.resposta || ''));
   res.json({ ok: true });

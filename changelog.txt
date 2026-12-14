@@ -1,5 +1,9 @@
 === Unreleased ===
 
+- New: see and answer the Claude Code (VS Code) of another computer: a window with that VS Code window, refreshed every second; clicks, typing and keys go to it. Only when "Deixar ver o Claude daqui" is on in that computer, and only inside the VS Code window.
+- New: conversation window between computers (MSN-like), with "Vibrar" to shake the other Aizen; the Shimeji sits sulking while a conversation is open.
+- "Outros computadores" is now in the main right-click menu, below "Assistente". The right-click menu now closes when clicking outside it.
+
 - New: "Assistente" submenu in the Shimeji's right-click menu with every voice command as a menu item, and for each other connected computer: send a message, call, status, open AnyDesk, lock, wake up.
 
 - Without the server password the Shimeji is not stuck: a question unanswered for a minute closes and it walks again, and it asks the password again every few minutes (servidor.lembrar.minutos, 5 by default) until it is connected, also after Esc or 5 wrong passwords. The voice question keeps the last answer when nobody answers.
