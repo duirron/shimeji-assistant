@@ -66,6 +66,8 @@ servidor.url=
 servidor.token.cifrado=
 # The name of this computer on the server ("trabalho", "casa", "ana").
 servidor.nome=
+# Without the password, the shimeji keeps walking and asks it again every this many minutes.
+servidor.lembrar.minutos=5
 # What the other computers may ask this one to do.
 servidor.permitir=anydesk,travar,status,mensagem,chamar,aviso
 # How another computer is said, | between forms (default: em X|no X|pro X|o X|...):

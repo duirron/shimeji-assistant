@@ -83,6 +83,11 @@ public final class Assistant
     private final Reminders reminders;
     private final Agenda agenda;
     private ServerLink link;
+    /** Connected to the server with the password typed (until then it asks again now and then). */
+    private boolean connected;
+    /** Changes with every question in the bubble, so a timeout only closes an unanswered one. */
+    private int promptSeq;
+    private Timer retryTimer;
 
     private VoiceService voice;
     private ChatWindow chat;
@@ -144,6 +149,7 @@ public final class Assistant
             public void lostAccess( final boolean removed, final String message )
             {
                 setPeers( List.of( ) );
+                SwingUtilities.invokeLater( ( ) -> connected = false );
                 if( removed )
                 {
                     try
@@ -260,8 +266,10 @@ public final class Assistant
         chat.setOnCancel( ( ) ->
         {
             chat.setOnCancel( null );
-            chat.say( "Tá bom, fico sem o servidor por enquanto.\nPara conectar depois: botão direito em mim > Conectar ao servidor." );
-            closeChatLater( 5000 );
+            promptSeq++;
+            chat.say( "Tá bom! Daqui a pouco eu pergunto de novo." );
+            closeChatLater( 3000 );
+            scheduleRetry( );
         } );
         return true;
     }
@@ -287,22 +295,45 @@ public final class Assistant
         // First: listen to the microphone? (the last answer is the button on the left)
         final boolean wasOn = isVoiceEnabled( );
         final List<String> options = wasOn ? List.of( "Sim, ouvir", "Não" ) : List.of( "Sim, ouvir", "Não, só texto" );
+        final int seq = ++promptSeq;
+        final Timer noAnswer = new Timer( 60_000, e ->
+        {
+            if( chat != null && promptSeq == seq )
+            {
+                promptSeq++;
+                applyVoice( wasOn );
+                afterVoiceQuestion( wasOn );
+            }
+        } );
+        noAnswer.setRepeats( false );
+        noAnswer.start( );
         chat.choose( "Oi" + greetingName( ) + "! Quer que eu fique ouvindo o microfone para comandos de voz?\n"
                      + "(o áudio não sai do computador)", options, choice ->
         {
+            if( promptSeq != seq )
+            {
+                return;
+            }
+            promptSeq++;
             final boolean listen = choice == 0;
-            Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( listen ) );
-            Main.getInstance( ).saveSettings( );
-            if( listen )
-            {
-                startVoice( false );
-            }
-            else
-            {
-                stopVoice( );
-            }
+            applyVoice( listen );
             afterVoiceQuestion( listen );
         } );
+    }
+
+    /** Microphone on or off, remembered for the next time. */
+    private void applyVoice( final boolean listen )
+    {
+        Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( listen ) );
+        Main.getInstance( ).saveSettings( );
+        if( listen )
+        {
+            startVoice( false );
+        }
+        else
+        {
+            stopVoice( );
+        }
     }
 
     /** Then the server's password, if a server is set; otherwise the bubble closes. */
@@ -330,8 +361,14 @@ public final class Assistant
 
     private void askUnlock( final int tries )
     {
+        final int seq = waitAnswer( );
         chat.ask( "Oi" + greetingName( ) + ", digita sua senha para acessar o servidor, por favor.", true, "", password ->
         {
+            if( promptSeq != seq )
+            {
+                return;
+            }
+            promptSeq++;
             chat.say( "Conferindo..." );
             CompletableFuture.supplyAsync( ( ) ->
             {
@@ -358,8 +395,9 @@ public final class Assistant
                 }
                 else if( tries >= 5 )
                 {
-                    chat.say( "Senha errada de novo. Fico sem o servidor.\nPara tentar depois: botão direito > Conectar ao servidor." );
-                    closeChatLater( 5000 );
+                    chat.say( "Senha errada de novo. Daqui a pouco eu pergunto outra vez." );
+                    closeChatLater( 4000 );
+                    scheduleRetry( );
                 }
                 else
                 {
@@ -381,8 +419,14 @@ public final class Assistant
         if( machineName( ).isEmpty( ) )
         {
             final String suggestion = System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT );
+            final int nameSeq = waitAnswer( );
             chat.ask( "Oi! Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, answer ->
             {
+                if( promptSeq != nameSeq )
+                {
+                    return;
+                }
+                promptSeq++;
                 final String name = clean( answer ).replace( " ", "" );
                 if( name.isEmpty( ) )
                 {
@@ -397,8 +441,14 @@ public final class Assistant
             } );
             return;
         }
+        final int seq = waitAnswer( );
         chat.ask( "Oi" + greetingName( ) + ", digita a senha do servidor do Aizen, por favor.", true, "", password ->
         {
+            if( promptSeq != seq )
+            {
+                return;
+            }
+            promptSeq++;
             chat.say( "Entrando no servidor..." );
             CompletableFuture.supplyAsync( ( ) -> ServerLink.login( url, machineName( ), password ) ).thenAccept( login -> SwingUtilities.invokeLater( ( ) ->
             {
@@ -418,6 +468,7 @@ public final class Assistant
                     else
                     {
                         closeChatLater( 5000 );
+                        scheduleRetry( );
                     }
                     return;
                 }
@@ -442,6 +493,68 @@ public final class Assistant
                 closeChatLater( 6000 );
             } ) );
         } );
+    }
+
+    /**
+     * Starts the one-minute wait for the question just asked: with no answer, the bubble
+     * closes (the shimeji walks again) and the password is asked again later.
+     */
+    private int waitAnswer( )
+    {
+        final int seq = ++promptSeq;
+        final Timer noAnswer = new Timer( 60_000, e ->
+        {
+            if( chat != null && promptSeq == seq )
+            {
+                promptSeq++;
+                closeChat( );
+                scheduleRetry( );
+            }
+        } );
+        noAnswer.setRepeats( false );
+        noAnswer.start( );
+        return seq;
+    }
+
+    /** Not connected yet: the password is asked again after servidor.lembrar.minutos (default 5). */
+    private void scheduleRetry( )
+    {
+        if( connected || config.get( "servidor.url", "" ).isEmpty( ) )
+        {
+            return;
+        }
+        if( retryTimer != null )
+        {
+            retryTimer.stop( );
+        }
+        final int minutes = Math.max( 1, config.getInt( "servidor.lembrar.minutos", 5 ) );
+        retryTimer = new Timer( minutes * 60_000, e -> askPasswordLater( ) );
+        retryTimer.setRepeats( false );
+        retryTimer.start( );
+    }
+
+    private void askPasswordLater( )
+    {
+        if( connected )
+        {
+            return;
+        }
+        if( !openServerChat( null ) )
+        {
+            // Busy (another conversation, or the lock asking its password): a little later
+            retryTimer = new Timer( 20_000, e -> askPasswordLater( ) );
+            retryTimer.setRepeats( false );
+            retryTimer.start( );
+            return;
+        }
+        if( config.get( "servidor.token.cifrado", "" ).isEmpty( ) || machineName( ).isEmpty( ) )
+        {
+            askJoin( config.get( "servidor.url", "" ), 1 );
+        }
+        else
+        {
+            askUnlock( 1 );
+        }
     }
 
     /** After being removed from the server: the password again (the name and address are kept). */
@@ -471,6 +584,11 @@ public final class Assistant
 
     private void connect( final String token )
     {
+        connected = true;
+        if( retryTimer != null )
+        {
+            retryTimer.stop( );
+        }
         link.stop( );
         link = newLink( token );
         link.start( );

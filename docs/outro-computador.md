@@ -47,7 +47,9 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 4. O Aizen abre e, depois de uns segundos, pergunta no balão: "Qual nome eu uso para este computador?". Ela responde, por exemplo, `ana`.
 5. Em seguida ele pede a senha do servidor. Você passa a senha para ela pessoalmente.
 
-Pronto: ele está conectado. Toda vez que abrir, ele pergunta primeiro se deve ouvir o microfone e depois pede a senha. Fica no Menu Iniciar, abre sozinho com o Windows e não precisa de administrador. Para atualizar, gere um zip novo e rode o `Instalar.cmd` de novo: as configurações são mantidas.
+Pronto: ele está conectado. Toda vez que abrir, ele pergunta primeiro se deve ouvir o microfone e depois pede a senha.
+
+Se ninguém digitar a senha, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. O mesmo acontece se a pessoa fechar o balão com Esc ou errar a senha 5 vezes. Na pergunta da voz, sem resposta, ele mantém a última escolha. Fica no Menu Iniciar, abre sozinho com o Windows e não precisa de administrador. Para atualizar, gere um zip novo e rode o `Instalar.cmd` de novo: as configurações são mantidas.
 
 ## Usar
 
