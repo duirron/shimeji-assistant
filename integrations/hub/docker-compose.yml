@@ -34,6 +34,9 @@ services:
     build: .
     restart: unless-stopped
     command: ["node", "wol.js"]
+    # The image's health check asks port 3000, which only the hub has
+    healthcheck:
+      disable: true
     network_mode: host
     environment:
       - TOKEN=${TOKEN:-}
