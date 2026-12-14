@@ -31,6 +31,11 @@
 //   PORT           default 3000
 
 const crypto = require('node:crypto');
+
+// Coolify can hand empty variables over as the text "null": treat that as empty
+for (const [key, value] of Object.entries(process.env)) {
+  if (value === 'null' || value === 'undefined') process.env[key] = '';
+}
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');

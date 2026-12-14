@@ -7,6 +7,10 @@
 //              WOL_BROADCAST (default 255.255.255.255)
 
 const crypto = require('node:crypto');
+
+for (const [key, value] of Object.entries(process.env)) {
+  if (value === 'null' || value === 'undefined') process.env[key] = '';
+}
 const dgram = require('node:dgram');
 const fs = require('node:fs');
 const http = require('node:http');
