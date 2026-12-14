@@ -34,6 +34,7 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 | --- | --- | --- |
 | `COOLIFY_URL` | `http://host.docker.internal:8000` | Endereço do Coolify visto de dentro do container, para os builds |
 | `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (só leitura) | Para ver builds e apps |
+| `WATCH_PROJECTS` | `byorder` | Só os builds e apps desses projetos do Coolify (padrão: todos) |
 | `NOTIFY_PEERS` | `trabalho,casa` | Quem ouve os avisos de build (padrão: todos os conectados) |
 | `BUILD_START` | `false` | Para não avisar quando um build começa |
 | `WOL_BROADCAST` | `192.168.0.255` | Broadcast da sua rede, se o padrão `255.255.255.255` não funcionar |
@@ -46,6 +47,8 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
 
 ## Ligar o PC de casa (Wake-on-LAN)
+
+> **Importante:** o "pacote mágico" só funciona dentro da mesma rede. O hub precisa rodar num servidor **na sua casa**, ligado no mesmo roteador do PC. Se o seu Coolify está na nuvem (uma VPS), o "liga o computador de casa" não chega até lá. Todo o resto funciona normalmente.
 
 No PC de casa, uma vez só:
 

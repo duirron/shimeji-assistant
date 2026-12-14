@@ -19,6 +19,7 @@
 //   NOTIFY_PEERS   computers that hear about builds, "trabalho,casa" (default: all)
 //   COOLIFY_URL    for example http://host.docker.internal:8000
 //   COOLIFY_TOKEN  Coolify API token (Keys & Tokens > API tokens), read access is enough
+//   WATCH_PROJECTS only these Coolify projects, "byorder" (default: all)
 //   POLL_SECONDS   how often deployments are checked (default 15)
 //   BUILD_START    "false" to stay quiet when a build starts (default true)
 //   NTFY_URL       optional ntfy topic URL, to also send build results to your phone
@@ -38,6 +39,7 @@ const DATA_DIR = process.env.DATA_DIR || '/data';
 const NOTIFY_PEERS = (process.env.NOTIFY_PEERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const COOLIFY_URL = (process.env.COOLIFY_URL || '').replace(/\/+$/, '');
 const COOLIFY_TOKEN = process.env.COOLIFY_TOKEN || '';
+const WATCH_PROJECTS = (process.env.WATCH_PROJECTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const POLL_SECONDS = Math.max(5, Number(process.env.POLL_SECONDS || 15));
 const BUILD_START = process.env.BUILD_START !== 'false';
 const NTFY_URL = process.env.NTFY_URL || '';
@@ -227,6 +229,42 @@ async function coolify(apiPath) {
 const watching = new Map();
 let coolifyErrorShown = false;
 
+/**
+ * The applications of the watched projects (WATCH_PROJECTS): their ids, uuids and names,
+ * read again every 5 minutes. null = watch everything.
+ */
+let projectApps = null;
+let projectAppsAt = 0;
+
+async function watchedApps() {
+  if (WATCH_PROJECTS.length === 0) return null;
+  if (projectApps && Date.now() - projectAppsAt < 5 * 60 * 1000) return projectApps;
+  const found = new Set();
+  const projects = await coolify('/projects');
+  for (const project of Array.isArray(projects) ? projects : []) {
+    if (!WATCH_PROJECTS.includes(String(project.name || '').toLowerCase())) continue;
+    const details = await coolify(`/projects/${project.uuid}`);
+    for (const environment of details.environments || []) {
+      const env = await coolify(`/projects/${project.uuid}/${encodeURIComponent(environment.uuid || environment.name)}`)
+        .catch(() => coolify(`/projects/${project.uuid}/${encodeURIComponent(environment.name)}`));
+      for (const kind of ['applications', 'services']) {
+        for (const item of env[kind] || []) {
+          for (const key of [item.id, item.uuid, item.name]) if (key !== undefined && key !== null) found.add(String(key));
+        }
+      }
+    }
+  }
+  projectApps = found;
+  projectAppsAt = Date.now();
+  return found;
+}
+
+function isWatched(apps, item) {
+  if (!apps) return true;
+  return [item.application_id, item.application_uuid, item.application?.uuid, item.uuid, item.application_name, item.name]
+    .some((key) => key !== undefined && key !== null && apps.has(String(key)));
+}
+
 function appName(deployment) {
   return deployment.application_name || deployment.application?.name || deployment.name || 'um projeto';
 }
@@ -241,11 +279,12 @@ function deploymentResult(status, name) {
 async function watchDeployments() {
   try {
     const running = await coolify('/deployments');
+    const apps = await watchedApps();
     coolifyErrorShown = false;
     const runningIds = new Set();
     for (const deployment of Array.isArray(running) ? running : []) {
       const id = deployment.deployment_uuid || deployment.uuid;
-      if (!id) continue;
+      if (!id || !isWatched(apps, deployment)) continue;
       runningIds.add(id);
       if (!watching.has(id)) {
         watching.set(id, appName(deployment));
@@ -272,12 +311,14 @@ async function serverStatus() {
   if (!COOLIFY_URL || !COOLIFY_TOKEN) return `O servidor está no ar.${computers}`;
   try {
     const [apps, services] = await Promise.all([coolify('/applications'), coolify('/services').catch(() => [])]);
-    const all = [...(Array.isArray(apps) ? apps : []), ...(Array.isArray(services) ? services : [])];
+    const watched = await watchedApps();
+    const all = [...(Array.isArray(apps) ? apps : []), ...(Array.isArray(services) ? services : [])]
+      .filter((item) => !watched || watched.has(String(item.uuid)) || watched.has(String(item.id)) || watched.has(String(item.name)));
     const bad = all.filter((item) => item.status && !String(item.status).startsWith('running'));
     let builds = '';
     if (watching.size === 1) builds = ' Tem 1 build rodando.';
     else if (watching.size > 1) builds = ` Tem ${watching.size} builds rodando.`;
-    if (bad.length === 0) return `O servidor está bem: ${all.length} apps rodando.${builds}${computers}`;
+    if (bad.length === 0) return `O servidor está bem: ${all.length === 1 ? "1 app rodando" : `${all.length} apps rodando`}.${builds}${computers}`;
     const list = bad.slice(0, 5).map((item) => `${item.name} (${item.status})`).join(', ');
     return `O servidor está no ar, mas ${bad.length} de ${all.length} apps não estão rodando: ${list}.${builds}${computers}`;
   } catch (error) {
