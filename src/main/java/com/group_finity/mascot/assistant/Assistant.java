@@ -160,6 +160,7 @@ public final class Assistant
                     try
                     {
                         config.set( "servidor.token.cifrado", "" ); // that key is no good anymore
+                        config.set( "servidor.token.windows", "" );
                     }
                     catch( final IOException e )
                     {
@@ -229,6 +230,12 @@ public final class Assistant
             instance = new Assistant( NotifyConfig.load( ) );
             final Assistant assistant = instance;
             log.log( Level.INFO, "Assistant ready: {0} actions", assistant.actions.size( ) );
+            // The server's key was kept by Windows the first time: connect without asking anything
+            final String saved = assistant.windowsToken( );
+            if( saved != null )
+            {
+                assistant.connect( saved );
+            }
             SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
             // The microphone is switched on (or not) by the question asked when it opens
             // When it opens: voice commands on or off, then the server's password (if a server is set)
@@ -354,13 +361,25 @@ public final class Assistant
             closeChatLater( 3000 );
             return;
         }
+        if( connected )
+        {
+            chat.say( listening ? "Tô ouvindo! Me chame de Aizen." : "Tá bom, sem microfone. Pode me pedir digitando." );
+            closeChatLater( 3000 );
+            return;
+        }
+        askServerPassword( );
+    }
+
+    /** The server's password, only when there is no key kept yet (the first time). */
+    private void askServerPassword( )
+    {
         if( config.get( "servidor.token.cifrado", "" ).isEmpty( ) || machineName( ).isEmpty( ) )
         {
             askJoin( config.get( "servidor.url", "" ), 1 ); // first time on this computer
         }
         else
         {
-            askUnlock( 1 );
+            askUnlock( 1 ); // a key from an older version, kept with the password: once more
         }
     }
 
@@ -394,8 +413,9 @@ public final class Assistant
                 }
                 if( token != null )
                 {
+                    keepToken( token, password );
                     connect( token );
-                    chat.say( "Pronto, conectado ao servidor!" );
+                    chat.say( "Pronto, conectado ao servidor!\nNão vou pedir essa senha de novo." );
                     closeChatLater( 2500 );
                 }
                 else if( tries >= 5 )
@@ -480,13 +500,13 @@ public final class Assistant
                 try
                 {
                     config.set( "servidor.url", url );
-                    config.set( "servidor.token.cifrado", TokenVault.lock( login.token( ), password ) );
                     if( !config.get( "servidor.token", "" ).isEmpty( ) )
                     {
                         config.set( "servidor.token", "" ); // never kept in plain text
                     }
+                    keepToken( login.token( ), password );
                 }
-                catch( final IOException | java.security.GeneralSecurityException e )
+                catch( final IOException e )
                 {
                     log.log( Level.WARNING, "Could not save the server settings", e );
                     chat.say( "Não consegui salvar as configurações." );
@@ -494,7 +514,7 @@ public final class Assistant
                     return;
                 }
                 connect( login.token( ) );
-                chat.say( "Pronto! Este computador é \"" + machineName( ) + "\" no servidor.\nNas próximas vezes eu peço a senha quando abrir." );
+                chat.say( "Pronto! Este computador é \"" + machineName( ) + "\" no servidor.\nNão vou pedir essa senha de novo." );
                 closeChatLater( 6000 );
             } ) );
         } );
@@ -552,14 +572,7 @@ public final class Assistant
             retryTimer.start( );
             return;
         }
-        if( config.get( "servidor.token.cifrado", "" ).isEmpty( ) || machineName( ).isEmpty( ) )
-        {
-            askJoin( config.get( "servidor.url", "" ), 1 );
-        }
-        else
-        {
-            askUnlock( 1 );
-        }
+        askServerPassword( );
     }
 
     /** After being removed from the server: the password again (the name and address are kept). */
@@ -569,6 +582,71 @@ public final class Assistant
         {
             askJoin( config.get( "servidor.url", "" ), 1 );
         }
+    }
+
+    /**
+     * Keeps the server's key so the password is typed only once: on Windows protected by
+     * Windows itself (DPAPI: only this Windows account on this computer can read it, a copied
+     * file is useless); elsewhere encrypted with the password (then it is asked when it opens).
+     */
+    private void keepToken( final String token, final String password )
+    {
+        try
+        {
+            if( Platform.isWindows( ) )
+            {
+                final byte[] sealed = com.sun.jna.platform.win32.Crypt32Util.cryptProtectData( token.getBytes( StandardCharsets.UTF_8 ) );
+                config.set( "servidor.token.windows", java.util.Base64.getEncoder( ).encodeToString( sealed ) );
+                if( !config.get( "servidor.token.cifrado", "" ).isEmpty( ) )
+                {
+                    config.set( "servidor.token.cifrado", "" );
+                }
+            }
+            else
+            {
+                config.set( "servidor.token.cifrado", TokenVault.lock( token, password ) );
+            }
+        }
+        catch( final IOException | java.security.GeneralSecurityException | RuntimeException e )
+        {
+            log.log( Level.WARNING, "Could not keep the server key", e );
+        }
+    }
+
+    /** The key kept by Windows, or null (none yet, or another Windows account / computer). */
+    private String windowsToken( )
+    {
+        final String kept = config.get( "servidor.token.windows", "" );
+        if( kept.isEmpty( ) || !Platform.isWindows( ) )
+        {
+            return null;
+        }
+        try
+        {
+            return new String( com.sun.jna.platform.win32.Crypt32Util.cryptUnprotectData( java.util.Base64.getDecoder( ).decode( kept ) ),
+                               StandardCharsets.UTF_8 );
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.WARNING, "The kept server key cannot be read here (another computer or Windows account?)", e );
+            return null;
+        }
+    }
+
+    /**
+     * The password lock is about to ask its password: any bubble of the assistant closes, so
+     * the lock's bubble alone has the keyboard. Questions not answered come back later.
+     */
+    public static void yieldToLock( )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null || assistant.chat == null )
+        {
+            return;
+        }
+        assistant.promptSeq++;
+        assistant.closeChat( );
+        assistant.scheduleRetry( );
     }
 
     private boolean save( final String key, final String value )

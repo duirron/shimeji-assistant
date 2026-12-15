@@ -7,8 +7,8 @@ Instalar
 2. Dê dois cliques em Instalar.cmd.
 3. Depois de uns segundos, o Aizen pergunta no balão qual nome usar para este
    computador. Responda com o seu nome, por exemplo "ana".
-4. Depois ele pede a senha do servidor (pergunte ao Luiz). Ela é pedida toda
-   vez que o Aizen abrir.
+4. Depois ele pede a senha do servidor (pergunte ao Luiz). Ela é digitada uma
+   vez só: depois ele se conecta sozinho.
 
 Pronto: o Aizen aparece na tela, abre sozinho quando o Windows liga e fica no Menu
 Iniciar. Não precisa instalar Java nem mais nada. Para atualizar, rode o Instalar.cmd

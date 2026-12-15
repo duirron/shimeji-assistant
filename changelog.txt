@@ -1,5 +1,8 @@
 === Unreleased ===
 
+- Fixed: the server password is typed only once; the key is then kept protected by Windows (DPAPI, only this Windows account on this computer can read it) and the Shimeji connects by itself when it opens. Keys from the previous version are moved after typing the password one last time.
+- Fixed: when the password lock asks its password, any other bubble of the assistant closes first; before, the server password bubble fought the lock for the keyboard and nothing could be typed.
+
 - New: see and answer the Claude Code (VS Code) of another computer: a window with that VS Code window, refreshed every second; clicks, typing and keys go to it. Only when "Deixar ver o Claude daqui" is on in that computer, and only inside the VS Code window.
 - New: conversation window between computers (MSN-like), with "Vibrar" to shake the other Aizen; the Shimeji sits sulking while a conversation is open.
 - "Outros computadores" is now in the main right-click menu, below "Assistente". The right-click menu now closes when clicking outside it.

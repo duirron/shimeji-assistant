@@ -155,6 +155,9 @@ public final class LockService
         }
         busy = true;
         log.info( "The user is back: asking for the password" );
+        // Only this bubble on the screen: another one (the assistant asking something) would fight
+        // it for the keyboard, which the lock keeps for the password alone
+        com.group_finity.mascot.assistant.Assistant.yieldToLock( );
         openChat( null );
         askPassword( );
     }

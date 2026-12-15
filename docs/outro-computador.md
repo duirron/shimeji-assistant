@@ -20,9 +20,9 @@ Clique com o botão direito no Aizen > **Conectar ao servidor...**. Ele pergunta
 2. O nome deste computador, por exemplo `trabalho`.
 3. A senha do servidor, que aparece no log do hub no Coolify.
 
-Pronto. Daí em diante, toda vez que o Aizen abre, ele pede: "Oi Luiz, digita sua senha para acessar o servidor, por favor." Sem a senha, ele não se conecta.
+Pronto. A senha é digitada **uma vez só**: daí em diante o Aizen se conecta sozinho, inclusive quando o PC liga.
 
-O Aizen não guarda a chave de acesso ao servidor em texto: ela fica **cifrada com a sua senha** (PBKDF2 + AES-256). Quem copiar a pasta do Aizen ou o seu `notify.properties` não consegue entrar no servidor sem saber a senha. No servidor, depois de 5 senhas erradas, aquele endereço espera 15 minutos.
+O Aizen não guarda a chave de acesso ao servidor em texto: ela fica **protegida pelo próprio Windows** (DPAPI). Só a sua conta do Windows, neste computador, consegue lê-la; quem copiar a pasta do Aizen ou o seu `notify.properties` para outro lugar não consegue entrar no servidor. No servidor, depois de 5 senhas erradas, aquele endereço espera 15 minutos. Se precisar cortar um computador, use o painel (Desativar ou Remover).
 
 ## 2. Gerar o instalador para outro computador
 
@@ -47,9 +47,9 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 4. O Aizen abre e, depois de uns segundos, pergunta no balão: "Qual nome eu uso para este computador?". Ela responde, por exemplo, `ana`.
 5. Em seguida ele pede a senha do servidor. Você passa a senha para ela pessoalmente.
 
-Pronto: ele está conectado. Toda vez que abrir, ele pergunta primeiro se deve ouvir o microfone e depois pede a senha.
+Pronto: ele está conectado, e não pede a senha de novo. Ao abrir, ele só pergunta se deve ouvir o microfone.
 
-Se ninguém digitar a senha, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. O mesmo acontece se a pessoa fechar o balão com Esc ou errar a senha 5 vezes. Na pergunta da voz, sem resposta, ele mantém a última escolha. Fica no Menu Iniciar, abre sozinho com o Windows e não precisa de administrador. Para atualizar, gere um zip novo e rode o `Instalar.cmd` de novo: as configurações são mantidas.
+Se ninguém digitar a senha na primeira vez, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. Se a trava de senha do Aizen ("você não parece o Luiz") disparar nesse meio tempo, o balão do servidor fecha na hora, para a trava ficar sozinha com o teclado, e volta depois.
 
 ## Usar
 
