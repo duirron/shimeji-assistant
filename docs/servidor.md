@@ -28,6 +28,11 @@ O código está em [integrations/hub](../integrations/hub).
 4. Confira se `https://aizen.seudominio.com.br/health` responde `{"ok":true}`.
 5. No seu computador: botão direito no Aizen > **Conectar ao servidor...** e responda endereço, nome do computador e senha.
 
+Para cada push subir o hub sozinho:
+
+- **Watch paths** da aplicação: `integrations/hub/**`. Assim, mudanças só no Aizen do Windows não refazem o hub. Com `*` no lugar de `**` as subpastas não contam.
+- Se a aplicação usa um **GitHub App** do Coolify que enxerga o repositório, não falta nada. Se usa a fonte **Public GitHub**, crie um webhook no repositório (Settings > Webhooks): endereço `https://SEU-COOLIFY/webhooks/source/github/events/manual`, tipo `application/json`, só o evento push, e o segredo que está na aba **Webhooks** da aplicação.
+
 Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 
 | Variável | Exemplo | Para quê |
