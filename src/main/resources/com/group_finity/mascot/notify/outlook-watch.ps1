@@ -1,6 +1,6 @@
 # Watches the classic desktop Outlook for new e-mails and upcoming calendar events.
 # Started by Shimeji-ee; prints one JSON object per line on standard output:
-#   {"type":"mail","id":...,"from":...,"subject":...}
+#   {"type":"mail","id":...,"from":...,"subject":...,"when":...,"body":...}
 #   {"type":"event","id":...,"subject":...,"start":"HH:mm","minutes":N,"location":...}
 #   {"type":"status","text":"outlook-connected" | "outlook-closed"}
 #   {"type":"error","text":...}
@@ -69,7 +69,9 @@ while ($true) {
                     if ($seenMail.ContainsKey($id)) { continue }
                     $seenMail[$id] = $true
                     if ($item.UnRead) {
-                        Send-Line @{ type = 'mail'; id = $id; from = $item.SenderName; subject = $item.Subject }
+                        $body = [string]$item.Body
+                        if ($body.Length -gt 60000) { $body = $body.Substring(0, 60000) + "`n[...]" }
+                        Send-Line @{ type = 'mail'; id = $id; from = $item.SenderName; subject = $item.Subject; when = $item.ReceivedTime.ToString('dd/MM/yyyy HH:mm'); body = $body }
                     }
                 }
             }

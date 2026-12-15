@@ -1,5 +1,5 @@
-// The web panel of the hub (/painel): lists the Aizens installed on your computers and lets
-// you deactivate, reactivate or remove each one. Protected by its own password
+// The web panel of the hub (/painel): the computers (see the screen, talk, lock, turn on,
+// deactivate, remove), the builds and the published version. Protected by its own password
 // (PAINEL_SENHA), different from the Aizens' password, so whoever only has the Aizens'
 // password cannot manage them.
 
@@ -37,7 +37,9 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-exports.mount = (app, { devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir }) => {
+exports.mount = (app, {
+  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir, command, wake, serverStatus, remote, releases, builds, coolifyReady,
+}) => {
   const password = loadPanelPassword(dataDir);
   const sessions = new Map(); // id -> { csrf, expires }
 
@@ -48,75 +50,16 @@ exports.mount = (app, { devices, isOnline, kick, saveDevices, tooManyFailures, l
     return found;
   }
 
-  const page = (body) => `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Painel dos Aizens</title>
-<style>
-  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #f6f6f7; color: #1d1d1f; }
-  main { max-width: 860px; margin: 40px auto; padding: 0 20px; }
-  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { color: #6b6b70; margin: 0 0 24px; }
-  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #e3e3e6; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #ececef; vertical-align: middle; }
-  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b6b70; background: #fafafb; }
-  tr:last-child td { border-bottom: 0; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #b8b8bd; }
-  .on { background: #1f9d55; } .off-text { color: #6b6b70; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #fdecec; color: #b42318; }
-  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; margin-left: 4px; }
-  button.danger { color: #b42318; border-color: #f1c4c0; }
-  form.login { background: #fff; padding: 24px; border-radius: 10px; box-shadow: 0 0 0 1px #e3e3e6; max-width: 340px; }
-  input { font: inherit; padding: 8px 10px; width: 100%; box-sizing: border-box; border: 1px solid #d4d4d8; border-radius: 7px; margin: 8px 0 12px; }
-  .err { color: #b42318; } .actions { text-align: right; white-space: nowrap; } small { color: #6b6b70; }
-</style></head><body><main>${body}</main></body></html>`;
-
-  // ---- sign in
+  // ---- the page: the sign in form, or the panel
   app.get('/painel', (req, res) => {
-    res.set('Cache-Control', 'no-store');
+    res.set({
+      'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+    });
     const current = session(req);
-    if (!current) {
-      const error = req.query.erro ? `<p class="err">${escapeHtml(req.query.erro)}</p>` : '';
-      return res.send(page(`<h1>Painel dos Aizens</h1><p class="sub">Entre com a senha do painel.</p>
-        <form class="login" method="post" action="/painel/entrar">${error}
-        <label>Senha do painel<input type="password" name="senha" autofocus autocomplete="current-password"></label>
-        <button type="submit">Entrar</button></form>`));
-    }
-    res.send(page(`<h1>Painel dos Aizens</h1>
-      <p class="sub">Os Aizens instalados nos seus computadores. Desativar bloqueia na hora; reativar devolve o acesso;
-      remover apaga o Aizen do servidor (para voltar, ele precisa entrar de novo com a senha).</p>
-      <table><thead><tr><th>Aizen</th><th>Situação</th><th>Último contato</th><th>Desde</th><th></th></tr></thead>
-      <tbody id="lista"><tr><td colspan="5">Carregando...</td></tr></tbody></table>
-      <p><small><a href="#" id="sair">Sair do painel</a></small></p>
-      <script>
-        const csrf = ${JSON.stringify(current.csrf)};
-        const fmt = (t) => t ? new Date(t).toLocaleString('pt-BR') : '—';
-        const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        async function load() {
-          const r = await fetch('/painel/api/aizens', { headers: { 'X-CSRF': csrf } });
-          if (r.status === 401) return location.reload();
-          const list = await r.json();
-          const rows = list.map((a) => {
-            const state = a.desativado ? '<span class="tag">desativado</span>'
-              : a.ligado ? '<span class="dot on"></span>ligado' : '<span class="dot"></span><span class="off-text">desligado</span>';
-            const toggle = a.desativado ? '<button data-acao="reativar">Reativar</button>' : '<button data-acao="desativar">Desativar</button>';
-            return '<tr data-nome="' + esc(a.nome) + '"><td><b>' + esc(a.nome) + '</b>' + (a.mac ? '<br><small>' + esc(a.mac) + '</small>' : '') + '</td>'
-              + '<td>' + state + '</td><td>' + fmt(a.ultimoContato) + '</td><td>' + fmt(a.criado) + '</td>'
-              + '<td class="actions">' + toggle + '<button class="danger" data-acao="remover">Remover</button></td></tr>';
-          });
-          document.getElementById('lista').innerHTML = rows.join('') || '<tr><td colspan="5">Nenhum Aizen ainda.</td></tr>';
-        }
-        document.getElementById('lista').addEventListener('click', async (e) => {
-          const acao = e.target.dataset.acao; if (!acao) return;
-          const nome = e.target.closest('tr').dataset.nome;
-          if (acao === 'remover' && !confirm('Remover o Aizen "' + nome + '"? Para voltar, ele terá que entrar de novo com a senha.')) return;
-          if (acao === 'desativar' && !confirm('Desativar o Aizen "' + nome + '"? Ele perde o acesso na hora.')) return;
-          await fetch('/painel/api/acao', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf }, body: JSON.stringify({ nome, acao }) });
-          load();
-        });
-        document.getElementById('sair').addEventListener('click', async (e) => {
-          e.preventDefault(); await fetch('/painel/sair', { method: 'POST', headers: { 'X-CSRF': csrf } }); location.reload();
-        });
-        load(); setInterval(load, 10000);
-      </script>`));
+    const file = fs.readFileSync(path.join(__dirname, 'public', current ? 'painel.html' : 'entrar.html'), 'utf8');
+    const error = req.query.erro ? `<p class="erro" role="alert">${escapeHtml(req.query.erro)}</p>` : '';
+    res.send(file.replace('%CSRF%', current ? current.csrf : '').replace('%ERRO%', () => error));
   });
 
   app.post('/painel/entrar', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
@@ -148,12 +91,37 @@ exports.mount = (app, { devices, isOnline, kick, saveDevices, tooManyFailures, l
     res.json({ ok: true });
   });
 
-  app.get('/painel/api/aizens', requirePanel, (_req, res) => {
+  app.get('/painel/api/tudo', requirePanel, (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json([...devices].filter(([, known]) => known.keyHash || known.disabled).map(([nome, known]) => ({
-      nome, ligado: isOnline(nome), desativado: Boolean(known.disabled), mac: known.mac || '',
-      ultimoContato: known.lastSeen || 0, criado: known.createdAt || 0,
-    })).sort((a, b) => a.nome.localeCompare(b.nome)));
+    const version = releases.current();
+    res.json({
+      computadores: [...devices].filter(([, known]) => known.keyHash || known.disabled).map(([nome, known]) => ({
+        nome, ligado: isOnline(nome), desativado: Boolean(known.disabled), mac: known.mac || '', versao: known.version || '',
+        ultimoContato: known.lastSeen || 0,
+      })).sort((a, b) => a.nome.localeCompare(b.nome)),
+      builds: builds().slice(0, 15),
+      coolify: coolifyReady,
+      versao: version && { numero: version.numero, notas: version.notas, publicada: version.publicada },
+      acessos: remote.watched(),
+    });
+  });
+
+  app.get('/painel/api/servidor', requirePanel, async (_req, res) => res.json({ resposta: await serverStatus() }));
+
+  app.post('/painel/api/tela', requirePanel, express.json({ limit: '2kb' }), (req, res) => {
+    const result = remote.open(String(req.body?.nome || ''), 'painel');
+    res.json(result.error ? { ok: false, resposta: result.error } : { ok: true, endereco: `/tela#${result.ticket}` });
+  });
+
+  // Requests to a computer: the same ones another Aizen can make (the computer decides)
+  app.post('/painel/api/pedir', requirePanel, express.json({ limit: '16kb' }), async (req, res) => {
+    const nome = String(req.body?.nome || '');
+    const acao = String(req.body?.acao || '');
+    if (!devices.has(nome)) return res.status(404).json({ resposta: 'Não conheço esse computador.' });
+    if (acao === 'ligar') return res.json({ resposta: await wake(nome) });
+    if (!['status', 'mensagem', 'vibrar', 'travar'].includes(acao)) return res.status(400).json({ resposta: 'Pedido inválido.' });
+    const reply = await command(nome, { acao, de: 'painel', texto: String(req.body?.texto || '').slice(0, 2000) });
+    res.json({ resposta: reply === null ? 'O computador não respondeu.' : reply === 'ok' ? 'Feito.' : reply });
   });
 
   app.post('/painel/api/acao', requirePanel, express.json({ limit: '2kb' }), (req, res) => {
@@ -164,6 +132,7 @@ exports.mount = (app, { devices, isOnline, kick, saveDevices, tooManyFailures, l
       case 'desativar':
         known.disabled = true;
         known.queue.splice(0);
+        remote.closeFor(nome);
         kick(nome, 403, { ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
         break;
       case 'reativar':
@@ -171,6 +140,7 @@ exports.mount = (app, { devices, isOnline, kick, saveDevices, tooManyFailures, l
         break;
       case 'remover':
         kick(nome, 401, { ok: false, removido: true, resposta: 'Este Aizen foi removido do servidor.' });
+        remote.closeFor(nome);
         devices.delete(nome);
         break;
       default:

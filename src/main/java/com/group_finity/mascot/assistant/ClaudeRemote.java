@@ -215,12 +215,17 @@ final class ClaudeRemote
         {
             User32.INSTANCE.ShowWindow( window, WinUser.SW_RESTORE );
         }
-        // The ALT trick lets a background program bring a window to the front
-        com.group_finity.mascot.win.jna.User32.INSTANCE.keybd_event( (byte)0x12, (byte)0, 0, null );
+        if( window.equals( User32.INSTANCE.GetForegroundWindow( ) ) )
+        {
+            return window;
+        }
+        // Windows lets the program that made the last input bring a window to the front: a key that
+        // means nothing (0xE8). Not ALT: in VS Code it moves the focus to the menu, and typing fails
+        com.group_finity.mascot.win.jna.User32.INSTANCE.keybd_event( (byte)0xE8, (byte)0, 0, null );
+        com.group_finity.mascot.win.jna.User32.INSTANCE.keybd_event( (byte)0xE8, (byte)0, 2, null );
         User32.INSTANCE.SetForegroundWindow( window );
-        com.group_finity.mascot.win.jna.User32.INSTANCE.keybd_event( (byte)0x12, (byte)0, 2, null );
         sleep( 120 );
-        return User32.INSTANCE.GetForegroundWindow( ).equals( window ) ? window : null;
+        return window.equals( User32.INSTANCE.GetForegroundWindow( ) ) ? window : null;
     }
 
     /**

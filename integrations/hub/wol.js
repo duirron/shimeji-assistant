@@ -79,6 +79,8 @@ http.createServer((req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+  // For the container's health check; says nothing about the computers
+  if (req.method === 'GET' && req.url === '/health') return reply(200, { ok: true });
   if (req.method !== 'POST' || req.url !== '/wake') return reply(404, { ok: false });
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ') || !sameToken(header.slice(7).trim())) return reply(401, { ok: false });

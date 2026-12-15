@@ -52,13 +52,16 @@ final class ServerLink
          * reactivated) or removed it (it stops).
          */
         void lostAccess( boolean removed, String message );
+
+        /** The server has this version of Shimeji-ee (said at every answer, also when it is the same). */
+        void version( Updater.Version version );
     }
 
     private final String url;
     private final String token;
     private final String name;
     private final Handler handler;
-    private final HttpClient http = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
+    private final HttpClient http;
     private final ExecutorService runner = Executors.newSingleThreadExecutor( r ->
     {
         final Thread thread = new Thread( r, "Shimeji server commands" );
@@ -76,6 +79,17 @@ final class ServerLink
         this.token = token;
         this.name = name;
         this.handler = handler;
+        http = client( url );
+    }
+
+    /**
+     * Without HTTPS (a server on the home network) Java would ask to change the connection to
+     * HTTP/2, which the hub takes for a WebSocket: there, plain HTTP/1.1.
+     */
+    private static HttpClient client( final String url )
+    {
+        return HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) )
+                         .version( url.startsWith( "https:" ) ? HttpClient.Version.HTTP_2 : HttpClient.Version.HTTP_1_1 ).build( );
     }
 
     boolean isConfigured( )
@@ -105,7 +119,8 @@ final class ServerLink
     private void pollLoop( )
     {
         final String mac = mac( );
-        final String query = "/poll?nome=" + encode( name ) + ( mac.isEmpty( ) ? "" : "&mac=" + encode( mac ) );
+        final String query = "/poll?nome=" + encode( name ) + ( mac.isEmpty( ) ? "" : "&mac=" + encode( mac ) )
+                             + "&versao=" + Updater.currentBuild( );
         long backoff = 5_000;
         boolean connected = false;
         while( running )
@@ -196,6 +211,12 @@ final class ServerLink
                 handler.computers( computers );
             }
         }
+        final JsonElement version = answer.get( "versao" );
+        if( version != null && version.isJsonObject( ) )
+        {
+            final JsonObject v = version.getAsJsonObject( );
+            handler.version( new Updater.Version( string( v, "numero" ), string( v, "sha256" ), string( v, "assinatura" ), string( v, "notas" ) ) );
+        }
         final JsonElement commands = answer.get( "comandos" );
         if( commands == null || !commands.isJsonArray( ) )
         {
@@ -252,6 +273,39 @@ final class ServerLink
         return post( "/wake", body, 15 );
     }
 
+    /** Starts showing this computer to whoever the server says is asking. Blocks until connected. */
+    void openRemote( final String session, final Runnable ended ) throws java.io.IOException
+    {
+        RemoteHost.open( url, token, session, ended );
+    }
+
+    /** The address of the page that shows (and controls) another computer; or a sentence saying why not. */
+    String remotePage( final String computer )
+    {
+        final JsonObject body = new JsonObject( );
+        body.addProperty( "para", computer );
+        final String reply = post( "/tela", body, 15 );
+        return reply.startsWith( "/tela#" ) ? url + reply : reply;
+    }
+
+    /** Downloads the newest version published on the server. */
+    void downloadVersion( final java.nio.file.Path to ) throws java.io.IOException, InterruptedException
+    {
+        final HttpResponse<java.nio.file.Path> response = http.send(
+                HttpRequest.newBuilder( URI.create( url + "/versao/arquivo" ) ).timeout( Duration.ofMinutes( 15 ) )
+                           .header( "Authorization", "Bearer " + token ).build( ),
+                HttpResponse.BodyHandlers.ofFile( to ) );
+        if( response.statusCode( ) != 200 )
+        {
+            throw new java.io.IOException( "HTTP " + response.statusCode( ) );
+        }
+    }
+
+    String brokenBuilds( )
+    {
+        return call( HttpRequest.newBuilder( URI.create( url + "/builds" ) ).GET( ), 15 );
+    }
+
     String serverStatus( )
     {
         return call( HttpRequest.newBuilder( URI.create( url + "/status" ) ).GET( ), 15 );
@@ -303,8 +357,7 @@ final class ServerLink
         body.addProperty( "senha", password );
         try
         {
-            final HttpClient client = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
-            final HttpResponse<String> response = client.send( HttpRequest.newBuilder( URI.create( base + "/login" ) )
+            final HttpResponse<String> response = client( url ).send( HttpRequest.newBuilder( URI.create( base + "/login" ) )
                     .timeout( Duration.ofSeconds( 20 ) )
                     .header( "Content-Type", "application/json; charset=utf-8" )
                     .POST( HttpRequest.BodyPublishers.ofString( body.toString( ), StandardCharsets.UTF_8 ) ).build( ),

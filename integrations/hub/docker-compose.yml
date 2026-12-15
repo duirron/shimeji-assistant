@@ -35,9 +35,14 @@ services:
     build: .
     restart: unless-stopped
     command: ["node", "wol.js"]
-    # The image's health check asks port 3000, which only the hub has
+    # The image's health check asks port 3000, which only the hub has. 127.0.0.1 and not
+    # localhost: in Alpine localhost is IPv6
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3009/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     network_mode: host
     environment:
       - TOKEN=${TOKEN:-}

@@ -33,7 +33,7 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 | Variável | Exemplo | Para quê |
 | --- | --- | --- |
 | `COOLIFY_URL` | `http://host.docker.internal:8000` | Endereço do Coolify visto de dentro do container, para os builds |
-| `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (só leitura) | Para ver builds e apps |
+| `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (`read`; com `read:sensitive` ele também diz o motivo da falha) | Para ver builds e apps |
 | `WATCH_PROJECTS` | `byorder` | Só os builds e apps desses projetos do Coolify (padrão: todos) |
 | `NOTIFY_PEERS` | `trabalho,casa` | Quem ouve os avisos de build (padrão: todos os conectados) |
 | `BUILD_START` | `false` | Para não avisar quando um build começa |
@@ -49,7 +49,9 @@ O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porqu
 
 ## Painel dos Aizens
 
-Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados, com nome, se está ligado agora, último contato e desde quando ele existe. Cada um tem três botões:
+Pelo painel você também vê e controla a tela dos computadores, manda mensagens e acompanha os builds. Veja [acesso-remoto.md](acesso-remoto.md).
+
+Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados, com nome, se está ligado agora, último contato e desde quando ele existe. Em **Mais**, cada um tem:
 
 | Botão | O que faz |
 | --- | --- |

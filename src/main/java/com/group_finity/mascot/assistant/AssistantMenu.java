@@ -8,6 +8,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 
 import com.group_finity.mascot.Mascot;
+import com.group_finity.mascot.notify.NotifyService;
 import com.sun.jna.Platform;
 
 /**
@@ -54,6 +55,7 @@ public final class AssistantMenu
         }
         item( menu, "Como está o computador?", say( "como está o computador" ) );
         item( menu, "Como está o servidor?", say( "como está o servidor" ) );
+        item( menu, "Qual build quebrou?", say( "qual build quebrou" ) );
         item( menu, "Vem aqui", say( "vem aqui" ) );
         for( final Map.Entry<String, String> open : Assistant.customOpens( ).entrySet( ) )
         {
@@ -69,6 +71,15 @@ public final class AssistantMenu
         }
         if( ClaudeRemote.isSupported( ) )
         {
+            final JCheckBoxMenuItem whatsapp = new JCheckBoxMenuItem( "Avisar do WhatsApp", NotifyService.isWhatsAppOn( ) );
+            whatsapp.setToolTipText( "Diz quem falou com você, mesmo com o WhatsApp minimizado" );
+            whatsapp.addItemListener( event -> NotifyService.setWhatsAppOn( whatsapp.isSelected( ) ) );
+            menu.add( whatsapp );
+            item( menu, "Configurar e-mail...", NotifyService::setupMail );
+            final JCheckBoxMenuItem access = new JCheckBoxMenuItem( "Deixar acessar este computador", Assistant.isRemoteAllowed( ) );
+            access.setToolTipText( "O painel do servidor e os seus outros computadores podem ver e controlar este computador inteiro" );
+            access.addItemListener( event -> Assistant.setRemoteAllowed( access.isSelected( ) ) );
+            menu.add( access );
             final JCheckBoxMenuItem share = new JCheckBoxMenuItem( "Deixar ver o Claude daqui", Assistant.isClaudeShared( ) );
             share.setToolTipText( "Os seus outros computadores podem ver e responder o Claude do VS Code deste computador" );
             share.addItemListener( event -> Assistant.setClaudeShared( share.isSelected( ) ) );
@@ -100,6 +111,7 @@ public final class AssistantMenu
             item( computer, "Vibrar (chamar atenção)", ( ) -> Assistant.nudge( peer.name( ) ) );
             item( computer, "Chamar", say( "chama " + where ) );
             computer.addSeparator( );
+            item( computer, "Acessar a tela de lá...", ( ) -> Assistant.openRemoteScreen( peer.name( ) ) );
             item( computer, "Ver e responder o Claude de lá...", ( ) -> Assistant.openClaude( peer.name( ) ) );
             computer.addSeparator( );
             item( computer, "Como está?", say( "como está o computador " + where ) );

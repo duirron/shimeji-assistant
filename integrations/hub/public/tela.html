@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Acesso remoto</title>
+<link rel="icon" href="/estatico/icone.png">
+<link rel="stylesheet" href="/estatico/tela.css">
+</head>
+<body>
+<header id="barra">
+  <strong id="nome">Conectando...</strong>
+  <span id="monitores" class="grupo" role="group" aria-label="Monitores" hidden></span>
+  <select id="qualidade" aria-label="Qualidade da imagem">
+    <option value="auto">Automático</option>
+    <option value="nitido">Mais nítido</option>
+    <option value="rapido">Mais rápido</option>
+  </select>
+  <button id="ajuste" aria-pressed="true" title="Ajustar a imagem à janela ou ver no tamanho real">Ajustar</button>
+  <button id="cheia" title="Em tela cheia, Alt+Tab e a tecla Windows também vão para o outro computador (no Chrome e no Edge)">Tela cheia</button>
+  <details id="acoes">
+    <summary>Teclas e ações</summary>
+    <div class="menu">
+      <button data-teclas="ControlLeft ShiftLeft Escape">Gerenciador de Tarefas</button>
+      <button data-teclas="MetaLeft">Tecla Windows</button>
+      <button data-teclas="AltLeft Tab">Alt + Tab</button>
+      <button data-teclas="AltLeft F4">Alt + F4</button>
+      <button data-teclas="MetaLeft KeyD">Mostrar a área de trabalho</button>
+      <button data-teclas="MetaLeft KeyE">Explorador de Arquivos</button>
+      <button data-teclas="MetaLeft KeyR">Executar (Win + R)</button>
+      <button data-teclas="Escape">Esc</button>
+      <hr>
+      <button id="colar">Colar daqui para lá</button>
+      <button id="copiar">Copiar de lá para cá</button>
+      <button id="teclado">Abrir o teclado (celular)</button>
+      <hr>
+      <button data-acao="travar" class="perigo">Travar o computador</button>
+    </div>
+  </details>
+  <button id="controle" aria-pressed="true" title="Desligue para só olhar">Controlando</button>
+  <span id="ms" title="Tempo de ida e volta até o outro computador"></span>
+</header>
+<main id="palco" class="ajustado" tabindex="0">
+  <canvas id="tela" width="1280" height="720"></canvas>
+  <div id="aviso" role="status"><p>Conectando...</p><button id="denovo" hidden>Conectar de novo</button></div>
+</main>
+<textarea id="digitar" aria-label="Digitar no outro computador" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+<script src="/estatico/tela.js"></script>
+</body>
+</html>

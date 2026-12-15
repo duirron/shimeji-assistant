@@ -14,6 +14,8 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- The number of each version (UTC): automatic updates compare it -->
+        <maven.build.timestamp.format>yyyyMMddHHmmss</maven.build.timestamp.format>
         <main.class>com.group_finity.mascot.Main</main.class>
         <jna.version>5.19.1</jna.version>
         <!-- Windows needs four numbers for the .exe version: keep in step with <version> -->
@@ -68,6 +70,13 @@
                     <artifactId>jna</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <!-- Reads e-mail over IMAP (EPL 2.0 / GPL2 with classpath exception) -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>jakarta.mail</artifactId>
+            <version>2.0.3</version>
         </dependency>
 
         <!-- Offline speech recognition for voice commands (Apache 2.0) -->
@@ -138,6 +147,7 @@
                                     <manifestEntries>
                                         <Class-Path>./ img/ conf/</Class-Path>
                                         <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                        <Aizen-Build>${maven.build.timestamp}</Aizen-Build>
                                     </manifestEntries>
                                 </transformer>
                             </transformers>

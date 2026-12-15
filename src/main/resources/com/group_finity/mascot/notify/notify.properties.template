@@ -36,6 +36,22 @@ nextcloud.pollSeconds=60
 # Say how many unread notifications there are when Shimeji-ee starts.
 nextcloud.summaryOnStart=true
 
+# --- E-mail (any account with IMAP) ---------------------------------------------------
+# Easiest: right-click the shimeji > Assistente > "Configurar e-mail...". It only reads: your
+# e-mails stay unread. The password is an app password, kept protected by Windows.
+email.servidor=
+email.porta=993
+email.usuario=
+email.senha.windows=
+email.segundos=30
+
+# --- WhatsApp ------------------------------------------------------------------------
+# Say who wrote to you, also with WhatsApp minimized. Only WhatsApp's own Windows
+# notifications are read, so they must be on in WhatsApp.
+whatsapp.avisar=false
+# false = only say who wrote, not what.
+whatsapp.mostrarTexto=true
+
 # --- Assistant: voice commands ------------------------------------------------------
 # Switch the microphone on or off in the shimeji's right-click menu ("Escutar comandos
 # de voz"). Speech is recognized on this computer (Vosk); no sound leaves it.
@@ -72,6 +88,13 @@ servidor.lembrar.minutos=5
 servidor.permitir=anydesk,travar,status,mensagem,chamar,aviso
 # How another computer is said, | between forms (default: em X|no X|pro X|o X|...):
 #computador.casa.fala=em casa|lá em casa
+
+# --- Assistant: remote access and updates ----------------------------------------------
+# Let the server's panel and your other computers see and control this one. Off until you
+# switch it on here (Assistente > "Deixar acessar este computador").
+remoto.permitir=false
+# Install by itself the new versions published on your server (only the signed ones).
+atualizar.sozinho=true
 
 # --- Companion: breaks, naps, greetings ---------------------------------------------
 # Remind you to take a break after this many minutes using the computer (0 = never).

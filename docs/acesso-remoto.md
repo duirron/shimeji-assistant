@@ -1,0 +1,52 @@
+# Acesso remoto e atualização automática
+
+## Ver e usar outro computador
+
+1. No computador que vai ser acessado, uma vez só: botão direito no Aizen > **Assistente > Deixar acessar este computador**. Vem desligado.
+2. Abra a tela de um destes jeitos:
+   - Pelo painel do servidor (`https://<seu hub>/painel`), no botão **Ver a tela**. Funciona de qualquer navegador, sem ter o Aizen.
+   - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Acessar a tela de lá**. Abre no navegador.
+
+Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto de um lado para o outro. Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
+
+O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção do menu derruba o acesso na hora.
+
+### O que ele não faz
+
+- **Ctrl+Alt+Del, tela de bloqueio e pedidos de administrador (UAC).** O Windows só mostra essas telas para um serviço instalado com permissão de administrador, e o Aizen é um programa comum. Se o computador for travado, só dá para destravar nele.
+- **Janelas abertas como administrador** aparecem, mas o Windows não deixa clicar nem digitar nelas.
+- Som e envio de arquivos.
+
+### Segurança
+
+- As imagens passam pelo seu hub por HTTPS, e ele não grava nada. Quem controla o hub conseguiria ver o que passa.
+- A senha do painel abre a tela dos computadores que permitem acesso. Use uma senha longa em `PAINEL_SENHA`.
+- O endereço de cada acesso vale uma vez, por um minuto.
+
+## Atualização automática
+
+O hub guarda a versão mais nova, e cada Aizen instala sozinho em menos de um minuto, mantendo as configurações. Ele espera se alguém estiver vendo a tela. Se a versão nova não abrir, ele volta para a anterior e não tenta aquela de novo.
+
+No computador onde o Aizen é feito:
+
+```
+publicar.cmd "o que mudou"
+```
+
+Cada versão é assinada (Ed25519). A chave privada fica só naquele computador, em `%USERPROFILE%\.shimeji-notify\publicar.chave`, protegida pela conta do Windows. Sem ela, nem quem controla o servidor consegue fazer os Aizens instalarem algo. Se a chave se perder (formatar o PC, por exemplo), crie outra e instale os Aizens na mão uma vez.
+
+Para desligar em um computador: `atualizar.sozinho=false` no `notify.properties`.
+
+### Para usar o seu próprio hub (fork)
+
+Crie a sua chave antes de compilar a versão definitiva:
+
+```
+build.cmd
+java -cp target\Shimeji-ee.jar com.group_finity.mascot.assistant.Publisher chave src\main\resources\com\group_finity\mascot\assistant\release-key.pub integrations\hub\release-key.pub
+```
+
+## E-mail e WhatsApp
+
+- **E-mail:** Assistente > **Configurar e-mail...**. Funciona com contas IMAP e senha de app (no Gmail, em myaccount.google.com/apppasswords). Ele só lê: os e-mails continuam não lidos. Clique no balão para ver o texto inteiro. Contas Microsoft não aceitam esse tipo de senha: para elas, o Aizen usa o Outlook clássico aberto.
+- **WhatsApp:** Assistente > **Avisar do WhatsApp**. Ele lê só as notificações que o próprio WhatsApp mostra no Windows, então as notificações precisam estar ligadas no Windows e no WhatsApp. Com `whatsapp.mostrarTexto=false`, ele diz só quem falou.

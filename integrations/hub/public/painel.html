@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="csrf" content="%CSRF%">
+<title>Painel do Aizen</title>
+<link rel="icon" href="/estatico/icone.png">
+<link rel="stylesheet" href="/estatico/painel.css">
+</head>
+<body>
+<header><h1>Painel do Aizen</h1><p id="servidor" role="status"></p><button id="sair">Sair</button></header>
+<main>
+  <section><h2>Computadores</h2><ul id="computadores" class="lista"><li>Carregando...</li></ul></section>
+  <section><h2>Builds</h2><ul id="builds" class="lista"><li>Carregando...</li></ul></section>
+  <section><h2>Versão do Aizen</h2><p id="versao"></p></section>
+</main>
+<p id="resposta" role="status" hidden></p>
+<script src="/estatico/painel.js"></script>
+</body>
+</html>

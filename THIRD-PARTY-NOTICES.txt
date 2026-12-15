@@ -28,6 +28,10 @@ NimROD Look and Feel 1.2d, by Nilo J. Gonzalez
   GNU Lesser General Public License version 3.
   The unmodified library jar is in lib/repo/net/sf/nimrod/nimrodlf/1.2d/.
 
+Angus Mail 2.0.3 (jakarta.mail, reads e-mail over IMAP), Eclipse Foundation
+  https://github.com/eclipse-ee4j/angus-mail
+  Eclipse Public License 2.0, or GPL 2 with the Classpath Exception.
+
 Vosk 0.3.45 (offline speech recognition, with its native libraries), by Alpha Cephei
   https://alphacephei.com/vosk
   Apache License 2.0.

@@ -40,6 +40,9 @@
                 <include>THIRD-PARTY-NOTICES.txt</include>
                 <include>docs/**</include>
             </includes>
+            <excludes>
+                <exclude>**/node_modules/**</exclude>
+            </excludes>
         </fileSet>
     </fileSets>
 </assembly>

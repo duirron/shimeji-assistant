@@ -156,11 +156,11 @@ final class ClaudeViewer extends JFrame
         worker.execute( ( ) ->
         {
             final String reply = link.send( computer, action, text );
+            refreshOnce( );
             if( !"ok".equals( reply ) )
             {
-                setStatus( reply );
+                setStatus( reply ); // after the picture, whose own status would hide it
             }
-            refreshOnce( );
         } );
     }
 

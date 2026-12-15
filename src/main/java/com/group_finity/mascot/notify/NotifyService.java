@@ -12,6 +12,8 @@ import java.util.logging.Logger;
 
 import javax.imageio.ImageIO;
 
+import com.sun.jna.Platform;
+
 /**
  * Starts the notification feature: the mascot that peeks in to tell the user about
  * new e-mails, upcoming events, intranet notifications and messages from other
@@ -27,6 +29,10 @@ public final class NotifyService
     private NotifyServer server;
     private NextcloudWatcher nextcloud;
     private OutlookWatcher outlook;
+
+    private NotifyConfig settings;
+    private MailWatcher mail;
+    private WhatsAppWatcher whatsapp;
 
     private NotifyService( )
     {
@@ -118,11 +124,107 @@ public final class NotifyService
             }
         }
 
+        settings = config;
+        startMail( );
+        startWhatsApp( );
+
         Runtime.getRuntime( ).addShutdownHook( new Thread( NotifyService::stop, "Shimeji notify shutdown" ) );
+    }
+
+    /** (Re)starts the e-mail watcher with the account in the settings, if there is one. */
+    private void startMail( )
+    {
+        if( mail != null )
+        {
+            mail.stop( );
+            mail = null;
+        }
+        final MailWatcher.Account account = Platform.isWindows( ) ? MailWatcher.Account.load( settings ) : null;
+        if( account != null )
+        {
+            mail = new MailWatcher( settings, account, center );
+            mail.start( );
+        }
+    }
+
+    private void startWhatsApp( )
+    {
+        if( whatsapp != null )
+        {
+            whatsapp.stop( );
+            whatsapp = null;
+        }
+        if( !Platform.isWindows( ) || !settings.getBoolean( "whatsapp.avisar", false ) )
+        {
+            return;
+        }
+        try
+        {
+            whatsapp = new WhatsAppWatcher( settings, center );
+            whatsapp.start( );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "WhatsApp watcher not started", e );
+        }
+    }
+
+    /** Menu: the e-mail account to watch. Swing thread. */
+    public static void setupMail( )
+    {
+        final NotifyService service = running( );
+        if( service != null )
+        {
+            MailSetup.ask( service.settings, ( ) ->
+            {
+                synchronized( NotifyService.class )
+                {
+                    service.startMail( );
+                }
+            } );
+        }
+    }
+
+    public static boolean isWhatsAppOn( )
+    {
+        final NotifyService service = running( );
+        return service != null && service.settings.getBoolean( "whatsapp.avisar", false );
+    }
+
+    /** Menu: say who wrote on WhatsApp, or not. */
+    public static synchronized void setWhatsAppOn( final boolean on )
+    {
+        final NotifyService service = running( );
+        if( service == null )
+        {
+            return;
+        }
+        try
+        {
+            service.settings.set( "whatsapp.avisar", String.valueOf( on ) );
+            service.startWhatsApp( );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Could not save whatsapp.avisar", e );
+        }
+    }
+
+    private static synchronized NotifyService running( )
+    {
+        return instance == null || instance.settings == null ? null : instance;
     }
 
     private void stopAll( )
     {
+        if( mail != null )
+        {
+            mail.stop( );
+        }
+        if( whatsapp != null )
+        {
+            whatsapp.stop( );
+        }
         if( server != null )
         {
             server.stop( );

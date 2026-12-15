@@ -65,7 +65,7 @@ public final class Assistant
             "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     private static final Pattern REMIND_IN = Pattern.compile(
             "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
@@ -119,8 +119,8 @@ public final class Assistant
     {
         this.config = config;
         remoteAllowed.addAll( config.getList( "servidor.permitir" ).isEmpty( ) ? DEFAULT_REMOTE : config.getList( "servidor.permitir" ) );
-        // Always allowed: talking and nudging; the Claude actions check claude.remoto themselves
-        remoteAllowed.addAll( List.of( "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
+        // Always allowed: talking and nudging; remote access and the Claude actions check their own settings
+        remoteAllowed.addAll( List.of( "conversa", "vibrar", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
         reminders = new Reminders( config.getDir( ) );
         agenda = new Agenda( config.getDir( ) );
         link = newLink( "" ); // connected once the password is typed
@@ -151,8 +151,15 @@ public final class Assistant
             }
 
             @Override
+            public void version( final Updater.Version version )
+            {
+                Updater.consider( version, link, config );
+            }
+
+            @Override
             public void lostAccess( final boolean removed, final String message )
             {
+                RemoteHost.closeAll( );
                 setPeers( List.of( ) );
                 SwingUtilities.invokeLater( ( ) -> connected = false );
                 if( removed )
@@ -235,6 +242,10 @@ public final class Assistant
             if( saved != null )
             {
                 assistant.connect( saved );
+            }
+            if( Updater.started( assistant.config.getDir( ) ) )
+            {
+                say( "Me atualizei! Já estou na versão nova.", null );
             }
             SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
             // The microphone is switched on (or not) by the question asked when it opens
@@ -839,6 +850,11 @@ public final class Assistant
         add( "claude_texto", "digita no VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.type( args.text( ) ) : claudeRefused( ) );
         add( "claude_tecla", "aperta uma tecla no VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.key( args.text( ) ) : claudeRefused( ) );
 
+        add( "remoto_abrir", "mostra a tela deste computador", List.of( ), this::openRemote );
+
+        add( "builds", "diz qual build quebrou", List.of( "qual build quebrou", "quais builds quebraram", "como estão os builds", "tem build quebrado" ),
+             args -> link.brokenBuilds( ) );
+
         add( "aviso", "mostra um aviso do servidor (builds)", List.of( ), args ->
         {
             sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ) );
@@ -1230,7 +1246,7 @@ public final class Assistant
         }
         log.log( Level.INFO, "Running \"{0}\" asked by {1}", new Object[ ] { action.id( ), args.from( ) } );
         final String reply = SLOW.contains( action.id( ) ) ? action.run( ).apply( args ) : runOnSwing( action, args );
-        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status", "conversa", "vibrar",
+        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status", "conversa", "vibrar", "remoto_abrir",
                 "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ).contains( action.id( ) );
         if( !speaksItself && fromElsewhere )
         {
@@ -1289,6 +1305,89 @@ public final class Assistant
     }
 
     // ---------------------------------------------------------------- typed requests
+
+    // ---------------------------------------------------------------- remote access
+
+    /** Somebody wants to see this computer: only when it is switched on here, and it is always said. */
+    private String openRemote( final AssistantAction.Args args )
+    {
+        if( !ClaudeRemote.isSupported( ) || !config.getBoolean( "remoto.permitir", false ) )
+        {
+            return "Esse computador não deixa acessar. Lá: botão direito no Aizen > Assistente > Deixar acessar este computador.";
+        }
+        if( args.text( ) == null || !args.text( ).matches( "[0-9a-f]{48}" ) )
+        {
+            return "Pedido inválido.";
+        }
+        final String who = "painel".equals( args.from( ) ) ? "O painel do servidor" : "O computador \"" + args.from( ) + "\"";
+        try
+        {
+            link.openRemote( args.text( ), ( ) -> say( who + " não está mais vendo esta tela.", null ) );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Remote access not opened", e );
+            return "O computador não conseguiu abrir a conexão.";
+        }
+        say( who + " está vendo e controlando esta tela.", "Para parar: botão direito > Assistente > Deixar acessar este computador." );
+        return "ok";
+    }
+
+    static boolean isRemoteAllowed( )
+    {
+        final Assistant assistant = get( );
+        return assistant != null && assistant.config.getBoolean( "remoto.permitir", false );
+    }
+
+    static void setRemoteAllowed( final boolean allowed )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null )
+        {
+            return;
+        }
+        try
+        {
+            assistant.config.set( "remoto.permitir", String.valueOf( allowed ) );
+            if( !allowed )
+            {
+                RemoteHost.closeAll( );
+            }
+            say( allowed ? "Pronto: o painel e os seus outros computadores podem ver e controlar este aqui."
+                         : "Pronto: ninguém mais acessa este computador.", null );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Could not save remoto.permitir", e );
+        }
+    }
+
+    /** Menu: see and control another computer, in the browser. */
+    static void openRemoteScreen( final String computer )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null )
+        {
+            return;
+        }
+        CompletableFuture.supplyAsync( ( ) -> assistant.link.remotePage( computer ) ).thenAccept( page ->
+        {
+            if( !page.startsWith( "http" ) )
+            {
+                say( "Computador " + computer + ":", page );
+                return;
+            }
+            try
+            {
+                Desktop.getDesktop( ).browse( URI.create( page ) );
+            }
+            catch( final IOException | RuntimeException e )
+            {
+                log.log( Level.WARNING, "Could not open the browser", e );
+                say( "Não consegui abrir o navegador.", null );
+            }
+        } );
+    }
 
     // ---------------------------------------------------------------- Claude of this computer, from another one
 

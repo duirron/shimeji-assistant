@@ -40,6 +40,7 @@ for (const [key, value] of Object.entries(process.env)) {
 }
 const fs = require('node:fs');
 const path = require('node:path');
+const http = require('node:http');
 const express = require('express');
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
@@ -122,9 +123,23 @@ function hash(text) {
  * without touching the others. Only a hash of each key is kept. The internal TOKEN is
  * accepted too (scripts on the server).
  */
+function keyOf(header) {
+  header = header || '';
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+/** The name of the active Aizen with this Authorization header, or ''. */
+function findDevice(header) {
+  const given = keyOf(header);
+  const keyHash = given ? hash(given) : '';
+  for (const [name, known] of devices) {
+    if (keyHash && known.keyHash === keyHash && !known.disabled) return name;
+  }
+  return '';
+}
+
 function requireToken(req, res, next) {
-  const header = req.get('authorization') || '';
-  const given = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const given = keyOf(req.get('authorization'));
   if (given && sameToken(given)) {
     req.deviceName = '';
     return next();
@@ -157,7 +172,7 @@ function loadDevices() {
   try {
     for (const [name, info] of Object.entries(JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8')))) {
       devices.set(name, {
-        lastSeen: info.lastSeen || 0, mac: info.mac || '', keyHash: info.keyHash || '', disabled: Boolean(info.disabled),
+        lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', keyHash: info.keyHash || '', disabled: Boolean(info.disabled),
         createdAt: info.createdAt || Date.now(), queue: [], waiting: null, wakeWatchers: [],
       });
     }
@@ -169,14 +184,14 @@ function loadDevices() {
 function saveDevices() {
   const data = {};
   for (const [name, known] of devices) {
-    data[name] = { mac: known.mac, keyHash: known.keyHash, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
+    data[name] = { version: known.version, mac: known.mac, keyHash: known.keyHash, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
   }
   fs.writeFile(DEVICES_FILE, JSON.stringify(data, null, 2), () => {});
 }
 
 function device(name) {
   if (!devices.has(name)) {
-    devices.set(name, { lastSeen: 0, mac: '', keyHash: '', disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
+    devices.set(name, { lastSeen: 0, version: '', mac: '', keyHash: '', disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
   }
   return devices.get(name);
 }
@@ -200,6 +215,22 @@ function kick(name, status, body) {
   known.waiting = null;
 }
 
+/** The body of a /poll answer: commands, the other computers and the newest version. */
+function pollAnswer(commands) {
+  return { comandos: commands, computadores: names(), versao: releases.offer() || undefined };
+}
+
+/** Answers every waiting /poll now (a version was published). */
+function wakeAll() {
+  for (const known of devices.values()) {
+    if (!known.waiting) continue;
+    clearTimeout(known.waiting.timer);
+    known.waiting.res.json(pollAnswer(known.queue.splice(0)));
+    known.waiting = null;
+    known.lastSeen = Date.now();
+  }
+}
+
 /** Hands the waiting /poll of a computer its queued commands. */
 function flush(name) {
   const known = devices.get(name);
@@ -207,7 +238,7 @@ function flush(name) {
   const { res, timer } = known.waiting;
   clearTimeout(timer);
   known.waiting = null;
-  res.json({ comandos: known.queue.splice(0), computadores: names() });
+  res.json(pollAnswer(known.queue.splice(0)));
 }
 
 /**
@@ -314,9 +345,50 @@ function appName(deployment) {
   return deployment.application_name || deployment.application?.name || deployment.name || 'um projeto';
 }
 
-function deploymentResult(status, name) {
+// ---- the last builds, for the panel and for "qual build quebrou?"
+const BUILDS_FILE = path.join(DATA_DIR, 'builds.json');
+let builds = [];
+try { builds = JSON.parse(fs.readFileSync(BUILDS_FILE, 'utf8')); } catch { /* none yet */ }
+
+// The hub restarted in the middle of a build (often its own): go on watching it
+for (const build of builds) {
+  if (build.situacao === 'rodando' && Date.now() - build.inicio < 2 * 3600 * 1000) watching.set(build.id, build.nome);
+}
+
+function rememberBuild(id, change) {
+  let build = builds.find((b) => b.id === id);
+  if (!build) {
+    build = { id, inicio: Date.now() };
+    builds.unshift(build);
+    builds.splice(60);
+  }
+  Object.assign(build, change);
+  fs.writeFile(BUILDS_FILE, JSON.stringify(builds), () => {});
+}
+
+/** The last error line of a deployment's log (needs a Coolify token that can read logs), or ''. */
+function failureReason(deployment) {
+  let lines = deployment?.logs;
+  try { if (typeof lines === 'string') lines = JSON.parse(lines); } catch { return ''; }
+  if (!Array.isArray(lines)) return '';
+  const texts = lines.filter((l) => l && !l.hidden).flatMap((l) => String(l.output || '').split('\n')).map((t) => t.trim()).filter(Boolean);
+  const errors = texts.filter((t) => /\b(error|erro|failed|fatal|cannot|not found|exception)\b/i.test(t) && !/^(deployment failed|gracefully)/i.test(t));
+  return (errors.at(-1) || '').replace(/\u001b\[[0-9;]*m/g, '').slice(0, 220);
+}
+
+/** "qual build quebrou?" */
+function brokenBuilds() {
+  const last = new Map();
+  for (const build of builds) if (!last.has(build.nome) && build.situacao !== 'rodando') last.set(build.nome, build);
+  const broken = [...last.values()].filter((b) => b.situacao === 'failed');
+  if (!COOLIFY_URL || !COOLIFY_TOKEN) return 'Ainda não vejo os builds: falta configurar o Coolify no servidor.';
+  if (broken.length === 0) return 'Nenhum build quebrado.';
+  return broken.slice(0, 4).map((b) => `O build do ${b.nome} falhou${b.motivo ? `: ${b.motivo}` : '.'}`).join('\n');
+}
+
+function deploymentResult(status, name, reason) {
   if (status === 'finished') return [`Subiu o build do ${name}!`, 'Já está no ar.', 'feliz'];
-  if (status === 'failed') return [`O build do ${name} falhou.`, 'Veja os logs no Coolify.', 'triste'];
+  if (status === 'failed') return [`O build do ${name} falhou.`, reason || 'Veja os logs no Coolify.', 'triste'];
   if (status.startsWith('cancel')) return [`O build do ${name} foi cancelado.`, '', ''];
   return [`O build do ${name} terminou.`, `Situação: ${status}.`, ''];
 }
@@ -333,16 +405,19 @@ async function watchDeployments() {
       runningIds.add(id);
       if (!watching.has(id)) {
         watching.set(id, appName(deployment));
+        rememberBuild(id, { nome: appName(deployment), situacao: 'rodando' });
         if (BUILD_START) await announce(`Começou o build do ${appName(deployment)}.`, 'Eu te aviso quando terminar.', '');
       }
     }
     const finished = [...watching].filter(([id]) => !runningIds.has(id));
-    const results = await Promise.all(finished.map(([id]) => coolify(`/deployments/${id}`).then((d) => d.status || 'unknown', () => 'unknown')));
+    const results = await Promise.all(finished.map(([id]) => coolify(`/deployments/${id}`).then((d) => ({ status: d.status || 'unknown', reason: failureReason(d) }), () => ({ status: 'unknown', reason: '' }))));
     for (let i = 0; i < finished.length; i++) {
       const [id, name] = finished[i];
-      if (results[i] === 'in_progress' || results[i] === 'queued') continue;
+      const { status, reason } = results[i];
+      if (status === 'in_progress' || status === 'queued') continue;
       watching.delete(id);
-      await announce(...deploymentResult(results[i], name));
+      rememberBuild(id, { nome: name, situacao: status, fim: Date.now(), motivo: status === 'failed' ? reason : '' });
+      await announce(...deploymentResult(status, name, reason));
     }
   } catch (error) {
     if (!coolifyErrorShown) console.error(`Could not read Coolify deployments: ${error.message}`);
@@ -409,7 +484,9 @@ function cameOnline(name) {
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', true); // behind Coolify's proxy: the client's address is in X-Forwarded-For
+// Behind one proxy (Coolify's): only the address it adds to X-Forwarded-For counts. Trusting the
+// whole header would let anybody invent addresses and keep guessing passwords.
+app.set('trust proxy', Number(process.env.PROXIES || 1));
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // An Aizen joins with the password and gets the token (it keeps it encrypted with the password)
@@ -449,6 +526,8 @@ app.get('/poll', requireToken, (req, res) => {
   const known = device(name);
   const wasOnline = isOnline(name);
   known.lastSeen = Date.now();
+  const version = String(req.query.versao || '');
+  if (/^\d{14}$/.test(version)) known.version = version;
   const mac = String(req.query.mac || '').toUpperCase();
   if (/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/.test(mac) && mac !== known.mac) {
     known.mac = mac;
@@ -461,7 +540,7 @@ app.get('/poll', requireToken, (req, res) => {
     for (const [other, info] of devices) {
       if (other !== name && info.waiting) {
         clearTimeout(info.waiting.timer);
-        info.waiting.res.json({ comandos: info.queue.splice(0), computadores: names() });
+        info.waiting.res.json(pollAnswer(info.queue.splice(0)));
         info.waiting = null;
         info.lastSeen = Date.now();
       }
@@ -471,17 +550,17 @@ app.get('/poll', requireToken, (req, res) => {
       clearTimeout(known.waiting.timer);
       known.waiting = null;
     }
-    return res.json({ comandos: known.queue.splice(0), computadores: names() });
+    return res.json(pollAnswer(known.queue.splice(0)));
   }
   if (known.waiting) {
     clearTimeout(known.waiting.timer);
-    known.waiting.res.json({ comandos: [], computadores: names() });
+    known.waiting.res.json(pollAnswer([]));
   }
   const timer = setTimeout(() => {
     if (known.waiting?.res === res) {
       known.waiting = null;
       known.lastSeen = Date.now();
-      res.json({ comandos: [], computadores: names() });
+      res.json(pollAnswer([]));
     }
   }, POLL_WAIT_MS);
   known.waiting = { res, timer };
@@ -517,6 +596,8 @@ app.post('/send', requireToken, express.json({ limit: '16kb' }), async (req, res
 
 app.get('/computadores', requireToken, (_req, res) => res.json({ ok: true, computadores: names().map((n) => ({ nome: n, ligado: isOnline(n) })) }));
 
+app.get('/builds', requireToken, (_req, res) => res.json({ ok: true, resposta: brokenBuilds() }));
+
 app.get('/status', requireToken, async (_req, res) => res.json({ ok: true, resposta: await serverStatus() }));
 
 app.post('/wake', requireToken, express.json({ limit: '4kb' }), async (req, res) => {
@@ -530,8 +611,17 @@ if (SKILL_ID) {
 
 loadDevices();
 setInterval(saveDevices, 60 * 1000);
-require('./panel').mount(app, { devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir: DATA_DIR });
-app.listen(PORT, () => {
+app.use('/estatico', express.static(path.join(__dirname, 'public'), { index: false, maxAge: 0 }));
+const server = http.createServer(app);
+const releases = require('./releases').mount(app, { dataDir: DATA_DIR, requireToken, changed: wakeAll });
+const remote = require('./remote').mount(app, server, {
+  express, requireToken, findDevice, command, isOnline, cleanName, isKnown: (name) => names().includes(name),
+});
+require('./panel').mount(app, {
+  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
+  builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),
+});
+server.listen(PORT, () => {
   console.log(`Aizen hub on ${PORT}; known computers: ${names().join(', ') || 'none yet'}; Alexa ${SKILL_ID ? 'on' : 'off'}`);
   if (COOLIFY_URL && COOLIFY_TOKEN) {
     setInterval(watchDeployments, POLL_SECONDS * 1000);
