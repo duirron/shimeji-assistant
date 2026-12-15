@@ -22,9 +22,11 @@ services:
       - SKILL_ID=${SKILL_ID:-}
       - DEFAULT_PEER=${DEFAULT_PEER:-casa}
       - DATA_DIR=/data
+      - BACKUP_DIR=/backup
       - PORT=3000
     volumes:
       - aizen-data:/data
+      - aizen-backup:/backup
     expose:
       - "3000"
     extra_hosts:
@@ -54,3 +56,5 @@ services:
 
 volumes:
   aizen-data:
+  # Daily copies of aizen-data, only here on the server
+  aizen-backup:

@@ -116,6 +116,9 @@ async function load() {
   $('versao').textContent = all.versao
     ? `Publicada em ${when(all.versao.publicada)}${all.versao.notas ? `: ${all.versao.notas}` : ''}. Os Aizens instalam sozinhos.`
     : 'Nenhuma versão publicada. No computador onde o Aizen é feito, rode publicar.cmd.';
+  const day = all.backup?.ultimo?.split('-').reverse().join('/');
+  $('backup').textContent = !all.backup ? 'Desligado.'
+    : `${all.backup.falhou ? 'A última tentativa falhou: veja o log do hub. ' : ''}${day ? `Última cópia em ${day}.` : 'Nenhuma cópia ainda.'} Fica só no servidor, por 14 dias.`;
 }
 
 document.addEventListener('click', (event) => {

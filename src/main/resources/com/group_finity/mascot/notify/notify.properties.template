@@ -51,6 +51,8 @@ email.segundos=30
 whatsapp.avisar=false
 # false = only say who wrote, not what.
 whatsapp.mostrarTexto=true
+# Hide WhatsApp's own banner in Windows while the mascot tells about the messages
+whatsapp.esconderDoWindows=true
 
 # --- Assistant: voice commands ------------------------------------------------------
 # Switch the microphone on or off in the shimeji's right-click menu ("Escutar comandos

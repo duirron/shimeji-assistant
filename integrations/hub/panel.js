@@ -38,7 +38,7 @@ function escapeHtml(text) {
 }
 
 exports.mount = (app, {
-  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir, command, wake, serverStatus, remote, releases, builds, coolifyReady,
+  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
 }) => {
   const password = loadPanelPassword(dataDir);
   const sessions = new Map(); // id -> { csrf, expires }
@@ -102,6 +102,7 @@ exports.mount = (app, {
       builds: builds().slice(0, 15),
       coolify: coolifyReady,
       versao: version && { numero: version.numero, notas: version.notas, publicada: version.publicada },
+      backup: backup(),
       acessos: remote.watched(),
     });
   });

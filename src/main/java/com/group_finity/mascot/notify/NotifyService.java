@@ -162,6 +162,10 @@ public final class NotifyService
         {
             whatsapp = new WhatsAppWatcher( settings, center );
             whatsapp.start( );
+            if( settings.getBoolean( "whatsapp.esconderDoWindows", true ) )
+            {
+                WhatsAppWatcher.setBanner( false );
+            }
         }
         catch( final IOException e )
         {
@@ -203,6 +207,10 @@ public final class NotifyService
         {
             service.settings.set( "whatsapp.avisar", String.valueOf( on ) );
             service.startWhatsApp( );
+            if( !on )
+            {
+                WhatsAppWatcher.setBanner( true ); // nobody else tells about the messages now
+            }
         }
         catch( final IOException e )
         {
@@ -224,6 +232,10 @@ public final class NotifyService
         if( whatsapp != null )
         {
             whatsapp.stop( );
+            if( settings.getBoolean( "whatsapp.esconderDoWindows", true ) )
+            {
+                WhatsAppWatcher.setBanner( true ); // with the mascot closed, Windows tells about the messages again
+            }
         }
         if( server != null )
         {

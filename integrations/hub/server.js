@@ -29,6 +29,7 @@
 //   WOL_URL        the wol service (default http://host.docker.internal:3009)
 //   SKILL_ID       Alexa skill ID (amzn1.ask.skill....); without it there is no /alexa
 //   DEFAULT_PEER   computer for Alexa when none is said (default: casa)
+//   BACKUP_DIR     where a daily copy of DATA_DIR is kept, 14 days (empty: no backup)
 //   DATA_DIR       where the token and the known computers are kept (default /data)
 //   PORT           default 3000
 
@@ -44,6 +45,7 @@ const http = require('node:http');
 const express = require('express');
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
+const BACKUP_DIR = process.env.BACKUP_DIR || '';
 const NOTIFY_PEERS = (process.env.NOTIFY_PEERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const COOLIFY_URL = (process.env.COOLIFY_URL || '').replace(/\/+$/, '');
 const COOLIFY_TOKEN = process.env.COOLIFY_TOKEN || '';
@@ -61,6 +63,8 @@ const POLL_WAIT_MS = 25000;
 const ONLINE_MS = 45000;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
+const backups = require('./backup');
+backups.restore(DATA_DIR, BACKUP_DIR);
 const TOKEN = loadToken();
 const PASSWORD = loadPassword();
 
@@ -487,7 +491,9 @@ app.disable('x-powered-by');
 // Behind one proxy (Coolify's): only the address it adds to X-Forwarded-For counts. Trusting the
 // whole header would let anybody invent addresses and keep guessing passwords.
 app.set('trust proxy', Number(process.env.PROXIES || 1));
-app.get('/health', (_req, res) => res.json({ ok: true }));
+let backup = null;
+// Also says if the daily copy is working: only the day, nothing about the computers
+app.get('/health', (_req, res) => res.json({ ok: true, ...(backup && { backup: backup.state() }) }));
 
 // An Aizen joins with the password and gets the token (it keeps it encrypted with the password)
 app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
@@ -619,8 +625,12 @@ const remote = require('./remote').mount(app, server, {
 });
 require('./panel').mount(app, {
   devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
+  backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),
 });
+// Last, when every password and file already exists
+saveDevices();
+if (BACKUP_DIR) backup = backups.start(DATA_DIR, BACKUP_DIR);
 server.listen(PORT, () => {
   console.log(`Aizen hub on ${PORT}; known computers: ${names().join(', ') || 'none yet'}; Alexa ${SKILL_ID ? 'on' : 'off'}`);
   if (COOLIFY_URL && COOLIFY_TOKEN) {

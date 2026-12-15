@@ -5,7 +5,7 @@ RUN npm install --omit=dev && npm cache clean --force
 COPY *.js release-key.pub ./
 COPY public ./public
 # The token and the known computers (a volume in docker-compose.yml)
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /backup && chown node:node /data /backup
 USER node
 ENV PORT=3000
 EXPOSE 3000

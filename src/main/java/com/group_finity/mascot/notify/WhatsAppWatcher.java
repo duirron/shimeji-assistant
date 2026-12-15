@@ -15,6 +15,9 @@ import java.util.logging.Logger;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.sun.jna.Platform;
+import com.sun.jna.platform.win32.Advapi32Util;
+import com.sun.jna.platform.win32.WinReg;
 
 /**
  * Says who wrote to you on WhatsApp, also while it is minimized. Reads only the notifications
@@ -23,6 +26,9 @@ import com.google.gson.JsonParser;
 final class WhatsAppWatcher
 {
     private static final Logger log = Logger.getLogger( WhatsAppWatcher.class.getName( ) );
+
+    /** What Windows keeps about WhatsApp's notifications (Settings > System > Notifications > WhatsApp). */
+    private static final String SETTINGS = "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App";
 
     private final Path script;
     private final boolean showText;
@@ -41,6 +47,34 @@ final class WhatsAppWatcher
         }
         showText = config.getBoolean( "whatsapp.mostrarTexto", true );
         this.center = center;
+    }
+
+    /**
+     * Shows or hides the banner of WhatsApp in Windows, so that only the mascot tells about the
+     * messages. Hidden, the notification still goes to the notification centre, where it is read.
+     */
+    static void setBanner( final boolean visible )
+    {
+        if( !Platform.isWindows( ) )
+        {
+            return;
+        }
+        try
+        {
+            if( !visible )
+            {
+                Advapi32Util.registryCreateKey( WinReg.HKEY_CURRENT_USER, SETTINGS );
+                Advapi32Util.registrySetIntValue( WinReg.HKEY_CURRENT_USER, SETTINGS, "ShowBanner", 0 );
+            }
+            else if( Advapi32Util.registryValueExists( WinReg.HKEY_CURRENT_USER, SETTINGS, "ShowBanner" ) )
+            {
+                Advapi32Util.registryDeleteValue( WinReg.HKEY_CURRENT_USER, SETTINGS, "ShowBanner" );
+            }
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.WARNING, "Could not change the WhatsApp banner of Windows", e );
+        }
     }
 
     void start( )

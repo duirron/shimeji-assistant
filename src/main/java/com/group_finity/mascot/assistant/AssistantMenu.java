@@ -72,7 +72,7 @@ public final class AssistantMenu
         if( ClaudeRemote.isSupported( ) )
         {
             final JCheckBoxMenuItem whatsapp = new JCheckBoxMenuItem( "Avisar do WhatsApp", NotifyService.isWhatsAppOn( ) );
-            whatsapp.setToolTipText( "Diz quem falou com você, mesmo com o WhatsApp minimizado" );
+            whatsapp.setToolTipText( "Diz quem falou com você, mesmo com o WhatsApp minimizado, no lugar do aviso do Windows" );
             whatsapp.addItemListener( event -> NotifyService.setWhatsAppOn( whatsapp.isSelected( ) ) );
             menu.add( whatsapp );
             item( menu, "Configurar e-mail...", NotifyService::setupMail );

@@ -25,7 +25,7 @@ O código está em [integrations/hub](../integrations/hub).
 1. No Coolify, crie um recurso **Docker Compose** a partir deste repositório, com base directory `/integrations/hub` (o arquivo é o [docker-compose.yml](../integrations/hub/docker-compose.yml)).
 2. Dê ao serviço **hub** um domínio com HTTPS, por exemplo `https://aizen.seudominio.com.br`, porta 3000.
 3. Faça o deploy. No **log do hub** aparece: `Password of your Aizens (type it in the Aizen): k7m2-p9xq-4tzr`. Essa é a senha que você digita nos Aizens. Ela fica salva no volume, então não muda no próximo deploy. Para escolher a sua, use a variável `SENHA`.
-4. Confira se `https://aizen.seudominio.com.br/health` responde `{"ok":true}`.
+4. Confira se `https://aizen.seudominio.com.br/health` responde com `"ok":true`.
 5. No seu computador: botão direito no Aizen > **Conectar ao servidor...** e responda endereço, nome do computador e senha.
 
 Para cada push subir o hub sozinho:
@@ -51,6 +51,14 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 | `TOKEN` | | Chave interna que os Aizens recebem ao entrar com a senha (gerada sozinha) |
 
 O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
+
+## Backup
+
+Uma vez por dia o hub copia as senhas geradas, a chave, os computadores e o histórico de builds para um volume separado, o **aizen-backup**. As cópias ficam **só no servidor**, por 14 dias, e nunca vão para os computadores. O pacote de atualização não entra: o `publicar.cmd` gera outro.
+
+- Se o volume principal voltar vazio, o hub restaura sozinho a cópia mais nova ao iniciar.
+- O painel mostra a data da última cópia.
+- Os dois volumes ficam no mesmo disco: se o servidor inteiro se perder, as cópias se perdem junto.
 
 ## Painel dos Aizens
 
