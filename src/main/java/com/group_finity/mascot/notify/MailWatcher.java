@@ -1,15 +1,9 @@
 package com.group_finity.mascot.notify;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.text.SimpleDateFormat;
-import java.util.Base64;
-import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
-import com.sun.jna.platform.win32.Crypt32Util;
 
 import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
@@ -19,7 +13,6 @@ import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
-import jakarta.mail.Session;
 import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.InternetAddress;
@@ -35,62 +28,9 @@ final class MailWatcher
 
     private static final int MAX_TEXT = 60_000;
 
-    /** An account: the password is an app password, kept protected by Windows. */
-    record Account( String host, int port, String user, String password )
-    {
-        /** The account in the settings, or null when there is none. */
-        static Account load( final NotifyConfig config )
-        {
-            final String sealed = config.get( "email.senha.windows", "" );
-            final String host = config.get( "email.servidor", "" );
-            final String user = config.get( "email.usuario", "" );
-            if( host.isEmpty( ) || user.isEmpty( ) || sealed.isEmpty( ) )
-            {
-                return null;
-            }
-            try
-            {
-                final byte[ ] password = Crypt32Util.cryptUnprotectData( Base64.getDecoder( ).decode( sealed ) );
-                return new Account( host, config.getInt( "email.porta", 993 ), user, new String( password, StandardCharsets.UTF_8 ) );
-            }
-            catch( final RuntimeException e )
-            {
-                log.warning( "The e-mail password cannot be read on this computer: set the e-mail up again" );
-                return null;
-            }
-        }
-
-        void save( final NotifyConfig config ) throws IOException
-        {
-            config.set( "email.servidor", host );
-            config.set( "email.porta", String.valueOf( port ) );
-            config.set( "email.usuario", user );
-            config.set( "email.senha.windows",
-                        Base64.getEncoder( ).encodeToString( Crypt32Util.cryptProtectData( password.getBytes( StandardCharsets.UTF_8 ) ) ) );
-        }
-
-        Store connect( ) throws MessagingException
-        {
-            final Properties settings = new Properties( );
-            settings.put( "mail.imaps.ssl.checkserveridentity", "true" );
-            settings.put( "mail.imaps.connectiontimeout", "15000" );
-            settings.put( "mail.imaps.timeout", "30000" );
-            settings.put( "mail.imaps.peek", "true" ); // reading does not mark as read
-            try
-            {
-                settings.put( "mail.imaps.ssl.socketFactory", WindowsTrust.sockets( ) );
-            }
-            catch( final GeneralSecurityException | IOException e )
-            {
-                log.log( Level.WARNING, "Only the certificates Java knows will be accepted", e );
-            }
-            final Store store = Session.getInstance( settings ).getStore( "imaps" );
-            store.connect( host, port, user, password );
-            return store;
-        }
-    }
-
-    private final Account account;
+    private final NotifyConfig config;
+    private final MailServer server;
+    private final String folder;
     private final int pollSeconds;
     private final NotificationCenter center;
     private final Thread thread = new Thread( this::run, "Shimeji e-mail watcher" );
@@ -98,9 +38,11 @@ final class MailWatcher
     private long last = -1;
     private long validity;
 
-    MailWatcher( final NotifyConfig config, final Account account, final NotificationCenter center )
+    MailWatcher( final NotifyConfig config, final MailServer server, final NotificationCenter center )
     {
-        this.account = account;
+        this.config = config;
+        this.server = server;
+        folder = config.get( "email.pasta", "INBOX" );
         this.center = center;
         pollSeconds = Math.max( 20, config.getInt( "email.segundos", 30 ) );
     }
@@ -122,7 +64,7 @@ final class MailWatcher
         while( true )
         {
             int wait = 60;
-            try( Store store = account.connect( ) )
+            try( Store store = server.openImap( ) )
             {
                 log.info( "E-mail connected" );
                 refused = false;
@@ -164,7 +106,7 @@ final class MailWatcher
 
     private void look( final Store store ) throws MessagingException
     {
-        try( Folder inbox = store.getFolder( "INBOX" ) )
+        try( Folder inbox = store.getFolder( folder ) )
         {
             inbox.open( Folder.READ_ONLY );
             final UIDFolder ids = (UIDFolder)inbox;
@@ -207,8 +149,12 @@ final class MailWatcher
             text = "(não consegui ler o texto deste e-mail)";
         }
         final String body = text.length( ) > MAX_TEXT ? text.substring( 0, MAX_TEXT ) + "\n[...]" : text;
+        final Address[ ] answerTo = message.getReplyTo( );
+        final String[ ] id = message.getHeader( "Message-ID" );
+        final MailCompose.Original original = new MailCompose.Original( answerTo == null || answerTo.length == 0 ? "" : InternetAddress.toUnicodeString( answerTo ),
+                                                                        subject, id == null ? "" : id[ 0 ], body );
         center.post( new Notification( "email", "Email novo de " + from, ( subject.isEmpty( ) ? "(sem assunto)" : subject ) + "\n(clique para ver mais)",
-                                       ( ) -> MailWindow.show( from, subject, when, body, null ), 0 ) );
+                                       ( ) -> MailWindow.show( from, subject, when, body, null, !MailCompose.isReady( config ) ? null : ( ) -> MailCompose.open( config, original ) ), 0 ) );
     }
 
     private static String sender( final Message message ) throws MessagingException

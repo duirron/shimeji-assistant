@@ -76,6 +76,10 @@ public final class AssistantMenu
             whatsapp.addItemListener( event -> NotifyService.setWhatsAppOn( whatsapp.isSelected( ) ) );
             menu.add( whatsapp );
             item( menu, "Configurar e-mail...", NotifyService::setupMail );
+            if( NotifyService.canSendMail( ) )
+            {
+                item( menu, "Escrever e-mail...", NotifyService::writeMail );
+            }
             final JCheckBoxMenuItem access = new JCheckBoxMenuItem( "Deixar acessar este computador", Assistant.isRemoteAllowed( ) );
             access.setToolTipText( "O painel do servidor e os seus outros computadores podem ver e controlar este computador inteiro" );
             access.addItemListener( event -> Assistant.setRemoteAllowed( access.isSelected( ) ) );

@@ -139,10 +139,10 @@ public final class NotifyService
             mail.stop( );
             mail = null;
         }
-        final MailWatcher.Account account = Platform.isWindows( ) ? MailWatcher.Account.load( settings ) : null;
-        if( account != null )
+        final MailServer inbox = Platform.isWindows( ) && settings.getBoolean( "email.receber", true ) ? MailServer.load( settings, MailServer.IMAP ) : null;
+        if( inbox != null )
         {
-            mail = new MailWatcher( settings, account, center );
+            mail = new MailWatcher( settings, inbox, center );
             mail.start( );
         }
     }
@@ -186,6 +186,23 @@ public final class NotifyService
                     service.startMail( );
                 }
             } );
+        }
+    }
+
+    /** Whether there is a server to send e-mails (SMTP). */
+    public static boolean canSendMail( )
+    {
+        final NotifyService service = running( );
+        return service != null && Platform.isWindows( ) && MailCompose.isReady( service.settings );
+    }
+
+    /** Menu: writes a new e-mail. */
+    public static void writeMail( )
+    {
+        final NotifyService service = running( );
+        if( service != null )
+        {
+            MailCompose.open( service.settings, null );
         }
     }
 

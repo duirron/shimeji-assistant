@@ -39,11 +39,28 @@ nextcloud.summaryOnStart=true
 # --- E-mail (any account with IMAP) ---------------------------------------------------
 # Easiest: right-click the shimeji > Assistente > "Configurar e-mail...". It only reads: your
 # e-mails stay unread. The password is an app password, kept protected by Windows.
+email.receber=true
 email.servidor=
 email.porta=993
+# ssl (port 993), starttls (143) or nenhuma (143, the password goes unprotected)
+email.seguranca=ssl
 email.usuario=
 email.senha.windows=
+email.pasta=INBOX
 email.segundos=30
+
+# --- Sending e-mail (SMTP) -------------------------------------------------------------
+# In the same window. Adds "Responder" to the e-mails and "Escrever e-mail..." to the menu.
+smtp.enviar=false
+smtp.servidor=
+smtp.porta=465
+# ssl (port 465), starttls (587) or nenhuma (25)
+smtp.seguranca=ssl
+smtp.usuario=
+smtp.senha.windows=
+# Who the e-mails come from
+smtp.remetente=
+smtp.nome=
 
 # --- WhatsApp ------------------------------------------------------------------------
 # Say who wrote to you, also with WhatsApp minimized. Only WhatsApp's own Windows

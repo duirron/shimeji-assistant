@@ -48,5 +48,8 @@ java -cp target\Shimeji-ee.jar com.group_finity.mascot.assistant.Publisher chave
 
 ## E-mail e WhatsApp
 
-- **E-mail:** Assistente > **Configurar e-mail...**. Funciona com contas IMAP e senha de app (no Gmail, em myaccount.google.com/apppasswords). Ele só lê: os e-mails continuam não lidos. Clique no balão para ver o texto inteiro. Contas Microsoft não aceitam esse tipo de senha: para elas, o Aizen usa o Outlook clássico aberto.
+- **E-mail:** Assistente > **Configurar e-mail...**. Escolha só receber (IMAP), só enviar (SMTP) ou os dois. Dá para mudar servidor, porta, segurança, usuário, senha, pasta e de quanto em quanto tempo conferir, e cada aba tem um botão de teste.
+  - O IMAP **recebe** (é ele que avisa de e-mail novo) e só lê: os e-mails continuam não lidos. O SMTP **envia**: com ele aparecem **Responder** no e-mail aberto e **Escrever e-mail...** no menu.
+  - Gmail: IMAP `imap.gmail.com`, porta 993, SSL/TLS; SMTP `smtp.gmail.com`, porta 465 com SSL/TLS ou 587 com STARTTLS. A senha é uma senha de app (myaccount.google.com/apppasswords).
+  - Contas Microsoft não aceitam esse tipo de senha: para elas, o Aizen usa o Outlook clássico aberto.
 - **WhatsApp:** Assistente > **Avisar do WhatsApp**. Ele lê só as notificações que o próprio WhatsApp mostra no Windows, então as notificações precisam estar ligadas no Windows e no WhatsApp. Com `whatsapp.mostrarTexto=false`, ele diz só quem falou. Enquanto ele avisa, o balão do WhatsApp no Windows fica escondido, para o aviso não vir duas vezes; com `whatsapp.esconderDoWindows=false`, aparecem os dois.

@@ -25,13 +25,16 @@ final class MailWindow extends JFrame
 {
     private static final long serialVersionUID = 1L;
 
-    /** @param open opens the e-mail in Outlook, or null when it did not come from there */
-    static void show( final String from, final String subject, final String when, final String text, final Runnable open )
+    /**
+     * @param open opens the e-mail in Outlook, or null when it did not come from there
+     * @param answer starts an answer, or null when there is no way to send one
+     */
+    static void show( final String from, final String subject, final String when, final String text, final Runnable open, final Runnable answer )
     {
-        SwingUtilities.invokeLater( ( ) -> new MailWindow( from, subject, when, text, open ).setVisible( true ) );
+        SwingUtilities.invokeLater( ( ) -> new MailWindow( from, subject, when, text, open, answer ).setVisible( true ) );
     }
 
-    private MailWindow( final String from, final String subject, final String when, final String text, final Runnable open )
+    private MailWindow( final String from, final String subject, final String when, final String text, final Runnable open, final Runnable answer )
     {
         super( subject.isEmpty( ) ? "(sem assunto)" : subject );
         setDefaultCloseOperation( DISPOSE_ON_CLOSE );
@@ -48,6 +51,16 @@ final class MailWindow extends JFrame
         scroll.setPreferredSize( new Dimension( 720, 480 ) );
 
         final JPanel bottom = new JPanel( new FlowLayout( FlowLayout.RIGHT ) );
+        if( answer != null )
+        {
+            final JButton reply = new JButton( "Responder" );
+            reply.addActionListener( e ->
+            {
+                dispose( );
+                answer.run( );
+            } );
+            bottom.add( reply );
+        }
         if( open != null )
         {
             final JButton more = new JButton( "Abrir no Outlook" );

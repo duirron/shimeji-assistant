@@ -142,7 +142,7 @@ final class OutlookWatcher
                 center.post( new Notification( "outlook", "Email novo" + ( from.isEmpty( ) ? "" : " de " + from ),
                                                ( subject.isEmpty( ) ? "(sem assunto)" : subject ) + "\n(clique para ver mais)",
                                                ( ) -> MailWindow.show( from, subject, text( event, "when" ), text( event, "body" ),
-                                                                       open( text( event, "id" ) ) ), 0 ) );
+                                                                       open( text( event, "id" ) ), null ), 0 ) );
             }
             case "event" ->
             {
