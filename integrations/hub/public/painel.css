@@ -153,4 +153,19 @@ code, .reservas { font: 16px/1.9 Consolas, ui-monospace, monospace; overflow-wra
   .servidor { grid-template-columns: minmax(0, 1fr); }
   .pc { flex-basis: 100%; }
 }
+/* on the phone: letters that can be read at arm's length and buttons the size of a finger */
+@media (pointer: coarse) and (max-width: 900px) {
+  body { font-size: 18px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  h1 { font-size: 28px; }
+  h2 { font-size: 24px; }
+  h3 { font-size: 19px; }
+  small { font-size: 16px; }
+  button, summary, .botao { font-size: 17px; padding: 11px 18px; }
+  .tela strong { font-size: 25px; }
+  .tipo { font-size: 13px; }
+  .pc details > div { width: 250px; }
+  .pc details > div button { padding: 12px; }
+  .topo, #computadores { padding-left: 16px; padding-right: 16px; }
+  main { padding-left: 16px; padding-right: 16px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }

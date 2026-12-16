@@ -124,7 +124,7 @@ async function paint(buffer) {
   }
   try {
     const images = await Promise.all(pieces.map((p) => createImageBitmap(new Blob([p.data], { type: 'image/jpeg' }))));
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; show(); }
     images.forEach((image, i) => { context.drawImage(image, pieces[i].x, pieces[i].y); image.close(); });
     if (!$('aviso').hidden) { notice('', false); retries = 0; stage.focus(); }
   } finally {
@@ -143,11 +143,12 @@ function place(event) {
 }
 
 let nextMove = null;
-canvas.addEventListener('pointermove', (event) => {
+function move(event) {
   if (!controlling) return;
   if (!nextMove) requestAnimationFrame(() => { if (nextMove) send({ t: 'm', ...nextMove }); nextMove = null; });
   nextMove = place(event);
-});
+}
+canvas.addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') move(event); });
 
 function button(event, down) {
   if (!controlling || event.button > 2) return;
@@ -155,14 +156,14 @@ function button(event, down) {
   nextMove = null;
   if (down) {
     canvas.setPointerCapture(event.pointerId);
-    if (event.pointerType !== 'touch') stage.focus(); // a touch keeps the phone's keyboard open
+    stage.focus();
   }
   send({ t: 'b', b: event.button, d: down, ...place(event) });
 }
-canvas.addEventListener('pointerdown', (event) => button(event, true));
-canvas.addEventListener('pointerup', (event) => button(event, false));
-canvas.addEventListener('pointercancel', (event) => button(event, false));
-canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+for (const [name, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) {
+  canvas.addEventListener(name, (event) => { if (event.pointerType !== 'touch') button(event, down); });
+}
+stage.addEventListener('contextmenu', (event) => event.preventDefault());
 
 let wheelX = 0;
 let wheelY = 0;
@@ -178,6 +179,118 @@ stage.addEventListener('wheel', (event) => {
   wheelY -= y;
   if (x || y) send({ t: 'w', x, y });
 }, { passive: false });
+
+// ---------------------------------------------------------------- fingers
+// Two fingers: zoom and move around. One finger: a tap clicks; a drag moves around when zoomed in and
+// drags the mouse when not; holding and then dragging always drags; holding and letting go is the right button.
+
+let zoom = 1;
+let left = 0; // of the picture inside the stage, when zoomed in
+let top_ = 0;
+
+/** Puts the picture where it belongs: no empty border on a side while there is picture left to show. */
+function show() {
+  if (zoom === 1) canvas.style.transform = '';
+  else {
+    const fit = (at, size, room) => (size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, at)));
+    left = fit(left, canvas.offsetWidth * zoom, stage.clientWidth);
+    top_ = fit(top_, canvas.offsetHeight * zoom, stage.clientHeight);
+    canvas.style.transform = `translate(${left - canvas.offsetLeft}px, ${top_ - canvas.offsetTop}px) scale(${zoom})`;
+  }
+  $('zoom').textContent = zoom === 1 ? 'Zoom' : 'Tirar zoom';
+  $('zoom').setAttribute('aria-pressed', String(zoom !== 1));
+}
+
+/** Zooms keeping under (toX, toY) the point of the picture that was under (fromX, fromY). */
+function zoomTo(value, fromX, fromY, toX = fromX, toY = fromY) {
+  if (!fitting) $('ajuste').click();
+  const room = stage.getBoundingClientRect();
+  const box = canvas.getBoundingClientRect();
+  const next = value < 1.05 ? 1 : Math.min(10, value);
+  left = toX - room.left - (fromX - box.left) * next / zoom;
+  top_ = toY - room.top - (fromY - box.top) * next / zoom;
+  zoom = next;
+  show();
+}
+
+const fingers = new Map();
+let gesture = ''; // '', 'toque' (not known yet), 'segurando', 'mouse', 'mover', 'zoom', 'fim'
+let first = null;
+let holding;
+let pinch = null;
+
+function middle() {
+  const [a, b] = [...fingers.values()];
+  return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, far: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) };
+}
+
+function press(event, number, down) {
+  if (!controlling) return;
+  nextMove = null;
+  send({ t: 'b', b: number, d: down, ...place(event) });
+}
+
+stage.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch' || $('aviso').contains(event.target)) return;
+  stage.setPointerCapture(event.pointerId);
+  fingers.set(event.pointerId, event);
+  clearTimeout(holding);
+  if (fingers.size === 1) {
+    first = event;
+    gesture = 'toque';
+    holding = setTimeout(() => { gesture = 'segurando'; navigator.vibrate?.(20); }, 450);
+  } else if (fingers.size === 2) {
+    if (gesture === 'mouse') press(first, 0, false);
+    gesture = 'zoom';
+    pinch = { ...middle(), zoom };
+  }
+});
+
+stage.addEventListener('pointermove', (event) => {
+  const before = fingers.get(event.pointerId);
+  if (!before) return;
+  fingers.set(event.pointerId, event);
+  if (gesture === 'zoom' && fingers.size === 2) {
+    const now = middle();
+    // The spread is measured from the start, so that small steps do not add up to an error
+    zoomTo(pinch.zoom * now.far / pinch.far, pinch.x, pinch.y, now.x, now.y);
+    pinch.x = now.x;
+    pinch.y = now.y;
+    return;
+  }
+  if ((gesture === 'toque' || gesture === 'segurando') && Math.hypot(event.clientX - first.clientX, event.clientY - first.clientY) > 10) {
+    clearTimeout(holding);
+    if (gesture === 'toque' && (zoom > 1 || !controlling)) gesture = 'mover';
+    else { gesture = 'mouse'; press(first, 0, true); }
+  }
+  if (gesture === 'mover' && zoom > 1) {
+    left += event.clientX - before.clientX;
+    top_ += event.clientY - before.clientY;
+    show();
+  } else if (gesture === 'mouse') { first = event; move(event); }
+});
+
+function lift(event) {
+  if (!fingers.delete(event.pointerId)) return;
+  clearTimeout(holding);
+  const tapped = event.type === 'pointerup' && (gesture === 'toque' || gesture === 'segurando');
+  if (gesture === 'mouse') press(event.type === 'pointerup' ? event : first, 0, false);
+  else if (tapped && canvas.contains(document.elementFromPoint(first.clientX, first.clientY))) {
+    const number = gesture === 'toque' ? 0 : 2;
+    press(first, number, true);
+    press(first, number, false);
+  }
+  gesture = fingers.size ? 'fim' : ''; // the finger that is left after a zoom does nothing
+}
+stage.addEventListener('pointerup', lift);
+stage.addEventListener('pointercancel', lift);
+new ResizeObserver(show).observe(stage);
+
+$('zoom').onclick = () => {
+  const room = stage.getBoundingClientRect();
+  if (zoom !== 1) zoomTo(1, 0, 0);
+  else zoomTo(2.5, room.left + room.width / 2, room.top + room.height / 2);
+};
 
 // ---------------------------------------------------------------- keyboard
 
@@ -308,7 +421,7 @@ function toggle(id, change) {
     stage.focus();
   };
 }
-toggle('ajuste', (on) => { fitting = on; stage.classList.toggle('ajustado', fitting); });
+toggle('ajuste', (on) => { zoom = 1; show(); fitting = on; stage.classList.toggle('ajustado', fitting); });
 toggle('controle', (on) => {
   if (!on) releaseAll();
   controlling = on;

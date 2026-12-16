@@ -11,6 +11,12 @@ Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl
 
 O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção do menu derruba o acesso na hora.
 
+### Pelo celular
+
+- **Dois dedos:** aproximam, afastam e andam pela imagem. O botão **Zoom** faz o mesmo com um toque.
+- **Um toque:** clica. **Segurar e soltar:** botão direito.
+- **Arrastar um dedo:** com zoom, anda pela imagem; sem zoom, arrasta o mouse. **Segurar e depois arrastar** sempre arrasta o mouse.
+
 ### Copiar e colar entre os computadores
 
 Com a tela do outro computador aberta:

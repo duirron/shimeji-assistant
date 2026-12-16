@@ -18,7 +18,9 @@ button[aria-pressed="true"] { background: var(--ativo); border-color: var(--ativ
 .perigo { color: #ff9c92; }
 #ms { margin-left: auto; color: var(--fraco); font-variant-numeric: tabular-nums; }
 #palco { flex: 1; min-height: 0; position: relative; overflow: auto; outline: none; display: flex; }
-#tela { display: block; margin: auto; flex: none; touch-action: none; }
+#tela { display: block; margin: auto; flex: none; transform-origin: 0 0; }
+#palco, #tela { touch-action: none; } /* the fingers are read by tela.js: one is the mouse, two are the zoom */
+#zoom { display: none; }
 #palco.ajustado { overflow: hidden; }
 #palco.ajustado #tela { max-width: 100%; max-height: 100%; }
 #aviso { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; background: #140d19d9; }
@@ -26,4 +28,12 @@ button[aria-pressed="true"] { background: var(--ativo); border-color: var(--ativ
 #digitar { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; }
 :fullscreen #barra { position: fixed; left: 50%; top: 0; transform: translate(-50%, calc(-100% + 6px)); border: 1px solid var(--linha); border-top: 0; border-radius: 0 0 8px 8px; flex-wrap: nowrap; white-space: nowrap; transition: transform .12s; }
 :fullscreen #barra:hover, :fullscreen #barra:focus-within { transform: translate(-50%, 0); }
+@media (pointer: coarse) {
+  body { font-size: 16px; }
+  button, select, summary { padding: 8px 12px; }
+  .menu { width: 270px; }
+  .menu button { padding: 11px 12px; }
+  #zoom { display: block; }
+  #ajuste { display: none; } /* the zoom does it */
+}
 @media (prefers-reduced-motion: reduce) { :fullscreen #barra { transition: none; } }
