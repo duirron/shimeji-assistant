@@ -112,6 +112,9 @@ final class RemoteViewer extends JFrame
     /** It is over: no connecting again by itself. */
     private volatile boolean ended;
     private volatile int retries;
+    private volatile long lastHeard;
+    /** The server says something every 20 seconds. */
+    private static final long SILENCE_NANOS = TimeUnit.SECONDS.toNanos( 70 );
     private volatile boolean wholeScreen;
     private volatile boolean controlling = true;
 
@@ -498,12 +501,21 @@ final class RemoteViewer extends JFrame
                 from.abort( );
                 return;
             }
+            lastHeard = System.nanoTime( );
             socket = from;
             final JsonObject hello = new JsonObject( );
             hello.addProperty( "bilhete", ticket );
             // Straight to this connection, before anything else that may be waiting to leave
             from.sendText( hello.toString( ), true ).join( );
             from.request( 1 );
+        }
+
+        @Override
+        public CompletionStage<?> onPing( final WebSocket from, final ByteBuffer message )
+        {
+            lastHeard = System.nanoTime( ); // answered by Java itself
+            from.request( 1 );
+            return null;
         }
 
         @Override
@@ -713,6 +725,13 @@ final class RemoteViewer extends JFrame
 
     private void sendPing( )
     {
+        final WebSocket current = socket;
+        if( current != null && System.nanoTime( ) - lastHeard > SILENCE_NANOS )
+        {
+            current.abort( ); // it died without a word
+            lost( current );
+            return;
+        }
         final JsonObject message = message( "ping" );
         message.addProperty( "q", System.nanoTime( ) / 1e6 );
         send( message );

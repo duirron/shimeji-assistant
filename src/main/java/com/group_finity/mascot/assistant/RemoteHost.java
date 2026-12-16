@@ -82,6 +82,9 @@ final class RemoteHost
     private volatile WebSocket socket;
     private volatile boolean open = true;
     private volatile boolean watched;
+    /** The server says something every 20 seconds: silence for longer means the connection died without a word. */
+    private volatile long lastHeard = System.nanoTime( );
+    private static final long SILENCE_NANOS = TimeUnit.SECONDS.toNanos( 70 );
     private volatile boolean whole = true;
     private volatile int wantedMonitor;
     private volatile String quality = "auto";
@@ -181,8 +184,17 @@ final class RemoteHost
         }
 
         @Override
+        public CompletionStage<?> onPing( final WebSocket from, final ByteBuffer message )
+        {
+            lastHeard = System.nanoTime( ); // answered by Java itself
+            from.request( 1 );
+            return null;
+        }
+
+        @Override
         public CompletionStage<?> onText( final WebSocket from, final CharSequence data, final boolean last )
         {
+            lastHeard = System.nanoTime( );
             text.append( data );
             if( last )
             {
@@ -434,7 +446,7 @@ final class RemoteHost
         String cursor = "";
         try
         {
-            while( open )
+            while( open && System.nanoTime( ) - lastHeard < SILENCE_NANOS )
             {
                 if( !watched )
                 {

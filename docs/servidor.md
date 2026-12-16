@@ -37,7 +37,7 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 
 | Variável | Exemplo | Para quê |
 | --- | --- | --- |
-| `COOLIFY_URL` | `http://host.docker.internal:8000` | Endereço do Coolify visto de dentro do container, para os builds |
+| `COOLIFY_URL` | `https://coolify.seudominio.com.br` | Endereço do Coolify, para os builds (o endereço interno, com a porta 8000, pode responder 404) |
 | `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (`read`; com `read:sensitive` ele também diz o motivo da falha) | Para ver builds e apps |
 | `WATCH_PROJECTS` | `byorder` | Só os builds e apps desses projetos do Coolify (padrão: todos) |
 | `NOTIFY_PEERS` | `trabalho,casa` | Quem ouve os avisos de build (padrão: todos os conectados) |
