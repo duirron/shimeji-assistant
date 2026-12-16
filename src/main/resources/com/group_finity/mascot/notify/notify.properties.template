@@ -11,9 +11,6 @@ api.enabled=true
 api.port=47321
 
 # --- Appearance ---------------------------------------------------------------
-# Image of the mascot that peeks in from the right edge of the screen.
-# Empty = shime1.png of the first active image set.
-peek.image=
 # Seconds the message stays on screen when nobody clicks it.
 peek.seconds=15
 

@@ -25,7 +25,8 @@ Quem dá o recado é o próprio mascote que está andando na tela, onde ele esti
 - **Sem clique:** o balão some sozinho depois de 15 segundos. Eventos da agenda ficam 30 segundos.
 - **Mouse em cima:** enquanto o mouse está sobre o balão, o tempo para de contar, para dar tempo de ler.
 - **Vários avisos:** aparecem um de cada vez, em fila. O balão mostra quantos ainda estão esperando, por exemplo "mais 2 avisos". A fila guarda no máximo 20.
-- **Nenhum mascote na tela** (todos fora da tela ou dispensados): aí um mascote entra pela borda direita, na metade da altura, só para dar o recado. A imagem dele é o `shime1.png` do primeiro personagem ativo, ou a definida em `peek.image` (veja [Configuração](#configuração)).
+- **Ele não está na tela** (foi jogado para fora ou dispensado): ele cai do alto da tela já falando, pelo balão dele. Nenhum aviso sai da lateral da tela.
+
 ## O que ele avisa
 
 São cinco fontes de aviso. As três primeiras o próprio Shimeji consulta sozinho; as duas últimas chegam pela API local.
@@ -68,7 +69,6 @@ Tudo fica no arquivo `%USERPROFILE%\.shimeji-notify\notify.properties`, criado n
 
 | Opção | Padrão | Para que serve |
 | --- | --- | --- |
-| `peek.image` | vazio (usa o `shime1.png` do mascote ativo) | Imagem do mascote que espia |
 | `peek.seconds` | 15 | Segundos na tela sem clique |
 | `outlook.enabled` | true | Liga os avisos do Outlook |
 | `outlook.mail` | true | Avisa emails novos |

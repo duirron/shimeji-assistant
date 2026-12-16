@@ -1,5 +1,9 @@
 === Unreleased ===
 
+- Changed: everything is said by the shimeji's own bubble, where it is. If it is off the screen or was dismissed, it falls in from the top already talking. The mascot that peeked in from the edge of the screen is gone (and peek.image with it).
+- Changed: the tray icon and the windows use the character's img/<name>/icon.png. The Aizen's files are in English (actions.xml, behaviors.xml), no longer in Japanese.
+- Changed: without a microphone it no longer complains every time it opens.
+- Fixed: dismissing the shimeji at the wrong moment could stop the animation for good.
 - New: copy and paste between computers on the remote screen: text, pictures and files, both ways (Ctrl+C, Ctrl+V, or the right-click menu there). In the browser, files copied there are downloaded.
 - Fixed: the password lock did not take the password after the Windows lock screen: Windows gave the keyboard to another window without Java noticing. Now it waits for Windows to be unlocked and asks in a new bubble; and if the bubble ever stays without the keyboard, everything is given back.
 - Changed: the voice question is asked only once; the answer is kept (voz.ativada), also after an update.

@@ -42,16 +42,12 @@ import javax.swing.Timer;
  * question with a text (or secret) field. Unlike the notification bubbles it takes the
  * keyboard focus. Use it on the Swing thread.
  *
- * Normally it is the bubble of a shimeji that is on the screen, next to it, where it is
- * ({@link #ChatWindow(Supplier)}). With no shimeji on the screen, a mascot picture is
- * drawn peeking in from the right edge of the screen ({@link #ChatWindow(BufferedImage)}).
+ * It is always the bubble of the shimeji, next to it, where it is (see {@link Messenger}).
  */
 public final class ChatWindow extends JDialog
 {
     private static final long serialVersionUID = 1L;
 
-    private static final double VISIBLE_PART = 0.6;
-    private static final double MASCOT_ZOOM = 1.5;
     /** How far the bubble reaches over the shimeji's window (its picture has empty margins). */
     private static final double OVERLAP = 0.2;
 
@@ -64,29 +60,16 @@ public final class ChatWindow extends JDialog
     private final JPasswordField secretField = new JPasswordField( 18 );
     private final JPanel inputRow = new JPanel( new BorderLayout( ) );
     private final JPanel bubble;
-    private final JComponent character;
     private final Timer followTimer;
 
     private transient Consumer<String> onAnswer;
     private transient Runnable onCancel;
     private JTextField activeField;
-    private Rectangle screen;
     /** true = the tail points right (the shimeji is on the right of the bubble). */
     private boolean tailRight = true;
 
     /** The bubble of a shimeji on the screen; speaker = where it is (null = it is gone). */
     public ChatWindow( final Supplier<Rectangle> speaker )
-    {
-        this( speaker, null );
-    }
-
-    /** No shimeji on the screen: this mascot picture peeks in from the right edge. */
-    public ChatWindow( final BufferedImage mascotImage )
-    {
-        this( null, mascotImage );
-    }
-
-    private ChatWindow( final Supplier<Rectangle> speaker, final BufferedImage mascotImage )
     {
         super( (Frame)null );
         this.speaker = speaker;
@@ -131,27 +114,6 @@ public final class ChatWindow extends JDialog
         content.setOpaque( false );
         content.add( bubble, BorderLayout.CENTER );
 
-        if( mascotImage != null )
-        {
-            final BufferedImage mascot = PeekWindow.scaleImage( PeekWindow.trimTransparentBorder( mascotImage ), scale * MASCOT_ZOOM );
-            character = new JComponent( )
-            {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                protected void paintComponent( final Graphics graphics )
-                {
-                    // Drawn wider than this panel: the rest of the body is behind the screen edge
-                    graphics.drawImage( mascot, 0, ( getHeight( ) - mascot.getHeight( ) ) / 2, null );
-                }
-            };
-            character.setPreferredSize( new Dimension( (int)Math.round( mascot.getWidth( ) * VISIBLE_PART ), mascot.getHeight( ) ) );
-            content.add( character, BorderLayout.EAST );
-        }
-        else
-        {
-            character = null;
-        }
         setPadding( );
         setContentPane( content );
 
@@ -179,21 +141,14 @@ public final class ChatWindow extends JDialog
         this.onCancel = onCancel;
     }
 
-    /** Shows the bubble next to the shimeji (or at the right edge of the screen with the mouse). */
+    /** Shows the bubble next to the shimeji. */
     public void open( )
     {
-        if( speaker == null )
-        {
-            screen = usable( screenWithMouse( ) );
-        }
         relayout( );
         setVisible( true );
         ForegroundApp.forceForeground( this );
         focusField( );
-        if( speaker != null )
-        {
-            followTimer.start( );
-        }
+        followTimer.start( );
     }
 
     /** Shows the bubble without taking the keyboard from what the user is typing (for buttons only). */
@@ -202,10 +157,7 @@ public final class ChatWindow extends JDialog
         setFocusableWindowState( false );
         relayout( );
         setVisible( true );
-        if( speaker != null )
-        {
-            followTimer.start( );
-        }
+        followTimer.start( );
     }
 
     @Override
@@ -292,17 +244,11 @@ public final class ChatWindow extends JDialog
     /** Where the shimeji's hand is on the screen (it holds the mouse cursor there). */
     public Point handPoint( )
     {
-        final Rectangle mascot = speaker != null ? speaker.get( ) : null;
+        final Rectangle mascot = speaker.get( );
         if( mascot != null )
         {
             // Middle of the shimeji, a little low: about where its hands are
             return new Point( mascot.x + mascot.width / 2, mascot.y + (int)( mascot.height * 0.6 ) );
-        }
-        if( character != null )
-        {
-            final Point corner = getContentPane( ).getLocationOnScreen( );
-            return new Point( corner.x + character.getX( ) + (int)( 8 * scale ),
-                              corner.y + character.getY( ) + character.getHeight( ) / 2 + (int)( 10 * scale ) );
         }
         final Point corner = getLocationOnScreen( );
         return new Point( corner.x + getWidth( ) - 4, corner.y + getHeight( ) / 2 );
@@ -333,33 +279,26 @@ public final class ChatWindow extends JDialog
 
     private void relayout( )
     {
-        if( speaker != null )
+        final Rectangle mascot = speaker.get( );
+        if( mascot == null )
         {
-            final Rectangle mascot = speaker.get( );
-            if( mascot == null )
-            {
-                return; // the shimeji is not shown right now: stay where we are
-            }
-            final Rectangle area = usable( screenOf( new Point( mascot.x + mascot.width / 2, mascot.y + mascot.height / 2 ) ) );
-            final int overlap = (int)( mascot.width * OVERLAP );
-            final boolean onLeft = mascot.x + overlap - getWidth( ) >= area.x;
-            if( onLeft != tailRight )
-            {
-                tailRight = onLeft;
-                setPadding( );
-                pack( );
-            }
-            final int x = onLeft ? mascot.x + overlap - getWidth( ) : mascot.x + mascot.width - overlap;
-            final int headY = mascot.y + (int)( mascot.height * 0.35 );
-            final int y = Math.max( area.y, Math.min( area.y + area.height - getHeight( ), headY - getHeight( ) / 2 ) );
-            if( getX( ) != x || getY( ) != y )
-            {
-                setLocation( x, y );
-            }
+            return; // the shimeji is not shown right now: stay where we are
         }
-        else if( screen != null )
+        final Rectangle area = usable( screenOf( new Point( mascot.x + mascot.width / 2, mascot.y + mascot.height / 2 ) ) );
+        final int overlap = (int)( mascot.width * OVERLAP );
+        final boolean onLeft = mascot.x + overlap - getWidth( ) >= area.x;
+        if( onLeft != tailRight )
         {
-            setLocation( screen.x + screen.width - getWidth( ), screen.y + ( screen.height - getHeight( ) ) / 2 );
+            tailRight = onLeft;
+            setPadding( );
+            pack( );
+        }
+        final int x = onLeft ? mascot.x + overlap - getWidth( ) : mascot.x + mascot.width - overlap;
+        final int headY = mascot.y + (int)( mascot.height * 0.35 );
+        final int y = Math.max( area.y, Math.min( area.y + area.height - getHeight( ), headY - getHeight( ) / 2 ) );
+        if( getX( ) != x || getY( ) != y )
+        {
+            setLocation( x, y );
         }
         repaint( );
     }

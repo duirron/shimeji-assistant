@@ -102,6 +102,14 @@ public class UserBehavior implements Behavior
         return this.action;
     }
 
+    /** Falling, thrown or held by the mouse. */
+    public boolean isFallingOrHeld( )
+    {
+        final java.util.ResourceBundle schema = configuration.getSchema( );
+        return getName( ).equals( schema.getString( BEHAVIOURNAME_FALL ) ) || getName( ).equals( schema.getString( BEHAVIOURNAME_THROWN ) )
+               || getName( ).equals( schema.getString( BEHAVIOURNAME_DRAGGED ) );
+    }
+
     private String getName( )
     {
         return this.name;

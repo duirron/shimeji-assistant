@@ -56,8 +56,8 @@ final class SpeechBubble extends JWindow
         this.onClosed = onClosed;
 
         final double scale = Math.max( 1.0, Toolkit.getDefaultToolkit( ).getScreenResolution( ) / 96.0 );
-        tailRightImage = PeekWindow.renderBubble( notification, waiting, scale, true );
-        tailLeftImage = PeekWindow.renderBubble( notification, waiting, scale, false );
+        tailRightImage = BubblePainter.renderBubble( notification, waiting, scale, true );
+        tailLeftImage = BubblePainter.renderBubble( notification, waiting, scale, false );
         current = tailRightImage;
 
         setBackground( new Color( 0, 0, 0, 0 ) );

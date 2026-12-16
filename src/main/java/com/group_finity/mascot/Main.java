@@ -346,6 +346,27 @@ public class Main
         com.group_finity.mascot.assistant.Assistant.start( );
     }
 
+    /** The little picture of the active character (img/<name>/icon.png), or the general one. */
+    public Path iconFile( )
+    {
+        final Path own = imageSets == null || imageSets.isEmpty( ) ? null : Paths.get( ".", "img", imageSets.get( 0 ), "icon.png" );
+        return own != null && own.toFile( ).isFile( ) ? own : Paths.get( ".", "img", "icon.png" );
+    }
+
+    /** Windows without a picture of their own get the character's, instead of Java's. */
+    private void giveIconToWindows( final BufferedImage image )
+    {
+        final java.util.List<java.awt.Image> sizes = java.util.stream.Stream.of( 1, 2, 3 )
+                .<java.awt.Image>map( times -> image.getScaledInstance( image.getWidth( ) * times, image.getHeight( ) * times, java.awt.Image.SCALE_REPLICATE ) ).toList( );
+        java.awt.Toolkit.getDefaultToolkit( ).addAWTEventListener( event ->
+        {
+            if( event.getID( ) == java.awt.event.WindowEvent.WINDOW_OPENED && event.getSource( ) instanceof final java.awt.Frame opened && opened.getIconImages( ).isEmpty( ) )
+            {
+                opened.setIconImages( sizes );
+            }
+        }, java.awt.AWTEvent.WINDOW_EVENT_MASK );
+    }
+
     /** The active image sets (characters). */
     public java.util.List<String> getImageSets( )
     {
@@ -530,7 +551,7 @@ public class Main
         BufferedImage image = null;
         try
         {
-            image = ImageIO.read( Paths.get( ".", "img", "icon.png" ).toFile( ) );
+            image = ImageIO.read( iconFile( ).toFile( ) );
         }
         catch( final Exception e )
         {
@@ -550,6 +571,8 @@ public class Main
             if( caption.isEmpty( ) )
                 caption = languageBundle.getString( "ShimejiEE" );
             final TrayIcon icon = new TrayIcon( image, caption );
+            icon.setImageAutoSize( true );
+            giveIconToWindows( image );
             
             // attach menu
             icon.addMouseListener( new MouseListener( )

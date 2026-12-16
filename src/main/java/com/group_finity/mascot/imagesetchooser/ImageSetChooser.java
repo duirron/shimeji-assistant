@@ -41,7 +41,7 @@ public class ImageSetChooser extends javax.swing.JDialog
         Image icon = null;
         try
         {
-            icon = new ImageIcon( Paths.get( ".", "img", "icon.png" ).toString( ) ).getImage( );
+            icon = new ImageIcon( com.group_finity.mascot.Main.getInstance( ).iconFile( ).toString( ) ).getImage( );
         }
         catch( final Exception e )
         {

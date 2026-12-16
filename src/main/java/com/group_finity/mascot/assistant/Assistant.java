@@ -244,7 +244,7 @@ public final class Assistant
             if( voice != null )
             {
                 stopVoice( );
-                startVoice( false );
+                startVoice( false, false );
             }
         }
     }
@@ -352,7 +352,7 @@ public final class Assistant
         {
             if( answered && attempt == 1 )
             {
-                startVoice( false );
+                startVoice( false, false ); // without a microphone it does not complain every time it opens
             }
             if( connected || config.get( "servidor.url", "" ).isEmpty( ) )
             {
@@ -435,7 +435,7 @@ public final class Assistant
         rememberVoice( listen );
         if( listen )
         {
-            startVoice( false );
+            startVoice( false, true );
         }
         else
         {
@@ -1741,16 +1741,16 @@ public final class Assistant
         Mascot mascot = preferred;
         if( mascot == null || mascot.isAway( ) || mascot.getScreenBounds( ) == null )
         {
-            mascot = Main.getInstance( ).getManager( ).findMessenger( );
+            mascot = com.group_finity.mascot.notify.Messenger.find( );
         }
-        if( mascot == null || mascot.getScreenBounds( ) == null )
+        if( mascot == null )
         {
             return;
         }
         final Mascot talking = mascot;
         talking.setTalking( true );
         chatMascot = talking;
-        chat = new ChatWindow( ( ) -> talking.isAway( ) ? null : talking.getScreenBounds( ) );
+        chat = new ChatWindow( ( ) -> com.group_finity.mascot.notify.Messenger.where( talking ) );
         chat.setOnCancel( this::closeChat );
         chat.open( );
         if( !askRequest )
@@ -1874,7 +1874,7 @@ public final class Assistant
         assistant.rememberVoice( enabled );
         if( enabled )
         {
-            assistant.startVoice( true );
+            assistant.startVoice( true, true );
         }
         else
         {
@@ -1882,13 +1882,13 @@ public final class Assistant
         }
     }
 
-    private synchronized void startVoice( final boolean announce )
+    private synchronized void startVoice( final boolean announce, final boolean complain )
     {
         if( voice != null )
         {
             return;
         }
-        voice = new VoiceService( this, config, announce );
+        voice = new VoiceService( this, config, announce, complain );
         voice.start( );
     }
 

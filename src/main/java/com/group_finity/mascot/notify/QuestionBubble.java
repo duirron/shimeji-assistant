@@ -59,14 +59,14 @@ public final class QuestionBubble
     private static void show( final String question, final List<String> options, final int seconds, final List<String> cancelIn,
                               final CompletableFuture<Integer> result )
     {
-        final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
-        if( mascot == null || mascot.getScreenBounds( ) == null )
+        final Mascot mascot = Messenger.find( );
+        if( mascot == null )
         {
             result.complete( -1 );
             return;
         }
         mascot.setTalking( true );
-        final ChatWindow chat = new ChatWindow( ( ) -> mascot.isAway( ) ? null : mascot.getScreenBounds( ) );
+        final ChatWindow chat = new ChatWindow( ( ) -> Messenger.where( mascot ) );
         final Timer timeout = new Timer( seconds * 1000, null );
         final Runnable close = ( ) ->
         {

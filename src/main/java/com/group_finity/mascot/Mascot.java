@@ -638,7 +638,7 @@ public class Mascot
 
     public boolean isAway( )
     {
-        return awayUntil != 0;
+        return awayUntil > 1; // 1 = called back, coming at the next tick
     }
 
     public boolean wasSeenOnScreen( )
@@ -648,9 +648,12 @@ public class Mascot
 
     /**
      * While the shimeji is talking (a speech bubble next to it) it stands still where it
-     * is, without touching the user's own pause setting.
+     * is, without touching the user's own pause setting. If it is falling or held by the
+     * mouse, or still on its way in, it stops only when it is on the ground.
      */
     private volatile boolean talking = false;
+    /** Ticks left to stand up after landing while talking. */
+    private volatile int standingUp;
 
     public void setTalking( final boolean talking )
     {
@@ -714,7 +717,7 @@ public class Mascot
 
     /**
      * Starts the first of these behaviours that this shimeji's image set has (image sets
-     * name them differently, e.g. "Sprawl" or the original Japanese names).
+     * name them differently).
      */
     public boolean tryBehaviors( final String... names )
     {
@@ -815,9 +818,16 @@ public class Mascot
             renderFrom = new Point( getAnchor( ) );
             if( getBehavior( ) != null )
             {
+                final boolean landing = talking && isFallingOrHeld( );
+                standingUp = Math.max( 0, standingUp - 1 );
                 try
                 {
                     getBehavior( ).next( );
+                    if( landing && !isFallingOrHeld( ) )
+                    {
+                        tryBehaviors( "StandUp", "SitDown" );
+                        standingUp = 4;
+                    }
                 }
                 catch( final CantBeAliveException e )
                 {
@@ -1086,9 +1096,14 @@ public class Mascot
         return manager != null ? getManager( ).getCount( ) : 0;
     }
 
+    private boolean isFallingOrHeld( )
+    {
+        return getBehavior( ) instanceof final com.group_finity.mascot.behavior.UserBehavior current && current.isFallingOrHeld( );
+    }
+
     private boolean isAnimating( )
     {
-        return animating && !paused && !talking;
+        return animating && !paused && ( !talking || !seenOnScreen || standingUp > 0 || isFallingOrHeld( ) );
     }
 
     private void setAnimating( final boolean animating )

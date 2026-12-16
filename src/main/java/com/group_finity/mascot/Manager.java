@@ -106,13 +106,22 @@ public class Manager {
 							} else {
 								prev += TICK_INTERVAL;
 							}
-							tick();
 							framesDrawn = 1;
+							try {
+								tick();
+							} catch (final RuntimeException e) {
+								// For example a shimeji dismissed right now: the others (and the next ones) go on
+								log.log(Level.WARNING, "Error in a step of the animation", e);
+							}
 						} else if (framesDrawn < FRAMES_PER_TICK
 								&& cur - prev >= (long) TICK_INTERVAL * framesDrawn / FRAMES_PER_TICK) {
 							// In-between frame: windows part way along the step
-							frame((float) framesDrawn / FRAMES_PER_TICK);
 							framesDrawn++;
+							try {
+								frame((float) (framesDrawn - 1) / FRAMES_PER_TICK);
+							} catch (final RuntimeException e) {
+								log.log(Level.WARNING, "Error in a frame of the animation", e);
+							}
 						}
 						Thread.sleep(1, 0);
 					}
@@ -402,6 +411,25 @@ public class Manager {
             }
             return best;
         }
+    }
+
+    /** Any shimeji, also one held by the mouse, off the screen or just created; null if there is none. */
+    public Mascot findAny( )
+    {
+        final java.util.List<Mascot> all = new java.util.ArrayList<>( );
+        synchronized( getMascots( ) )
+        {
+            all.addAll( getMascots( ) );
+        }
+        synchronized( getAdded( ) )
+        {
+            all.addAll( getAdded( ) );
+        }
+        synchronized( getRemoved( ) )
+        {
+            all.removeAll( getRemoved( ) );
+        }
+        return all.isEmpty( ) ? null : all.get( 0 );
     }
 
     /** Brings back now every shimeji that left the screen, instead of waiting. */

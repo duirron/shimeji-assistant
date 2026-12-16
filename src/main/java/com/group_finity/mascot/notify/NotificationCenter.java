@@ -1,25 +1,21 @@
 package com.group_finity.mascot.notify;
 
-import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
-import com.group_finity.mascot.Main;
 import com.group_finity.mascot.Mascot;
 
 /**
  * Shows notifications one after the other. Safe to call from any thread.
  *
  * The message is said by a shimeji that is on the screen, where it is: it stops and a
- * speech bubble appears next to it. Only when no shimeji is on the screen does a mascot
- * peek in from the edge of the screen instead.
+ * speech bubble appears next to it. With no shimeji on the screen, it falls in from the top
+ * already saying it (see {@link Messenger}).
  */
 public final class NotificationCenter
 {
@@ -28,19 +24,11 @@ public final class NotificationCenter
     /** Older messages are dropped beyond this, so a flood cannot keep the mascot busy for hours. */
     private static final int MAX_WAITING = 20;
 
-    /** Picture of the peeking mascot for an image set (used only when no shimeji is on the screen). */
-    private final Function<String, BufferedImage> imageForSet;
-    private final Map<String, BufferedImage> images = new HashMap<>( );
     private final Deque<Notification> waiting = new ArrayDeque<>( );
     private boolean showing;
 
     /** The shimeji saying the messages; it stands still while it talks. */
     private Mascot speaker;
-
-    public NotificationCenter( final Function<String, BufferedImage> imageForSet )
-    {
-        this.imageForSet = imageForSet;
-    }
 
     /** Focus mode: messages wait here, except the assistant's own answers and personal messages. */
     private final Deque<Notification> held = new ArrayDeque<>( );
@@ -110,42 +98,28 @@ public final class NotificationCenter
         showing = true;
         try
         {
-            if( speaker == null || speaker.getScreenBounds( ) == null )
+            if( speaker == null || speaker.isAway( ) || speaker.getScreenBounds( ) == null )
             {
                 releaseSpeaker( );
-                speaker = findSpeaker( );
+                speaker = Messenger.find( );
             }
-            if( speaker != null )
+            if( speaker == null )
             {
-                speaker.setTalking( true );
-                final Mascot talking = speaker;
-                new SpeechBubble( next, waiting.size( ), ( ) -> talking.isAway( ) ? null : talking.getScreenBounds( ), this::showNext ).showBubble( );
+                waiting.addFirst( next ); // still opening, or changing the character
+                final Timer later = new Timer( 5000, e -> showNext( ) );
+                later.setRepeats( false );
+                later.start( );
+                return;
             }
-            else
-            {
-                // Nobody on the screen: a mascot peeks in from the edge of the screen
-                new PeekWindow( image( firstImageSet( ) ), next, waiting.size( ), this::showNext ).showAnimated( );
-            }
+            speaker.setTalking( true );
+            final Mascot talking = speaker;
+            new SpeechBubble( next, waiting.size( ), ( ) -> Messenger.where( talking ), this::showNext ).showBubble( );
         }
         catch( final RuntimeException e )
         {
             log.log( Level.SEVERE, "Could not show notification", e );
             showing = false;
             releaseSpeaker( );
-        }
-    }
-
-    private static Mascot findSpeaker( )
-    {
-        try
-        {
-            final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
-            return mascot != null && mascot.getScreenBounds( ) != null ? mascot : null;
-        }
-        catch( final RuntimeException e )
-        {
-            log.log( Level.WARNING, "No shimeji to say the message", e );
-            return null;
         }
     }
 
@@ -157,16 +131,5 @@ public final class NotificationCenter
             speaker.setTalking( false );
             speaker = null;
         }
-    }
-
-    private static String firstImageSet( )
-    {
-        final java.util.List<String> sets = Main.getInstance( ).getImageSets( );
-        return sets.isEmpty( ) ? null : sets.get( 0 );
-    }
-
-    private BufferedImage image( final String imageSet )
-    {
-        return images.computeIfAbsent( imageSet == null ? "" : imageSet, key -> imageForSet.apply( imageSet ) );
     }
 }

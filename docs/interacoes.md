@@ -98,4 +98,4 @@ O `Shimeji-ee.bat`, na pasta do projeto, faz tudo:
 
 Se o Shimeji estiver aberto, ele pede para fechar antes.
 
-Personagens ficam em `img\<nome>\`. Os do Shimeji original japonês (imagens `shime*.png` e configurações `動作.xml` / `行動.xml`) funcionam: as imagens vão em `img\<nome>\` e os dois XMLs em `img\<nome>\conf\`. O Aizen (arte de Kyuna) está em `img\Aizen\` e é o personagem ativo (`ActiveShimeji=Aizen`). Para trocar, use "Escolher Shimeji..." no menu do ícone da bandeja.
+Personagens ficam em `img\<nome>\`. As imagens (`shime*.png`) vão em `img\<nome>\`, os movimentos (`actions.xml` e `behaviors.xml`) em `img\<nome>\conf\`, e o ícone da bandeja é o `img\<nome>\icon.png`. Personagens no formato original japonês também funcionam. O Aizen (arte de Kyuna) está em `img\Aizen\` e é o personagem ativo (`ActiveShimeji=Aizen`). Para trocar, use "Escolher Shimeji..." no menu do ícone da bandeja.

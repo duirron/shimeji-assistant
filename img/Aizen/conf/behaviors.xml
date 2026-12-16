@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Mascot xmlns="http://www.group-finity.com/Mascot" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.group-finity.com/Mascot Mascot.xsd">
+
+	<BehaviorList>
+	
+		<!-- Used by the program -->
+		<Behavior Name="ChaseMouse" Frequency="0">
+			<NextBehaviorList Add="false">
+				<BehaviorReference Name="SitAndFaceMouse" Frequency="1" />
+			</NextBehaviorList>
+		</Behavior>
+		
+		<Behavior Name="SitAndFaceMouse" Frequency="0">
+			<NextBehaviorList Add="false">
+				<BehaviorReference Name="SitAndFaceMouse" Frequency="100" />
+				<BehaviorReference Name="SitAndSpinHead" Frequency="10" />
+				<BehaviorReference Name="SitWhileDanglingLegs" Frequency="1" />
+			</NextBehaviorList>
+		</Behavior>
+		
+		<Behavior Name="SitAndSpinHead" Frequency="5">
+			<NextBehaviorList Add="false">
+				<BehaviorReference Name="SitAndFaceMouse" Frequency="1" />
+			</NextBehaviorList>
+		</Behavior>
+		
+		<!-- Used by the program -->
+		<Behavior Name="Fall" Frequency="0" />
+		
+		<!-- Used by the program -->
+		<Behavior Name="Dragged" Frequency="0" />
+		
+		<!-- Used by the program -->
+		<Behavior Name="Thrown" Frequency="0" />
+		
+		<Behavior Name="PullUp" Frequency="0" />
+		<Behavior Name="Divided" Frequency="0" />
+
+		<!-- On the ground -->
+		<Condition Condition="#{mascot.environment.floor.isOn(mascot.anchor) || mascot.environment.activeIE.topBorder.isOn(mascot.anchor)}">
+			<Behavior Name="StandUp" Frequency="200" />
+			<Behavior Name="SitDown" Frequency="200">
+				<NextBehaviorList Add="true">
+					<BehaviorReference Name="SitWhileDanglingLegs" Frequency="100" />
+					<BehaviorReference Name="LieDown" Frequency="100" />
+				</NextBehaviorList>
+			</Behavior>
+			<Behavior Name="SitWhileDanglingLegs" Frequency="0" />
+			<Behavior Name="LieDown" Frequency="0">
+				<NextBehaviorList Add="false">
+					<BehaviorReference Name="SitDown" Frequency="100" />
+					<BehaviorReference Name="CrawlAlongIECeiling" Frequency="100" Condition="${mascot.environment.activeIE.topBorder.isOn(mascot.anchor)}" />
+					<BehaviorReference Name="CrawlAlongWorkAreaFloor" Frequency="100" Condition="${mascot.environment.floor.isOn(mascot.anchor)}" />
+				</NextBehaviorList>
+			</Behavior>
+			
+			<Behavior Name="SplitIntoTwo" Frequency="50" Condition="#{mascot.totalCount &lt; 50}" />
+		</Condition>
+
+		<!-- On a wall -->
+		<Condition Condition="#{ mascot.lookRight ? (
+					mascot.environment.workArea.rightBorder.isOn(mascot.anchor) || 
+					mascot.environment.activeIE.leftBorder.isOn(mascot.anchor) ) : (
+					mascot.environment.workArea.leftBorder.isOn(mascot.anchor) || 
+					mascot.environment.activeIE.rightBorder.isOn(mascot.anchor) ) }">
+			<Behavior Name="HoldOntoWall" Frequency="100" />
+			<Behavior Name="FallFromWall" Frequency="50" Condition="${!mascot.environment.floor.isOn(mascot.anchor)}" />
+		</Condition>
+		
+		<!-- On a ceiling -->
+		<Condition Condition="#{mascot.environment.ceiling.isOn(mascot.anchor) || mascot.environment.activeIE.bottomBorder.isOn(mascot.anchor)}">
+			<Behavior Name="HoldOntoCeiling" Frequency="100" />
+			<Behavior Name="FallFromCeiling" Frequency="50" />
+		</Condition>
+		
+		<!-- On the floor of the screen -->
+		<Condition Condition="#{mascot.environment.floor.isOn(mascot.anchor)}">
+			<Behavior Name="WalkAlongWorkAreaFloor" Frequency="100" />
+			<Behavior Name="RunAlongWorkAreaFloor" Frequency="100" />
+			<Behavior Name="CrawlAlongWorkAreaFloor" Frequency="10">
+				<NextBehaviorList Add="false">
+					<!-- After crawling, stays there -->
+					<BehaviorReference Name="LieDown" Frequency="1" />
+				</NextBehaviorList>
+			</Behavior>
+			<Behavior Name="WalkLeftAlongFloorAndSit" Frequency="100" />
+			<Behavior Name="WalkRightAlongFloorAndSit" Frequency="100" />
+			<Behavior Name="icheckinternetonbottomleft" Frequency="10" />
+			<Behavior Name="icheckinternetonbottomright" Frequency="10" />
+			<Behavior Name="imcrankybottomleft" Frequency="10" />
+			<Behavior Name="imcrankyonbottomright" Frequency="10" />
+			<Behavior Name="imsleepyonbottomleft" Frequency="10" />
+			<Behavior Name="imsleepyonbottomright" Frequency="10" />
+			<Behavior Name="imhungryonbottomleft" Frequency="10" />
+			<Behavior Name="imhungryonbottomright" Frequency="10" />
+			<Behavior Name="GrabWorkAreaBottomLeftWall" Frequency="100" />
+			<Behavior Name="GrabWorkAreaBottomRightWall" Frequency="100" />
+			<Behavior Name="WalkLeftAndSit" Frequency="100" />
+			<Behavior Name="WalkRightAndSit" Frequency="100" />
+			<Behavior Name="internetonthebottomleftwhilerunning" Frequency="10" />
+			<Behavior Name="internetonthebottomrightwhilerunning" Frequency="10" />
+			<Behavior Name="crankyonthebottomleftwhilerunning" Frequency="10" />
+			<Behavior Name="crankyonthebottomrightwhilerunning" Frequency="10" />
+			<Behavior Name="sleeponthebottomleftwhilerunning" Frequency="10" />
+			<Behavior Name="sleeponthebottomrightwhilerunning" Frequency="10" />
+			<Behavior Name="hungryonthebottomleftwhilerunning" Frequency="10" />
+			<Behavior Name="hungryonthebottomrightwhilerunning" Frequency="10" />
+			<Behavior Name="WalkAndGrabBottomLeftWall" Frequency="100" />
+			<Behavior Name="WalkAndGrabBottomRightWall" Frequency="100" />
+			<Behavior Name="JumpFromBottomOfIE" Frequency="50" Condition="#{mascot.anchor.x &gt;= mascot.environment.activeIE.left &amp;&amp;
+				mascot.anchor.x &lt; mascot.environment.activeIE.right}" />
+				
+			<Behavior Name="PullUpShimeji" Frequency="50" Condition="#{mascot.totalCount &lt; 50}" />
+		</Condition>
+		
+		<!-- On the wall of the screen -->
+		<Condition Condition="#{mascot.lookRight ? mascot.environment.workArea.rightBorder.isOn(mascot.anchor) :
+					mascot.environment.workArea.leftBorder.isOn(mascot.anchor)}">
+			<Behavior Name="ClimbHalfwayAlongWall" Frequency="100" />
+			<Behavior Name="ClimbAlongWall" Frequency="100" />
+		</Condition>
+		
+		<!-- On the top of the screen -->
+		<Condition Condition="#{mascot.environment.ceiling.isOn(mascot.anchor)}">
+			<Behavior Name="ClimbAlongCeiling" Frequency="100" />
+		</Condition>
+		
+		<!-- On top of a window -->
+		<Condition Condition="#{mascot.environment.activeIE.topBorder.isOn(mascot.anchor)}">
+			<Behavior Name="WalkAlongIECeiling" Frequency="100" />
+			<Behavior Name="RunAlongIECeiling" Frequency="100" />
+			<Behavior Name="CrawlAlongIECeiling" Frequency="10">
+				<NextBehaviorList Add="false">
+					<!-- After crawling, stays there -->
+					<BehaviorReference Name="LieDown" Frequency="1" />
+				</NextBehaviorList>
+			</Behavior>
+			<Behavior Name="SitOnTheLeftEdgeOfIE" Frequency="100" />
+			<Behavior Name="SitOnTheRightEdgeOfIE" Frequency="100" />
+			<Behavior Name="icheck4chanontheleftonIE" Frequency="10" />
+			<Behavior Name="icheck4chanontherightonIE" Frequency="10" />
+			<Behavior Name="crankyontheleftonIE" Frequency="10" />
+			<Behavior Name="crankyontherightonIE" Frequency="10" />
+			<Behavior Name="isleepontheleftonIE" Frequency="10" />
+			<Behavior Name="isleepontherightonIE" Frequency="10" />
+			<Behavior Name="imhungryontheleftonIE" Frequency="10" />
+			<Behavior Name="imhungryontherightonIE" Frequency="10" />
+			<Behavior Name="JumpFromLeftEdgeOfIE" Frequency="100" />
+			<Behavior Name="JumpFromRightEdgeOfIE" Frequency="100" />
+			<Behavior Name="WalkLeftAlongIEAndSit" Frequency="100" />
+			<Behavior Name="WalkRightAlongIEAndSit" Frequency="100" />
+			<Behavior Name="icheck4chanonleftwhilerunningonIE" Frequency="10" />
+			<Behavior Name="icheck4chanonrightwhilerunningonIE" Frequency="10" />
+			<Behavior Name="crankyonleftwhilerunningonIE" Frequency="10" />
+			<Behavior Name="crankyonrightwhilerunningonIE" Frequency="10" />
+			<Behavior Name="isleeponleftwhilerunningonIE" Frequency="10" />
+			<Behavior Name="isleeponrightwhilerunningonIE" Frequency="10" />
+			<Behavior Name="imhungryonleftwhilerunningonIE" Frequency="10" />
+			<Behavior Name="imhungryonrightwhilerunningonIE" Frequency="10" />
+			<Behavior Name="WalkLeftAlongIEAndJump" Frequency="100" />
+			<Behavior Name="WalkRightAlongIEAndJump" Frequency="100" />
+		</Condition>
+		
+		<!-- On the side of a window -->
+		<Condition Condition="#{mascot.lookRight ? mascot.environment.activeIE.leftBorder.isOn(mascot.anchor) :
+					mascot.environment.activeIE.rightBorder.isOn(mascot.anchor)}">
+			<Behavior Name="HoldOntoIEWall" Frequency="100" />
+			<Behavior Name="ClimbIEWall" Frequency="100" />
+			
+		</Condition>
+
+		<!-- Under a window -->
+		<Condition Condition="#{mascot.environment.activeIE.bottomBorder.isOn(mascot.anchor)}">
+			<Behavior Name="ClimbIEBottom" Frequency="100" />
+			<Behavior Name="GrabIEBottomLeftWall" Frequency="100" />
+			<Behavior Name="GrabIEBottomRightWall" Frequency="100" />
+		</Condition>
+		
+		<Behavior Name="JumpFromLeftWall" Frequency="50" Condition="#{!mascot.environment.workArea.leftBorder.isOn(mascot.anchor) &amp;&amp;
+			mascot.anchor.x &lt; mascot.environment.workArea.left+400 &amp;&amp;
+			Math.abs(mascot.environment.workArea.bottom-mascot.anchor.y) &lt;mascot.environment.workArea.height/4}" />
+		<Behavior Name="JumpFromRightWall" Frequency="50" Condition="#{!mascot.environment.workArea.rightBorder.isOn(mascot.anchor) &amp;&amp;
+			mascot.anchor.x &gt;= mascot.environment.workArea.right-400 &amp;&amp;
+			Math.abs(mascot.environment.workArea.bottom-mascot.anchor.y) &lt;mascot.environment.workArea.height/4}" />
+
+		<!-- When a window can be seen -->
+		<Condition Condition="#{mascot.environment.activeIE.visible}">
+			<Behavior Name="JumpOnIELeftWall" Frequency="50" Condition="#{mascot.anchor.x &lt; mascot.environment.activeIE.left &amp;&amp;
+				Math.abs(mascot.environment.activeIE.bottom-mascot.anchor.y) &lt;mascot.environment.activeIE.height/4}" />
+			<Behavior Name="JumpOnIERightWall" Frequency="50" Condition="#{mascot.anchor.x &gt; mascot.environment.activeIE.right &amp;&amp;
+				Math.abs(mascot.environment.activeIE.bottom-mascot.anchor.y) &lt;mascot.environment.activeIE.height/4}" />
+				
+			<Behavior Name="ThrowIEFromLeft" Frequency="20" Condition="#{mascot.environment.activeIE.bottom &lt; mascot.anchor.y-64 &amp;&amp;
+				mascot.anchor.x &lt; mascot.environment.activeIE.left}" />
+			<Behavior Name="ThrowIEFromRight" Frequency="20" Condition="#{mascot.environment.activeIE.bottom &lt; mascot.anchor.y-64 &amp;&amp;
+				mascot.anchor.x &gt; mascot.environment.activeIE.right}" />
+			<Behavior Name="WalkAndThrowIEFromRight" Frequency="20" Condition="#{mascot.environment.activeIE.bottom &lt; mascot.anchor.y-64 &amp;&amp;
+				mascot.anchor.x &lt; mascot.environment.activeIE.left}" />
+			<Behavior Name="WalkAndThrowIEFromLeft" Frequency="20" Condition="#{mascot.environment.activeIE.bottom &lt; mascot.anchor.y-64 &amp;&amp;
+				mascot.anchor.x &gt; mascot.environment.activeIE.right}" />
+		</Condition>
+
+
+	</BehaviorList>
+</Mascot>

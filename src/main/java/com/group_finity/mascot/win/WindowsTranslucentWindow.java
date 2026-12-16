@@ -206,7 +206,7 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
     @Override
     public void keepOnTop( )
     {
-        final Pointer hWnd = Native.getComponentPointer( this );
+        final Pointer hWnd = isDisplayable( ) ? Native.getComponentPointer( this ) : null;
         if( hWnd != null && isVisible( ) )
         {
             // Asynchronous: never waits for the Swing thread

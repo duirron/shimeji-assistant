@@ -7,10 +7,9 @@ import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
-import com.group_finity.mascot.Main;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.notify.ChatWindow;
-import com.group_finity.mascot.notify.NotifyService;
+import com.group_finity.mascot.notify.Messenger;
 import com.group_finity.mascot.win.jna.Kernel32;
 import com.group_finity.mascot.win.jna.LASTINPUTINFO;
 import com.group_finity.mascot.win.jna.RECT;
@@ -469,34 +468,24 @@ public final class LockService
 
     /**
      * Shows the conversation as the speech bubble of a shimeji on the screen: it stops
-     * where it is and talks. With no shimeji on the screen, a mascot peeks in from the edge.
+     * where it is and talks. If it is not on the screen, it falls in from the top.
      */
     private static void openChat( final Mascot preferred )
     {
         Mascot mascot = preferred;
         if( mascot == null || mascot.isAway( ) || mascot.getScreenBounds( ) == null )
         {
-            mascot = Main.getInstance( ).getManager( ).findMessenger( );
+            mascot = Messenger.find( );
         }
-        if( mascot != null && mascot.getScreenBounds( ) != null )
+        final Mascot talking = mascot;
+        if( talking != null )
         {
-            final Mascot talking = mascot;
             talking.setTalking( true );
             messenger = talking;
-            chat = new ChatWindow( ( ) -> talking.isAway( ) ? null : talking.getScreenBounds( ) );
         }
-        else
-        {
-            chat = new ChatWindow( NotifyService.mascotImage( firstImageSet( ) ) );
-        }
+        chat = new ChatWindow( ( ) -> Messenger.where( talking ) );
         chat.setOnCancel( null );
         chat.open( );
-    }
-
-    private static String firstImageSet( )
-    {
-        final java.util.List<String> sets = Main.getInstance( ).getImageSets( );
-        return sets.isEmpty( ) ? "Shimeji" : sets.get( 0 );
     }
 
     private static void finish( )

@@ -63,6 +63,8 @@ final class VoiceService
     private final Assistant assistant;
     private final NotifyConfig config;
     private final boolean announce;
+    /** Says it when there is no microphone: only right after the user switched it on. */
+    private final boolean complain;
     private final String wakeWord;
     private final double minConfidence;
 
@@ -75,11 +77,12 @@ final class VoiceService
     private volatile long dictationUntil;
     private static final long DICTATION_MILLIS = 15_000;
 
-    VoiceService( final Assistant assistant, final NotifyConfig config, final boolean announce )
+    VoiceService( final Assistant assistant, final NotifyConfig config, final boolean announce, final boolean complain )
     {
         this.assistant = assistant;
         this.config = config;
         this.announce = announce;
+        this.complain = complain;
         this.wakeWord = Assistant.clean( config.get( "voz.nome", "ai zen" ) );
         double confidence = 0.75;
         try
@@ -184,6 +187,10 @@ final class VoiceService
         catch( final LineUnavailableException | IllegalArgumentException | SecurityException e )
         {
             log.log( Level.WARNING, "Microphone not available", e );
+            if( !complain )
+            {
+                return;
+            }
             Assistant.say( "Não consegui abrir o microfone.",
                            "Veja em Configurações > Privacidade > Microfone se os apps da área de trabalho podem usar o microfone." );
             return;

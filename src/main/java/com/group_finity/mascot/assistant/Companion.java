@@ -31,12 +31,12 @@ public final class Companion
     private static final Random RANDOM = new Random( );
 
     /** Behaviours to try for each mood, in order (image sets name them differently). */
-    private static final String[] HAPPY = { "ChaseMouse", "マウスの周りに集まる", "Jumping" };
-    private static final String[] SAD = { "crankyonthebottomleftwhilerunning", "imcrankybottomleft", "SitDown", "座ってボーっとする" };
-    private static final String[] SLEEP = { "sleeponthebottomleftwhilerunning", "imsleepyonbottomleft", "寝そべってボーっとする",
-                                            "SprawlLine", "LieDown", "SitDown" };
-    private static final String[] AWAKE = { "立ってボーっとする", "StandUp", "Stand" };
-    private static final String[] QUIET = { "走ってワークエリアの下辺の右の端っこで座る", "座ってボーっとする", "SitDown" };
+    private static final String[] HAPPY = { "ChaseMouse", "Jumping" };
+    private static final String[] SAD = { "crankyonthebottomleftwhilerunning", "imcrankybottomleft", "SitDown" };
+    private static final String[] SLEEP = { "sleeponthebottomleftwhilerunning", "imsleepyonbottomleft", "LieDown",
+                                            "SprawlLine", "SitDown" };
+    private static final String[] AWAKE = { "StandUp", "Stand" };
+    private static final String[] QUIET = { "WalkRightAndSit", "SitDown" };
 
     private static Companion instance;
 
@@ -110,7 +110,7 @@ public final class Companion
 
     // ---------------------------------------------------------------- conversation
 
-    private static final String[] SULK = { "crankyonthebottomleftwhilerunning", "imcrankybottomleft", "座ってボーっとする", "SitDown" };
+    private static final String[] SULK = { "crankyonthebottomleftwhilerunning", "imcrankybottomleft", "SitDown" };
     private static Timer sulkTimer;
 
     /**

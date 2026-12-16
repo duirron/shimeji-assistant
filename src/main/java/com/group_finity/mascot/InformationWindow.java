@@ -55,7 +55,7 @@ public class InformationWindow extends javax.swing.JFrame
         Image icon = null;
         try
         {
-            icon = new ImageIcon( Paths.get( ".", "img", "icon.png" ).toString( ) ).getImage( );
+            icon = new ImageIcon( Main.getInstance( ).iconFile( ).toString( ) ).getImage( );
         }
         catch( final Exception e )
         {

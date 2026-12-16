@@ -1,16 +1,9 @@
 package com.group_finity.mascot.notify;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import javax.imageio.ImageIO;
 
 import com.sun.jna.Platform;
 
@@ -79,10 +72,7 @@ public final class NotifyService
             return;
         }
 
-        // The peeking mascot is the character of the shimeji delivering the message
-        // (or of the first image set when none is on the screen), unless peek.image says otherwise
-        final String configuredImage = config.get( "peek.image", "" );
-        center = new NotificationCenter( set -> loadMascotImage( configuredImage, set != null ? set : imageSet ) );
+        center = new NotificationCenter( );
         final int seconds = config.getInt( "peek.seconds", 15 );
 
         if( config.getBoolean( "api.enabled", true ) )
@@ -300,45 +290,5 @@ public final class NotifyService
         {
             nextcloud.stop( );
         }
-    }
-
-    /** The picture (shime1.png) of an image set, for a peeking mascot. */
-    public static BufferedImage mascotImage( final String imageSet )
-    {
-        return loadMascotImage( "", imageSet );
-    }
-
-    private static BufferedImage loadMascotImage( final String configured, final String imageSet )
-    {
-        final String path = !configured.isEmpty( ) ? configured : "img/" + imageSet + "/shime1.png";
-        try
-        {
-            final BufferedImage image = ImageIO.read( new File( path ) );
-            if( image != null )
-            {
-                return image;
-            }
-        }
-        catch( final IOException | RuntimeException e )
-        {
-            log.log( Level.WARNING, "Could not load the peeking mascot image " + path, e );
-        }
-        return placeholder( );
-    }
-
-    /** A plain round face, used when no mascot image can be loaded. */
-    private static BufferedImage placeholder( )
-    {
-        final BufferedImage image = new BufferedImage( 128, 128, BufferedImage.TYPE_INT_ARGB );
-        final Graphics2D g = image.createGraphics( );
-        g.setRenderingHint( RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON );
-        g.setColor( Color.WHITE );
-        g.fillOval( 8, 8, 112, 112 );
-        g.setColor( Color.DARK_GRAY );
-        g.setStroke( new BasicStroke( 3 ) );
-        g.drawOval( 8, 8, 112, 112 );
-        g.fillOval( 38, 52, 10, 14 );
-        g.dispose( );
-        return image;
     }
 }
