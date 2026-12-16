@@ -116,7 +116,13 @@ final class ConversationWindow extends JFrame
             deliver( "vibrar", null );
         } );
 
+        final JButton file = new JButton( "Arquivo" );
+        file.setToolTipText( "Manda um arquivo. Também dá para arrastar para a conversa" );
+        file.addActionListener( e -> Assistant.chooseFiles( computer ) );
+        FileTransfer.acceptDrops( history, files -> Assistant.sendFiles( computer, files, text -> add( "", text ) ) );
+
         final JPanel buttons = new JPanel( new BorderLayout( 4, 0 ) );
+        buttons.add( file, BorderLayout.CENTER );
         buttons.add( nudge, BorderLayout.WEST );
         buttons.add( send, BorderLayout.EAST );
         final JPanel bottom = new JPanel( new BorderLayout( 6, 0 ) );

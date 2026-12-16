@@ -48,6 +48,7 @@ Tudo o mais é opcional. Variáveis de ambiente no Coolify:
 | `DEFAULT_PEER` | `casa` | Computador da Alexa quando você não diz qual |
 | `SENHA` | | Para escolher a senha dos Aizens, em vez da gerada |
 | `PAINEL_SENHA` | | Senha do painel (/painel), em vez da gerada |
+| `PAINEL_ZERAR` | `2fa` | Para quem ficou trancado fora do painel: `ips` libera os endereços bloqueados, `2fa` pede um celular novo, `ips 2fa` faz os dois. Age uma vez para cada valor diferente |
 | `TOKEN` | | Chave interna que os Aizens recebem ao entrar com a senha (gerada sozinha) |
 
 O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
@@ -75,6 +76,24 @@ Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados,
 O painel tem **senha própria** (`PAINEL_SENHA`), diferente da senha dos Aizens. Assim, quem só tem a senha dos Aizens (por exemplo, quem usa o PC de casa) não consegue mexer no painel. Se você não definir uma, ela é gerada e aparece no log do hub.
 
 Por que dá para bloquear um só: cada Aizen recebe **a própria chave** quando entra com a senha. O servidor guarda só um resumo (hash) de cada chave. Desativar ou remover um não afeta os outros.
+
+### Verificação em 2 etapas e bloqueio
+
+Na primeira entrada, o painel mostra um QR code para o aplicativo autenticador do celular e, depois, 8 códigos de reserva (cada um vale uma vez). Daí em diante, ele pede a senha e o código juntos.
+
+- 3 erros, da senha ou do código: aquele endereço de internet espera 30 minutos.
+- Mais 3 erros: o endereço é bloqueado de vez. Para liberar, entre por outra rede (o 4G do celular, por exemplo) e use **Segurança > Liberar**.
+- Uma entrada certa zera a contagem. Os Aizens avisam quando alguém erra 3 vezes.
+- Trancado por fora e sem celular: no Coolify, preencha `PAINEL_ZERAR` com `ips 2fa` e faça o deploy.
+- O bloqueio vale para a entrada do painel. Os Aizens daquela rede continuam funcionando.
+
+## Mandar arquivos
+
+- **De um computador para outro:** botão direito no Aizen > Outros computadores > nome > **Mandar arquivo...**, ou arraste o arquivo para a conversa.
+- **Do painel (também no celular):** em **Arquivos**, escolha o computador e os arquivos.
+- **Do computador para o celular:** Outros computadores > **Mandar arquivo para o painel (celular)...**, e depois **Baixar** no painel.
+
+O arquivo chega em `Downloads\Aizen`. Ele só é salvo, nunca aberto, e o Windows avisa antes de rodar um programa que veio assim. Passa pelo servidor e é apagado de lá assim que chega, ou em 24 horas. O limite é 2 GB por arquivo e 4 GB esperando ao mesmo tempo (`ARQUIVO_MAX_MB` e `ARQUIVOS_TOTAL_MB`), e o hub sempre deixa 5 GB livres no disco. Para não receber em um computador: `arquivos.receber=false` no `notify.properties`.
 
 ## Ligar o PC de casa (Wake-on-LAN)
 

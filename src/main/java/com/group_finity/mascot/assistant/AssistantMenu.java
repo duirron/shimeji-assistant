@@ -112,6 +112,7 @@ public final class AssistantMenu
             item( computer, "Conversar...", ( ) -> Assistant.openConversation( peer.name( ) ) );
             item( computer, "Mandar mensagem...", ( ) -> Assistant.askFromMenu( mascot,
                     "O que eu digo para " + peer.name( ) + "?", "manda mensagem " + where + ": " ) );
+            item( computer, "Mandar arquivo...", ( ) -> Assistant.chooseFiles( peer.name( ) ) );
             item( computer, "Vibrar (chamar atenção)", ( ) -> Assistant.nudge( peer.name( ) ) );
             item( computer, "Chamar", say( "chama " + where ) );
             computer.addSeparator( );
@@ -123,6 +124,11 @@ public final class AssistantMenu
             item( computer, "Travar lá", say( "trava o computador " + where ) );
             item( computer, "Ligar (pelo servidor)", say( "liga o computador " + where ) );
             others.add( computer );
+        }
+        if( Assistant.hasServer( ) )
+        {
+            others.addSeparator( );
+            item( others, "Mandar arquivo para o painel (celular)...", ( ) -> Assistant.chooseFiles( FileTransfer.PANEL ) );
         }
         return others;
     }

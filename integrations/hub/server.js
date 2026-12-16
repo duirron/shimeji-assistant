@@ -15,6 +15,8 @@
 // Environment:
 //   SENHA          the password typed in the Aizens to join. Empty: one is made on the
 //                  first start, saved in /data and shown in the log.
+//   PAINEL_ZERAR   locked out of the panel? "ips" frees every blocked address, "2fa" asks for a new
+//                  phone. Acts once for each different value ("2fa", "2fa de novo"...).
 //   TOKEN          internal secret between the hub and the wol service (default: made in /data)
 //   PAINEL_SENHA   password of the web panel (/painel) where the Aizens are listed and can be
 //                  deactivated or removed. Empty: one is made, saved in /data and shown in the log.
@@ -510,6 +512,7 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
     return res.status(401).json({ ok: false, resposta: 'Senha errada.' });
   }
   const name = cleanName(req.body?.nome);
+  if (['painel', 'servidor', 'alexa'].includes(name)) return res.status(400).json({ ok: false, resposta: 'Esse nome é reservado. Escolha outro.' });
   if (!name) return res.status(400).json({ ok: false, resposta: 'Falta o nome do computador.' });
   const known = device(name);
   if (known.disabled) {
@@ -542,6 +545,7 @@ app.get('/poll', requireToken, (req, res) => {
   if (!wasOnline) {
     console.log(`${name} connected`);
     cameOnline(name);
+    files.cameOnline(name);
     // The others learn at once that this computer exists (for "manda mensagem pro ...")
     for (const [other, info] of devices) {
       if (other !== name && info.waiting) {
@@ -619,12 +623,17 @@ loadDevices();
 setInterval(saveDevices, 60 * 1000);
 app.use('/estatico', express.static(path.join(__dirname, 'public'), { index: false, maxAge: 0 }));
 const server = http.createServer(app);
+server.requestTimeout = 60 * 60 * 1000; // big files on slow connections (Node's own limit is 5 minutes)
 const releases = require('./releases').mount(app, { dataDir: DATA_DIR, requireToken, changed: wakeAll });
 const remote = require('./remote').mount(app, server, {
   express, requireToken, findDevice, command, isOnline, cleanName, isKnown: (name) => names().includes(name),
 });
+const files = require('./files').mount(app, {
+  dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice,
+});
 require('./panel').mount(app, {
-  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
+  files, announce,
+  devices, isOnline, kick, saveDevices, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
   backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),
 });

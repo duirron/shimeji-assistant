@@ -1,12 +1,16 @@
 // The web panel of the hub (/painel): the computers (see the screen, talk, lock, turn on,
-// deactivate, remove), the builds and the published version. Protected by its own password
+// deactivate, remove), files, the builds and the published version. Protected by its own password
 // (PAINEL_SENHA), different from the Aizens' password, so whoever only has the Aizens'
-// password cannot manage them.
+// password cannot manage them, and by the code of an authenticator app (totp.js). Whoever keeps
+// getting them wrong is blocked (guard.js).
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const qrcode = require('qrcode-generator');
+const guards = require('./guard');
+const totps = require('./totp');
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
@@ -37,11 +41,49 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/** The code the phone's camera reads, as a drawing in the page. */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const size = qr.getModuleCount();
+  let dark = '';
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) dark += `M${x + 4} ${y + 4}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${size + 8} ${size + 8}" role="img" aria-label="QR code para o aplicativo autenticador" shape-rendering="crispEdges">`
+    + `<rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="${dark}"/></svg>`;
+}
+
+const page = (name, values) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8').replace(/%([A-Z]+)%/g, (all, key) => values[key] ?? '');
+
 exports.mount = (app, {
-  devices, isOnline, kick, saveDevices, tooManyFailures, loginFailures, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
+  files, announce,
+  devices, isOnline, kick, saveDevices, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
 }) => {
   const password = loadPanelPassword(dataDir);
-  const sessions = new Map(); // id -> { csrf, expires }
+  const sessions = new Map(); // id -> { csrf, expires, segredo } ("segredo": still has to set the phone up, sees nothing else)
+  const totp = totps.create(dataDir);
+  let lastWarning = 0;
+  const guard = guards.create(dataDir, {
+    warn(title, text) {
+      console.log(`Panel: ${title} ${text}`);
+      if (Date.now() - lastWarning < 60 * 1000) return; // an attack from many addresses: the log has them all
+      lastWarning = Date.now();
+      announce(title, text, 'triste');
+    },
+  });
+  reset();
+
+  /** PAINEL_ZERAR, for whoever is locked out: once for each different value. */
+  function reset() {
+    const asked = (process.env.PAINEL_ZERAR || '').trim().toLowerCase();
+    const file = path.join(dataDir, 'painel-zerar');
+    const done = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (!asked || asked === done) return;
+    if (asked.includes('ip')) guard.freeAll();
+    if (asked.includes('2fa')) totp.turnOff();
+    fs.writeFileSync(file, asked);
+    console.log(`PAINEL_ZERAR: ${asked}`);
+  }
 
   function session(req) {
     const id = cookies(req).aizen_painel;
@@ -50,41 +92,114 @@ exports.mount = (app, {
     return found;
   }
 
-  // ---- the page: the sign in form, or the panel
-  app.get('/painel', (req, res) => {
-    res.set({
+  function secure(res) {
+    return res.set({
       'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
     });
-    const current = session(req);
-    const file = fs.readFileSync(path.join(__dirname, 'public', current ? 'painel.html' : 'entrar.html'), 'utf8');
-    const error = req.query.erro ? `<p class="erro" role="alert">${escapeHtml(req.query.erro)}</p>` : '';
-    res.send(file.replace('%CSRF%', current ? current.csrf : '').replace('%ERRO%', () => error));
+  }
+
+  // ---- the page: the sign in form, or the panel
+  app.get('/painel', (req, res) => {
+    secure(res);
+    let current = session(req);
+    if (current?.segredo && totp.isOn()) { // set up meanwhile in another window
+      sessions.delete(cookies(req).aizen_painel);
+      current = null;
+    }
+    if (current?.segredo) return setupPage(res, current);
+    if (current) return res.send(page('painel.html', { CSRF: current.csrf }));
+    signInPage(req, res, guard.refused(req.ip));
   });
 
+  const errorText = (text) => (text ? `<p class="erro" role="alert">${escapeHtml(text)}</p>` : '');
+
+  function signInPage(req, res, error) {
+    res.send(page('entrar.html', {
+      ERRO: errorText(error),
+      ENDERECO: escapeHtml(guards.normalize(req.ip)),
+      CODIGO: totp.isOn() ? '<label for="codigo">Código do autenticador</label><input id="codigo" name="codigo" inputmode="text" autocomplete="one-time-code" autocapitalize="off" maxlength="20" required>' : '',
+    }));
+  }
+
+  function setupPage(res, current, error) {
+    const address = totp.address(current.segredo, 'painel');
+    res.send(page('configurar.html', { CSRF: current.csrf, QR: qrSvg(address), CHAVE: current.segredo.match(/.{1,4}/g).join(' '), ERRO: errorText(error) }));
+  }
+
+  // Reloading the answer of a form
+  app.get(['/painel/entrar', '/painel/2fa'], (_req, res) => res.redirect(303, '/painel'));
+
   app.post('/painel/entrar', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
-    const address = req.ip || 'unknown';
-    if (tooManyFailures(address)) return res.redirect(303, '/painel?erro=' + encodeURIComponent('Muitas senhas erradas. Espere 15 minutos.'));
+    secure(res);
+    const address = req.ip;
     const given = Buffer.from(String(req.body?.senha || ''));
     const expected = Buffer.from(password);
     await new Promise((resolve) => setTimeout(resolve, 400));
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
-      loginFailures.get(address).push(Date.now());
-      console.log(`Wrong panel password from ${address}`);
-      return res.redirect(303, '/painel?erro=' + encodeURIComponent('Senha errada.'));
+    // From here to the answer nothing waits: many requests at once cannot get extra tries
+    const refused = guard.refused(address);
+    if (refused) return signInPage(req, res.status(429), refused);
+    const right = given.length === expected.length && crypto.timingSafeEqual(given, expected);
+    if (!right || (totp.isOn() && !totp.check(req.body?.codigo))) { // never says which one was wrong
+      console.log(`Wrong panel password or code from ${address}`);
+      return signInPage(req, res.status(401), guard.failed(address));
     }
+    guard.succeeded(address);
+    for (const [old, one] of sessions) if (one.expires < Date.now()) sessions.delete(old);
     const id = crypto.randomBytes(32).toString('hex');
-    sessions.set(id, { csrf: crypto.randomBytes(24).toString('hex'), expires: Date.now() + SESSION_MS });
+    sessions.set(id, { csrf: crypto.randomBytes(24).toString('hex'), expires: Date.now() + SESSION_MS, segredo: totp.isOn() ? '' : totp.newSecret() });
     res.set('Set-Cookie', `aizen_painel=${id}; Path=/painel; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_MS / 1000}`);
     console.log(`Panel opened from ${address}`);
     res.redirect(303, '/painel');
   });
 
+  // The phone, the first time: nothing else in the panel works before this
+  app.post('/painel/2fa', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
+    secure(res);
+    const current = session(req);
+    if (!current?.segredo || totp.isOn() || req.body?.csrf !== current.csrf) return res.redirect(303, '/painel');
+    const spare = totp.turnOn(current.segredo, req.body?.codigo || '');
+    if (!spare) return setupPage(res, current, 'Esse código não confere. Veja se a hora do celular está automática e digite o código que aparece agora.');
+    const id = cookies(req).aizen_painel;
+    for (const other of [...sessions.keys()]) if (other !== id) sessions.delete(other);
+    current.segredo = '';
+    announce('Verificação em 2 etapas ligada no painel.', 'Se não foi você, troque a senha do painel agora.', 'feliz');
+    res.send(page('reservas.html', { CODIGOS: spare.map((one) => `<li>${one}</li>`).join('') }));
+  });
+
   function requirePanel(req, res, next) {
     const current = session(req);
-    if (!current || req.get('x-csrf') !== current.csrf) return res.status(401).json({ ok: false });
+    if (!current || current.segredo || req.get('x-csrf') !== current.csrf) return res.status(401).json({ ok: false });
     next();
   }
+
+  app.post('/painel/api/2fa', requirePanel, express.json({ limit: '2kb' }), (req, res) => {
+    const refused = guard.refused(req.ip);
+    if (refused) return res.json({ ok: false, resposta: refused });
+    if (!totp.check(req.body?.codigo)) return res.json({ ok: false, resposta: guard.failed(req.ip) });
+    guard.succeeded(req.ip);
+    totp.turnOff();
+    sessions.clear(); // the next sign in asks for the new phone
+    res.json({ ok: true });
+  });
+
+  app.post('/painel/api/liberar', requirePanel, express.json({ limit: '2kb' }), (req, res) => {
+    const found = guard.free(req.body?.endereco);
+    if (found) console.log(`Panel: freed ${req.body.endereco}`);
+    res.json({ ok: found });
+  });
+
+  // ---- files: sent from here, or sent here by an Aizen
+  app.post('/painel/api/arquivo', requirePanel, (req, res) => files.receive(req, res, 'painel'));
+
+  app.get('/painel/arquivo/:id', (req, res) => {
+    const current = session(req);
+    const file = current && !current.segredo && files.forPanel(req.params.id);
+    if (!file) return res.redirect(303, '/painel');
+    files.download(file, res);
+  });
+
+  app.post('/painel/api/arquivo/apagar', requirePanel, express.json({ limit: '2kb' }), (req, res) => res.json({ ok: files.remove(req.body?.id) }));
 
   app.post('/painel/sair', requirePanel, (req, res) => {
     sessions.delete(cookies(req).aizen_painel);
@@ -103,6 +218,8 @@ exports.mount = (app, {
       coolify: coolifyReady,
       versao: version && { numero: version.numero, notas: version.notas, publicada: version.publicada },
       backup: backup(),
+      arquivos: files.list(),
+      seguranca: { bloqueados: guard.list(), reservas: totp.spareLeft() },
       acessos: remote.watched(),
     });
   });
@@ -142,6 +259,7 @@ exports.mount = (app, {
       case 'remover':
         kick(nome, 401, { ok: false, removido: true, resposta: 'Este Aizen foi removido do servidor.' });
         remote.closeFor(nome);
+        files.forget(nome);
         devices.delete(nome);
         break;
       default:

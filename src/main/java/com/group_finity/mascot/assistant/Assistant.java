@@ -120,7 +120,7 @@ public final class Assistant
         this.config = config;
         remoteAllowed.addAll( config.getList( "servidor.permitir" ).isEmpty( ) ? DEFAULT_REMOTE : config.getList( "servidor.permitir" ) );
         // Always allowed: talking and nudging; remote access and the Claude actions check their own settings
-        remoteAllowed.addAll( List.of( "conversa", "vibrar", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
+        remoteAllowed.addAll( List.of( "conversa", "vibrar", "arquivo", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
         reminders = new Reminders( config.getDir( ) );
         agenda = new Agenda( config.getDir( ) );
         link = newLink( "" ); // connected once the password is typed
@@ -844,6 +844,9 @@ public final class Assistant
             return "ok";
         } );
 
+        add( "arquivo", "recebe um arquivo de outro computador", List.of( ),
+             args -> FileTransfer.offered( link, config, args.from( ) == null ? "alguém" : args.from( ), String.valueOf( args.text( ) ) ) );
+
         // Claude Code (VS Code) of this computer, seen and answered from another one: only when allowed here
         add( "claude_tela", "mostra a janela do VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.screenshot( ) : claudeRefused( ) );
         add( "claude_clique", "clica na janela do VS Code", List.of( ), args -> claudeAllowed( args ) ? ClaudeRemote.click( String.valueOf( args.text( ) ) ) : claudeRefused( ) );
@@ -1246,7 +1249,7 @@ public final class Assistant
         }
         log.log( Level.INFO, "Running \"{0}\" asked by {1}", new Object[ ] { action.id( ), args.from( ) } );
         final String reply = SLOW.contains( action.id( ) ) ? action.run( ).apply( args ) : runOnSwing( action, args );
-        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status", "conversa", "vibrar", "remoto_abrir",
+        final boolean speaksItself = Set.of( "mensagem", "chamar", "aviso", "status", "conversa", "vibrar", "arquivo", "remoto_abrir",
                 "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ).contains( action.id( ) );
         if( !speaksItself && fromElsewhere )
         {
@@ -1450,6 +1453,35 @@ public final class Assistant
                 ConversationWindow.open( computer, ( action, text ) -> assistant.link.send( computer, action, text ), true );
             }
         } );
+    }
+
+    /** Menu: send files to another computer, or to the panel (FileTransfer.PANEL). */
+    static void chooseFiles( final String computer )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final Assistant assistant = get( );
+            if( assistant != null )
+            {
+                FileTransfer.choose( assistant.link, computer );
+            }
+        } );
+    }
+
+    /** Files dropped in a conversation. Swing thread. */
+    static void sendFiles( final String computer, final List<File> files, final java.util.function.Consumer<String> tell )
+    {
+        final Assistant assistant = get( );
+        if( assistant != null )
+        {
+            FileTransfer.send( assistant.link, computer, files, tell );
+        }
+    }
+
+    static boolean hasServer( )
+    {
+        final Assistant assistant = get( );
+        return assistant != null && assistant.link.isConfigured( );
     }
 
     /** Menu: shake the other computer's Aizen. */

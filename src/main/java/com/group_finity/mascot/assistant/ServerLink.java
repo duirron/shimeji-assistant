@@ -301,6 +301,68 @@ final class ServerLink
         }
     }
 
+    /** Hears how much of a file has gone; stops the sending by throwing. */
+    interface SendProgress
+    {
+        void sent( long bytes, long total ) throws java.io.IOException;
+    }
+
+    /** Sends a file to another computer, or to the panel. Blocks until it is all on the server; returns what to tell the user. */
+    String sendFile( final java.nio.file.Path file, final String to, final SendProgress progress ) throws java.io.IOException
+    {
+        if( !isConfigured( ) )
+        {
+            return "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
+        }
+        final long size = java.nio.file.Files.size( file );
+        try( java.io.InputStream in = java.nio.file.Files.newInputStream( file ) )
+        {
+            final java.io.InputStream counted = new java.io.FilterInputStream( in )
+            {
+                private long sent;
+
+                @Override
+                public int read( final byte[ ] buffer, final int offset, final int length ) throws java.io.IOException
+                {
+                    final int count = super.read( buffer, offset, length );
+                    sent += Math.max( 0, count );
+                    progress.sent( Math.min( sent, size ), size );
+                    return count;
+                }
+            };
+            final HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder( URI.create( url + "/arquivo?para=" + encode( to ) + "&nome=" + encode( file.getFileName( ).toString( ) ) ) )
+                               .timeout( Duration.ofHours( 1 ) ).header( "Authorization", "Bearer " + token ).header( "Content-Type", "application/octet-stream" )
+                               .POST( HttpRequest.BodyPublishers.fromPublisher( HttpRequest.BodyPublishers.ofInputStream( ( ) -> counted ), size ) ).build( ),
+                    HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+            return message( response.body( ), response.statusCode( ) == 404 ? "O servidor ainda não sabe passar arquivos." : "O servidor respondeu com erro " + response.statusCode( ) + "." );
+        }
+        catch( final InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
+            throw new java.io.IOException( e );
+        }
+    }
+
+    /** Downloads a file that another computer sent to this one. */
+    void downloadFile( final String id, final java.nio.file.Path to ) throws java.io.IOException, InterruptedException
+    {
+        final HttpResponse<java.nio.file.Path> response = http.send(
+                HttpRequest.newBuilder( URI.create( url + "/arquivo/" + id ) ).timeout( Duration.ofHours( 1 ) )
+                           .header( "Authorization", "Bearer " + token ).build( ),
+                HttpResponse.BodyHandlers.ofFile( to ) );
+        if( response.statusCode( ) != 200 )
+        {
+            throw new java.io.IOException( "HTTP " + response.statusCode( ) );
+        }
+    }
+
+    /** The file arrived (or is not wanted): the server can delete it. */
+    void fileDone( final String id, final boolean received )
+    {
+        post( "/arquivo/" + id + ( received ? "/recebido" : "/recusado" ), new JsonObject( ), 15 );
+    }
+
     String brokenBuilds( )
     {
         return call( HttpRequest.newBuilder( URI.create( url + "/builds" ) ).GET( ), 15 );

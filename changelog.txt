@@ -5,6 +5,8 @@
 - New: panel of the hub redone: screen of each computer, messages, lock, wake up, builds with the reason of the failure, published version.
 - New: daily backup of the hub's data in a separate volume on the server (14 days), put back by itself if the data comes up empty.
 - New: while the mascot tells about WhatsApp messages, WhatsApp's own Windows banner is hidden (whatsapp.esconderDoWindows).
+- New: send files between computers, and to and from the panel (phone too), through the hub.
+- New: the panel asks for the code of an authenticator app, with spare codes. 3 errors wait 30 minutes; 3 more block the address.
 - New: full e-mail settings: receive (IMAP), send (SMTP) or both, with server, port, security (SSL/TLS, STARTTLS, none), user, password, folder and a test button for each. With SMTP, "Responder" and "Escrever e-mail...".
 - New: e-mail over IMAP ("Configurar e-mail...") and a window with the whole text; WhatsApp messages announced from its Windows notifications ("Avisar do WhatsApp"); "qual build quebrou?".
 - Fixed: typing in the Claude (VS Code) of another computer: ALT was pressed before every action and moved the focus to VS Code's menu; and the reason of a failed click was hidden.

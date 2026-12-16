@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FILES = ['senha', 'painel-senha', 'token', 'devices.json', 'builds.json'];
+const FILES = ['senha', 'painel-senha', 'token', 'painel-2fa.json', 'devices.json', 'builds.json'];
 const KEEP = 14;
 const CHECK_MS = 60 * 60 * 1000;
 

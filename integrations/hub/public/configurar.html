@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Painel do Aizen</title>
+<link rel="icon" href="/estatico/icone.png">
+<link rel="stylesheet" href="/estatico/painel.css">
+</head>
+<body class="entrada larga">
+<main>
+  <h1>Ligue a verificação em 2 etapas</h1>
+  <ol>
+    <li>No celular, abra um aplicativo autenticador (Google Authenticator, Microsoft Authenticator...) e toque em adicionar conta.</li>
+    <li>Aponte a câmera para este código:%QR%
+      <details><summary>Não consigo ler o código</summary><p>Escolha "inserir chave de configuração" e digite:</p><p><code>%CHAVE%</code></p></details></li>
+    <li>Digite os 6 números que apareceram:</li>
+  </ol>
+  <form method="post" action="/painel/2fa">%ERRO%
+    <input type="hidden" name="csrf" value="%CSRF%">
+    <label for="codigo">Código do autenticador</label>
+    <input id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+    <button class="principal" type="submit">Ligar</button>
+  </form>
+</main>
+</body>
+</html>

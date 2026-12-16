@@ -9,6 +9,9 @@ services:
     environment:
       - SENHA=${SENHA:-}
       - PAINEL_SENHA=${PAINEL_SENHA:-}
+      - PAINEL_ZERAR=${PAINEL_ZERAR:-}
+      - ARQUIVO_MAX_MB=${ARQUIVO_MAX_MB:-2048}
+      - ARQUIVOS_TOTAL_MB=${ARQUIVOS_TOTAL_MB:-4096}
       - TOKEN=${TOKEN:-}
       - NOTIFY_PEERS=${NOTIFY_PEERS:-}
       - COOLIFY_URL=${COOLIFY_URL:-}

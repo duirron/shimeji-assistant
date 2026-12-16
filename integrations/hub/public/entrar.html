@@ -13,9 +13,11 @@
   <h1>Painel do Aizen</h1>
   <form method="post" action="/painel/entrar">%ERRO%
     <label for="senha">Senha do painel</label>
-    <input id="senha" type="password" name="senha" autofocus autocomplete="current-password">
+    <input id="senha" type="password" name="senha" autofocus required autocomplete="current-password">
+    %CODIGO%
     <button class="principal" type="submit">Entrar</button>
   </form>
+  <p><small>Seu endereço: %ENDERECO%. Com 3 erros ele espera 30 minutos; com mais 3, é bloqueado.</small></p>
 </main>
 </body>
 </html>

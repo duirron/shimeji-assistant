@@ -33,4 +33,18 @@ details div button:hover { background: var(--fundo); }
 .entrada main { max-width: 340px; padding-top: 18vh; }
 .entrada form { margin-top: 16px; }
 input { font: inherit; color: inherit; width: 100%; padding: 8px 10px; margin: 4px 0 14px; background: var(--caixa); border: 1px solid var(--linha); border-radius: 7px; }
+.entrada.larga main { max-width: 520px; padding-top: 6vh; }
+.entrada li { margin: 10px 0; }
+.entrada details { position: static; }
+.entrada details div, .entrada details p { position: static; }
+.qr { display: block; width: 220px; height: 220px; margin: 12px 0; border-radius: 8px; }
+code, .reservas { font: 16px/1.8 Consolas, ui-monospace, monospace; overflow-wrap: anywhere; }
+.reservas { list-style: none; padding: 12px 18px; columns: 2; background: var(--caixa); border: 1px solid var(--linha); border-radius: 10px; }
+.reservas li { margin: 0; }
+a.botao { display: inline-block; font-size: 14px; text-decoration: none; padding: 6px 12px; border-radius: 7px; background: #1d7a5a; border: 1px solid #1d7a5a; color: #fff; }
+.soltar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 14px 16px; background: var(--caixa); border: 1px dashed var(--fraco); border-radius: 10px; }
+.soltar small { flex: 1 1 100%; }
+.soltar.sobre { border-color: var(--verde); border-style: solid; }
+select { font: inherit; font-size: 14px; color: inherit; background: var(--fundo); border: 1px solid var(--linha); border-radius: 7px; padding: 6px 10px; max-width: 60vw; }
+#envios, #arquivos, #bloqueados { margin-top: 10px; }
 @media (max-width: 560px) { details div { right: auto; left: 0; } }

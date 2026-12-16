@@ -13,9 +13,16 @@
 <header><h1>Painel do Aizen</h1><p id="servidor" role="status"></p><button id="sair">Sair</button></header>
 <main>
   <section><h2>Computadores</h2><ul id="computadores" class="lista"><li>Carregando...</li></ul></section>
+  <section><h2>Arquivos</h2>
+    <div id="soltar" class="soltar"><label for="destino">Mandar para</label><select id="destino"></select>
+      <button id="escolher" class="principal">Escolher arquivos</button><input id="seletor" type="file" multiple hidden>
+      <small>Ou arraste para cá. Até 2 GB cada; o que não for entregue em 24 horas é apagado.</small></div>
+    <ul id="envios" class="lista" hidden></ul>
+    <ul id="arquivos" class="lista" hidden></ul></section>
   <section><h2>Builds</h2><ul id="builds" class="lista"><li>Carregando...</li></ul></section>
   <section><h2>Versão do Aizen</h2><p id="versao"></p></section>
   <section><h2>Backup</h2><p id="backup"></p></section>
+  <section><h2>Segurança</h2><p id="seguranca"></p><ul id="bloqueados" class="lista" hidden></ul><p><button id="trocar">Trocar de celular</button></p></section>
 </main>
 <p id="resposta" role="status" hidden></p>
 <script src="/estatico/painel.js"></script>

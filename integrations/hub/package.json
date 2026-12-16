@@ -15,6 +15,7 @@
     "ask-sdk-core": "^2.14.0",
     "ask-sdk-express-adapter": "^2.14.0",
     "express": "^4.21.2",
+    "qrcode-generator": "^1.4.4",
     "ws": "^8.18.0"
   }
 }
