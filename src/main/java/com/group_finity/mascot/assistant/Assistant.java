@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -65,7 +66,7 @@ public final class Assistant
             "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     private static final Pattern REMIND_IN = Pattern.compile(
             "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
@@ -85,6 +86,7 @@ public final class Assistant
     private final NotifyConfig config;
     private final Reminders reminders;
     private final Agenda agenda;
+    private final Sharing sharing;
     private ServerLink link;
     /** Connected to the server with the password typed (until then it asks again now and then). */
     private boolean connected;
@@ -106,12 +108,23 @@ public final class Assistant
      *
      * @param text     what the shimeji says now ("" = nothing; the answer comes later in a bubble)
      * @param followUp when not null, the shimeji asks text as a question and this gets the answer
+     * @param options  when not null, the buttons under the question; choice gets the one clicked
      */
-    record Reply( String text, Function<String, String> followUp )
+    record Reply( String text, Function<String, String> followUp, List<String> options, IntFunction<Reply> choice )
     {
+        Reply( final String text, final Function<String, String> followUp )
+        {
+            this( text, followUp, null, null );
+        }
+
         static Reply of( final String text )
         {
             return new Reply( text, null );
+        }
+
+        static Reply choose( final String question, final List<String> options, final IntFunction<Reply> choice )
+        {
+            return new Reply( question, null, List.copyOf( options ), choice );
         }
     }
 
@@ -123,6 +136,7 @@ public final class Assistant
         remoteAllowed.addAll( List.of( "conversa", "vibrar", "arquivo", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" ) );
         reminders = new Reminders( config.getDir( ) );
         agenda = new Agenda( config.getDir( ) );
+        sharing = new Sharing( config, this );
         link = newLink( "" ); // connected once the password is typed
 
         addBuiltInActions( );
@@ -200,7 +214,7 @@ public final class Assistant
         {
             final String configured = config.get( "computador." + name + ".fala", "" );
             final List<String> spoken = new ArrayList<>( );
-            final String forms = configured.isEmpty( ) ? "em %s|no %s|na %s|pro %s|pra %s|o %s|a %s|ao %s|à %s|do %s|da %s" : configured;
+            final String forms = configured.isEmpty( ) ? "em %s|no %s|na %s|pro %s|pra %s|o %s|a %s|ao %s|à %s|do %s|da %s|de %s" : configured;
             for( final String form : forms.split( "\\|" ) )
             {
                 if( !form.isBlank( ) )
@@ -858,6 +872,38 @@ public final class Assistant
         add( "builds", "diz qual build quebrou", List.of( "qual build quebrou", "quais builds quebraram", "como estão os builds", "tem build quebrado" ),
              args -> link.brokenBuilds( ) );
 
+        add( "recebidos", "abre a pasta dos arquivos recebidos",
+             List.of( "abre os arquivos recebidos", "mostra os arquivos recebidos", "arquivos recebidos", "abre a pasta dos arquivos" ),
+             args -> sharing.openReceived( ) );
+
+        add( "email_novo", "diz se tem email novo",
+             List.of( "tem email novo", "tenho email novo", "chegou algum email", "chegou email", "quais emails chegaram", "emails novos", "email" ),
+             args -> NotifyService.mailNews( ) );
+
+        add( "email_ler", "mostra o último email",
+             List.of( "mostra o último email", "abre o último email", "lê o último email", "último email" ), args -> NotifyService.showLastMail( ) );
+
+        add( "seguranca", "diz se alguém tentou entrar no painel",
+             List.of( "alguém tentou entrar no painel", "tentaram entrar no painel", "como está a segurança", "segurança do painel" ),
+             args -> link.panelSecurity( ) );
+
+        add( "versao", "diz a minha versão", List.of( "qual é a sua versão", "qual a sua versão", "versão" ), args -> Updater.describe( ) );
+
+        add( "remoto_parar", "fecha a tela para quem está vendo", List.of( "para de mostrar a tela", "fecha o acesso" ), args ->
+        {
+            final boolean seen = RemoteHost.isBeingSeen( );
+            RemoteHost.closeAll( );
+            return seen ? "Pronto, fechei: ninguém mais está vendo esta tela." : "Ninguém está vendo esta tela.";
+        } );
+
+        if( Platform.isWindows( ) )
+        {
+            add( "avisos_desligar", "para de avisar do WhatsApp",
+                 List.of( "para de avisar do whatsapp", "desliga o aviso do whatsapp", "desliga o aviso de mensagem" ), args -> announceWhatsApp( false ) );
+            add( "avisos_ligar", "avisa do WhatsApp", List.of( "avisa do whatsapp", "liga o aviso do whatsapp", "liga o aviso de mensagem" ),
+                 args -> announceWhatsApp( true ) );
+        }
+
         add( "aviso", "mostra um aviso do servidor (builds)", List.of( ), args ->
         {
             sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ) );
@@ -904,6 +950,12 @@ public final class Assistant
         actions.put( id, new AssistantAction( id, label, List.copyOf( phrases ), run ) );
     }
 
+    private static String announceWhatsApp( final boolean on )
+    {
+        NotifyService.setWhatsAppOn( on );
+        return on ? "Pronto, eu aviso quem falar com você no WhatsApp." : "Pronto, não aviso mais do WhatsApp.";
+    }
+
     private String openAnyDesk( )
     {
         final List<String> candidates = new ArrayList<>( );
@@ -944,23 +996,21 @@ public final class Assistant
 
     private String describeCommands( )
     {
-        final StringBuilder text = new StringBuilder( "Me chame de Aizen e diga:" );
-        for( final AssistantAction action : actions.values( ) )
+        final String where = peers.isEmpty( ) ? "em casa" : peers.get( 0 ).mainSpoken( );
+        final String to = "pro " + ( peers.isEmpty( ) ? "trabalho" : peers.get( 0 ).name( ) );
+        final StringBuilder text = new StringBuilder( "Fale (me chame de Aizen) ou digite. Por exemplo:" );
+        text.append( "\n• Seu dia: que horas são, o que eu tenho hoje, me lembra em 20 minutos, modo foco" );
+        text.append( "\n• Arquivos: manda um arquivo " ).append( to ).append( ", manda um print pro celular, manda o último arquivo, abre os arquivos recebidos" );
+        text.append( "\n• Outro computador: mostra a tela " ).append( where ).append( ", manda mensagem " ).append( to )
+            .append( ", liga o computador " ).append( where ).append( ", trava o computador " ).append( where );
+        text.append( "\n• Email: tem email novo, mostra o último email, responde o email, escreve um email" );
+        text.append( "\n• Servidor: como está o servidor, qual build quebrou, alguém tentou entrar no painel" );
+        text.append( "\n• Aqui: abre o acesso remoto, trava o computador, vem aqui, para de escutar" );
+        for( final String open : customOpens.keySet( ) )
         {
-            if( !action.phrases( ).isEmpty( ) && !action.id( ).equals( "ligar" ) )
-            {
-                text.append( "\n• " ).append( action.phrases( ).get( 0 ) ).append( " — " ).append( action.label( ) );
-            }
+            text.append( "\n• " ).append( actions.get( open ).phrases( ).get( 0 ) );
         }
-        text.append( "\n• me lembra em 20 minutos — e eu pergunto do quê" );
-        text.append( "\n• modo foco — guardo os avisos por 50 minutos" );
-        if( !peers.isEmpty( ) )
-        {
-            final String spoken = peers.get( 0 ).mainSpoken( );
-            text.append( "\n• manda mensagem " ).append( spoken ).append( " — e eu pergunto o quê" );
-            text.append( "\n• liga o computador " ).append( spoken ).append( " — pelo servidor" );
-            text.append( "\nNo fim de um comando, diga " ).append( spoken ).append( " para o outro computador fazer." );
-        }
+        text.append( "\nE pode soltar um arquivo em cima de mim que eu mando." );
         return text.toString( );
     }
 
@@ -988,6 +1038,8 @@ public final class Assistant
                 }
             }
         }
+        phrases.addAll( sharing.spokenPhrases( peers ) );
+        phrases.addAll( List.of( "responde o email", "responde o último email", "escreve um email" ) );
         for( final String number : PortugueseNumbers.SPOKEN_MINUTES )
         {
             phrases.add( "me lembra em " + number + ( number.equals( "um" ) ? " minuto" : " minutos" ) );
@@ -1018,9 +1070,17 @@ public final class Assistant
     Reply request( final String text )
     {
         final String original = text == null ? "" : text.strip( );
-        String request = normalize( original );
+        String request = normalize( original ).replace( "e mail", "email" );
 
-        final Reply special = parametrized( original, request );
+        Reply special = parametrized( original, normalize( original ) );
+        if( special == null )
+        {
+            special = mailRequest( original, request );
+        }
+        if( special == null )
+        {
+            special = sharing.request( request, peers );
+        }
         if( special != null )
         {
             return special;
@@ -1068,6 +1128,30 @@ public final class Assistant
             return Reply.of( "Pedindo pro servidor ligar o computador " + peer.name( ) + "..." );
         }
         return Reply.of( sendToPeer( peer, action.id( ), null ) );
+    }
+
+    /** "responde o email: obrigado", "escreve um email para ana@exemplo.com: oi". */
+    private static Reply mailRequest( final String original, final String request )
+    {
+        final int colon = original.indexOf( ':' );
+        final String text = colon < 0 ? "" : original.substring( colon + 1 ).strip( );
+        final String asked = colon < 0 ? request : normalize( original.substring( 0, colon ) ).replace( "e mail", "email" );
+        if( asked.matches( "(?:responde|responda|responder)(?: (?:a )?(?:o|esse|este|ao))?(?: ultimo)? email" ) )
+        {
+            return text.isEmpty( ) ? new Reply( "O que eu respondo?", Assistant::answerMail ) : Reply.of( answerMail( text ) );
+        }
+        if( asked.matches( "(?:escreve|escreva|escrever|manda|mandar|novo)(?: um)?(?: novo)? email(?: .*)?" ) )
+        {
+            final Matcher address = Pattern.compile( "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+" ).matcher( original );
+            return Reply.of( NotifyService.writeMail( address.find( ) ? address.group( ) : "", text ) );
+        }
+        return null;
+    }
+
+    private static String answerMail( final String text )
+    {
+        CompletableFuture.supplyAsync( ( ) -> NotifyService.answerMail( text.strip( ) ) ).thenAccept( answer -> say( answer, null ) );
+        return "Abrindo a resposta...";
     }
 
     /** Requests with a value in them: reminders, focus mode, messages. */
@@ -1365,31 +1449,14 @@ public final class Assistant
         }
     }
 
-    /** Menu: see and control another computer, in the browser. */
+    /** See and control another computer, in a window of this Aizen. */
     static void openRemoteScreen( final String computer )
     {
         final Assistant assistant = get( );
-        if( assistant == null )
+        if( assistant != null )
         {
-            return;
+            RemoteViewer.open( computer, ( ) -> assistant.link.remotePage( computer ) );
         }
-        CompletableFuture.supplyAsync( ( ) -> assistant.link.remotePage( computer ) ).thenAccept( page ->
-        {
-            if( !page.startsWith( "http" ) )
-            {
-                say( "Computador " + computer + ":", page );
-                return;
-            }
-            try
-            {
-                Desktop.getDesktop( ).browse( URI.create( page ) );
-            }
-            catch( final IOException | RuntimeException e )
-            {
-                log.log( Level.WARNING, "Could not open the browser", e );
-                say( "Não consegui abrir o navegador.", null );
-            }
-        } );
     }
 
     // ---------------------------------------------------------------- Claude of this computer, from another one
@@ -1530,6 +1597,10 @@ public final class Assistant
             {
                 say( "Não consegui fazer isso.", null );
             }
+            else if( reply.options( ) != null || reply.followUp( ) != null )
+            {
+                assistant.present( reply );
+            }
             else if( !reply.text( ).isEmpty( ) )
             {
                 say( reply.text( ), null );
@@ -1609,10 +1680,63 @@ public final class Assistant
         chat.ask( "O que você quer?", false, "", answer -> answerTyped( answer.isBlank( ) ? null : request( answer ) ) );
     }
 
+    /** Asks something with buttons or a field, in the bubble that is open or in a new one. */
+    private void present( final Reply reply )
+    {
+        if( chat == null )
+        {
+            openChat( null, false );
+        }
+        if( chat == null )
+        {
+            say( reply.text( ), null ); // no shimeji on the screen to ask
+            return;
+        }
+        answerTyped( reply );
+    }
+
+    /** Files dropped on a shimeji: it asks to whom they go. Swing thread. */
+    public static void filesDropped( final Mascot mascot, final List<File> files )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null || files.isEmpty( ) || assistant.chat != null || LockService.isBusy( ) )
+        {
+            return;
+        }
+        assistant.openChat( mascot, false );
+        if( assistant.chat != null )
+        {
+            assistant.answerTyped( Sharing.dropped( files, assistant.peers ) );
+        }
+    }
+
     private void answerTyped( final Reply reply )
     {
         if( chat == null )
         {
+            return;
+        }
+        if( reply != null && reply.options( ) != null )
+        {
+            final int seq = ++promptSeq;
+            final ChatWindow asked = chat;
+            chat.choose( reply.text( ), reply.options( ), choice ->
+            {
+                if( chat == asked && promptSeq == seq )
+                {
+                    promptSeq++;
+                    answerTyped( reply.choice( ).apply( choice ) );
+                }
+            } );
+            final Timer noAnswer = new Timer( 60_000, e ->
+            {
+                if( chat == asked && promptSeq == seq )
+                {
+                    closeChat( ); // nobody is here: the shimeji walks again
+                }
+            } );
+            noAnswer.setRepeats( false );
+            noAnswer.start( );
             return;
         }
         if( reply != null && reply.followUp( ) != null )
@@ -1633,7 +1757,7 @@ public final class Assistant
         timer.start( );
     }
 
-    private void closeChat( )
+    void closeChat( )
     {
         if( chat != null )
         {
@@ -1716,6 +1840,10 @@ public final class Assistant
             if( reply == null )
             {
                 say( "Não entendi.", "Você disse: " + text );
+            }
+            else if( reply.options( ) != null )
+            {
+                present( reply );
             }
             else if( reply.followUp( ) != null )
             {

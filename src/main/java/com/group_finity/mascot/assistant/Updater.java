@@ -118,6 +118,18 @@ final class Updater
         return false;
     }
 
+    /** The version, as the shimeji says it. */
+    static String describe( )
+    {
+        if( currentBuild( ).equals( "0" ) )
+        {
+            return "Estou rodando direto do projeto, sem versão.";
+        }
+        final java.time.ZonedDateTime made = java.time.LocalDateTime.parse( currentBuild( ), java.time.format.DateTimeFormatter.ofPattern( "yyyyMMddHHmmss" ) )
+                .atZone( java.time.ZoneOffset.UTC ).withZoneSameInstant( java.time.ZoneId.systemDefault( ) );
+        return "A minha versão é de " + made.format( java.time.format.DateTimeFormatter.ofPattern( "dd/MM/yyyy 'às' HH:mm" ) ) + ". Eu me atualizo sozinho.";
+    }
+
     static String payload( final String number, final String sha256 )
     {
         return "aizen-update\n" + number + "\n" + sha256;

@@ -56,7 +56,7 @@ function qrSvg(text) {
 const page = (name, values) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8').replace(/%([A-Z]+)%/g, (all, key) => values[key] ?? '');
 
 exports.mount = (app, {
-  files, announce,
+  files, announce, requireToken,
   devices, isOnline, kick, saveDevices, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
 }) => {
   const password = loadPanelPassword(dataDir);
@@ -95,7 +95,7 @@ exports.mount = (app, {
   function secure(res) {
     return res.set({
       'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
     });
   }
 
@@ -223,6 +223,9 @@ exports.mount = (app, {
       acessos: remote.watched(),
     });
   });
+
+  // "Alguém tentou entrar no painel?", asked to an Aizen
+  app.get('/seguranca', requireToken, (_req, res) => res.json({ ok: true, resposta: guard.summary() }));
 
   app.get('/painel/api/servidor', requirePanel, async (_req, res) => res.json({ resposta: await serverStatus() }));
 

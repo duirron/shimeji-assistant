@@ -100,6 +100,19 @@ exports.create = (dataDir, { warn = () => {}, now = Date.now } = {}) => {
       list.clear();
       save();
     },
+    /** For the Aizens: who got it wrong lately (whoever got in afterwards is not here). */
+    summary() {
+      const wrong = [...list].filter(([, e]) => now() - e.ultimo < FORGET_MS).sort((a, b) => b[1].ultimo - a[1].ultimo);
+      const blocked = [...list.values()].filter((e) => e.bloqueado).length;
+      const end = blocked ? ` ${blocked === 1 ? '1 endereço está bloqueado' : `${blocked} endereços estão bloqueados`}.` : '';
+      if (!wrong.length) return `Ninguém errou a senha do painel nos últimos 7 dias.${end}`;
+      const minutes = Math.round((now() - wrong[0][1].ultimo) / 60000); // no date: each computer may be in another time zone
+      const some = (n, one, many) => `há ${n} ${n === 1 ? one : many}`;
+      const when = minutes < 1 ? 'agora há pouco' : minutes < 60 ? some(minutes, 'minuto', 'minutos')
+        : minutes < 48 * 60 ? some(Math.round(minutes / 60), 'hora', 'horas') : some(Math.round(minutes / 1440), 'dia', 'dias');
+      const who = wrong.length === 1 ? 'Sim: 1 endereço errou' : `Sim: ${wrong.length} endereços erraram`;
+      return `${who} a senha do painel nos últimos 7 dias. O mais recente foi ${wrong[0][0]}, ${when}.${end}`;
+    },
     list: () => [...list].filter(([, e]) => e.bloqueado || e.ate > now()).map(([endereco, e]) => ({ endereco, ate: e.bloqueado ? 0 : e.ate, ultimo: e.ultimo })),
   };
 };

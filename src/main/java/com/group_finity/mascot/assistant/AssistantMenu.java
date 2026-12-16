@@ -57,6 +57,16 @@ public final class AssistantMenu
         item( menu, "Como está o servidor?", say( "como está o servidor" ) );
         item( menu, "Qual build quebrou?", say( "qual build quebrou" ) );
         item( menu, "Vem aqui", say( "vem aqui" ) );
+        if( Assistant.hasServer( ) )
+        {
+            menu.addSeparator( );
+            item( menu, "Ver outra tela...", say( "mostra a tela" ) );
+            item( menu, "Mandar arquivo...", say( "manda um arquivo" ) );
+            item( menu, "Mandar um print desta tela...", say( "manda um print" ) );
+            item( menu, "Arquivos recebidos", say( "abre os arquivos recebidos" ) );
+            item( menu, "Alguém tentou entrar no painel?", say( "alguém tentou entrar no painel" ) );
+            menu.addSeparator( );
+        }
         for( final Map.Entry<String, String> open : Assistant.customOpens( ).entrySet( ) )
         {
             item( menu, "Abrir " + open.getValue( ), say( open.getKey( ) ) );
@@ -75,6 +85,7 @@ public final class AssistantMenu
             whatsapp.setToolTipText( "Diz quem falou com você, mesmo com o WhatsApp minimizado, no lugar do aviso do Windows" );
             whatsapp.addItemListener( event -> NotifyService.setWhatsAppOn( whatsapp.isSelected( ) ) );
             menu.add( whatsapp );
+            item( menu, "Tem email novo?", say( "tem email novo" ) );
             item( menu, "Configurar e-mail...", NotifyService::setupMail );
             if( NotifyService.canSendMail( ) )
             {
@@ -116,7 +127,7 @@ public final class AssistantMenu
             item( computer, "Vibrar (chamar atenção)", ( ) -> Assistant.nudge( peer.name( ) ) );
             item( computer, "Chamar", say( "chama " + where ) );
             computer.addSeparator( );
-            item( computer, "Acessar a tela de lá...", ( ) -> Assistant.openRemoteScreen( peer.name( ) ) );
+            item( computer, "Ver e controlar a tela de lá...", ( ) -> Assistant.openRemoteScreen( peer.name( ) ) );
             item( computer, "Ver e responder o Claude de lá...", ( ) -> Assistant.openClaude( peer.name( ) ) );
             computer.addSeparator( );
             item( computer, "Como está?", say( "como está o computador " + where ) );

@@ -40,6 +40,34 @@ Diga o nome antes ("Aizen, ...") ou digite em **Pedir algo...**:
 - "como está o computador em casa"
 - "liga o computador em casa" (pelo servidor, se ele estiver desligado)
 
+**Ver a outra tela:**
+
+- "mostra a tela do trabalho", "acessa o trabalho", "abre a área de trabalho da casa"
+- "mostra a tela" (com mais de um computador, ele pergunta qual)
+
+Abre numa janela do próprio Aizen, com mouse e teclado. Veja [acesso-remoto.md](acesso-remoto.md).
+
+**Arquivos:**
+
+- "manda um arquivo pro trabalho" (ele abre a escolha do arquivo)
+- "manda o último arquivo pro trabalho" (o mais novo da pasta Downloads; ele diz qual é e pergunta antes)
+- "manda um print pro celular" (a tela onde está o mouse; chega no painel)
+- "abre os arquivos recebidos"
+- **Solte um arquivo em cima dele**: ele pergunta para quem mandar.
+
+Sem dizer para quem, ele pergunta com botões.
+
+**Email** (configure em botão direito > Assistente > Configurar e-mail):
+
+- "tem email novo": quantos não lidos e os mais novos
+- "mostra o último email"
+- "responde o email" (ele pergunta o quê) ou, digitando, "responde o email: pode ser às 15h"
+- "escreve um email" ou "escreve um email para ana@exemplo.com: oi"
+
+Ele deixa o email escrito numa janela. Quem clica em **Enviar** é você.
+
+**Outros:** "alguém tentou entrar no painel", "qual build quebrou", "qual é a sua versão", "para de mostrar a tela" (fecha para quem estiver vendo a sua), "liga o aviso de mensagem" e "desliga o aviso de mensagem" (WhatsApp).
+
 **Mensagens:**
 
 - "manda mensagem pro luiz" (ele pergunta o quê)

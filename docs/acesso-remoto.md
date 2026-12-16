@@ -5,7 +5,7 @@
 1. No computador que vai ser acessado, uma vez só: botão direito no Aizen > **Assistente > Deixar acessar este computador**. Vem desligado.
 2. Abra a tela de um destes jeitos:
    - Pelo painel do servidor (`https://<seu hub>/painel`), no botão **Ver a tela**. Funciona de qualquer navegador, sem ter o Aizen.
-   - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Acessar a tela de lá**. Abre no navegador.
+   - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Ver e controlar a tela de lá...**, ou peça: "mostra a tela do trabalho". Abre numa janela do Aizen. Nela, a tecla Windows e o Alt+Tab vão para o outro computador só em **Tela cheia** (para sair, leve o mouse ao topo da tela). Arrastar um arquivo para a janela, ou copiar aqui e apertar Ctrl+V nela, manda o arquivo.
 
 Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto de um lado para o outro. Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
 

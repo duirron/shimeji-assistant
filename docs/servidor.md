@@ -89,7 +89,7 @@ Na primeira entrada, o painel mostra um QR code para o aplicativo autenticador d
 
 ## Mandar arquivos
 
-- **De um computador para outro:** botão direito no Aizen > Outros computadores > nome > **Mandar arquivo...**, ou arraste o arquivo para a conversa.
+- **De um computador para outro:** botão direito no Aizen > Outros computadores > nome > **Mandar arquivo...**, ou arraste o arquivo para a conversa. Também dá para soltar o arquivo em cima do Aizen, ou pedir: "manda um arquivo pro trabalho".
 - **Do painel (também no celular):** em **Arquivos**, escolha o computador e os arquivos.
 - **Do computador para o celular:** Outros computadores > **Mandar arquivo para o painel (celular)...**, e depois **Baixar** no painel.
 

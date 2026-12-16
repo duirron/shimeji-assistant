@@ -1,5 +1,9 @@
 === Unreleased ===
 
+- New: the Aizen does it when asked, by voice or typing: "mostra a tela do trabalho", "manda um arquivo pro trabalho", "manda um print pro celular", "manda o último arquivo", "abre os arquivos recebidos", "tem email novo", "mostra o último email", "responde o email", "escreve um email", "alguém tentou entrar no painel", "qual é a sua versão". Without saying to whom, it asks with buttons.
+- New: files dropped on the mascot: it asks to whom to send them.
+- New: the other computer's screen opens in a window of the Aizen, no longer in the browser, with the Windows key and Alt+Tab in full screen.
+- New: the panel has a new look: each computer is a monitor on a desk, with its Aizen on top (asleep when it is off). Click him to call attention there. Font: Zen Maru Gothic (OFL).
 - New: remote access (docs/acesso-remoto.md). See and control another computer from the server's panel or from another Aizen, in the browser: mouse, wheel, keyboard, clipboard text, monitors, full screen. One WebSocket through the hub, only the parts of the screen that changed. Off until "Deixar acessar este computador" is switched on in that computer.
 - New: automatic updates. publicar.cmd signs a version (Ed25519) and sends it to the hub; every Aizen checks the signature, installs it and goes back to the previous one if it does not open.
 - New: panel of the hub redone: screen of each computer, messages, lock, wake up, builds with the reason of the failure, published version.

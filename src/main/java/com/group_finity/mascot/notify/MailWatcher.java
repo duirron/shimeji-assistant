@@ -1,11 +1,9 @@
 package com.group_finity.mascot.notify;
 
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -15,7 +13,6 @@ import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
-import jakarta.mail.internet.InternetAddress;
 
 /**
  * Announces the new e-mails of an account, read directly from its server (IMAP), with no
@@ -25,8 +22,6 @@ import jakarta.mail.internet.InternetAddress;
 final class MailWatcher
 {
     private static final Logger log = Logger.getLogger( MailWatcher.class.getName( ) );
-
-    private static final int MAX_TEXT = 60_000;
 
     private final NotifyConfig config;
     private final MailServer server;
@@ -135,40 +130,9 @@ final class MailWatcher
 
     private void announce( final Message message ) throws MessagingException
     {
-        final String from = sender( message );
-        final String subject = message.getSubject( ) == null ? "" : message.getSubject( );
-        final String when = message.getReceivedDate( ) == null ? "" : new SimpleDateFormat( "dd/MM/yyyy HH:mm" ).format( message.getReceivedDate( ) );
-        String text;
-        try
-        {
-            text = text( message );
-        }
-        catch( final IOException | MessagingException | RuntimeException e )
-        {
-            log.log( Level.INFO, "Could not read the text of an e-mail: {0}", e.toString( ) );
-            text = "(não consegui ler o texto deste e-mail)";
-        }
-        final String body = text.length( ) > MAX_TEXT ? text.substring( 0, MAX_TEXT ) + "\n[...]" : text;
-        final Address[ ] answerTo = message.getReplyTo( );
-        final String[ ] id = message.getHeader( "Message-ID" );
-        final MailCompose.Original original = new MailCompose.Original( answerTo == null || answerTo.length == 0 ? "" : InternetAddress.toUnicodeString( answerTo ),
-                                                                        subject, id == null ? "" : id[ 0 ], body );
-        center.post( new Notification( "email", "Email novo de " + from, ( subject.isEmpty( ) ? "(sem assunto)" : subject ) + "\n(clique para ver mais)",
-                                       ( ) -> MailWindow.show( from, subject, when, body, null, !MailCompose.isReady( config ) ? null : ( ) -> MailCompose.open( config, original ) ), 0 ) );
-    }
-
-    private static String sender( final Message message ) throws MessagingException
-    {
-        final Address[ ] from = message.getFrom( );
-        if( from == null || from.length == 0 )
-        {
-            return "remetente desconhecido";
-        }
-        if( from[ 0 ] instanceof final InternetAddress address )
-        {
-            return address.getPersonal( ) == null ? address.getAddress( ) : address.getPersonal( ) + " (" + address.getAddress( ) + ")";
-        }
-        return from[ 0 ].toString( );
+        final MailBox.Mail mail = MailBox.read( message );
+        MailBox.remember( mail );
+        center.post( new Notification( "email", "Email novo de " + mail.from( ), mail.title( ) + "\n(clique para ver mais)", ( ) -> mail.show( config ), 0 ) );
     }
 
     /** The text of an e-mail: its plain version, or the HTML one without the tags. */

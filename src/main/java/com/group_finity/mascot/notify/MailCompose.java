@@ -57,7 +57,23 @@ final class MailCompose extends JFrame
     /** @param original the e-mail to answer, or null for a new one */
     static void open( final NotifyConfig config, final Original original )
     {
-        SwingUtilities.invokeLater( ( ) -> new MailCompose( config, original ).setVisible( true ) );
+        open( config, original, "", "" );
+    }
+
+    /** With what was asked to the shimeji already written. It is only sent by the button. */
+    static void open( final NotifyConfig config, final Original original, final String to, final String text )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final MailCompose window = new MailCompose( config, original );
+            if( !to.isEmpty( ) )
+            {
+                window.to.setText( to );
+            }
+            window.body.insert( text, 0 );
+            window.setVisible( true );
+            window.toFront( );
+        } );
     }
 
     private MailCompose( final NotifyConfig config, final Original original )

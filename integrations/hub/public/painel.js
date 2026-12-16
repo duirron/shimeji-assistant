@@ -52,44 +52,83 @@ async function see(nome) {
   tab.location.href = address;
 }
 
-async function ask(nome, acao, texto) {
+async function request(nome, acao, texto) {
   toast('Pedindo...');
   toast(`${nome}: ${(await api('api/pedir', { nome, acao, texto })).resposta}`);
 }
 
 async function manage(nome, acao, question) {
-  if (question && !confirm(question)) return;
+  if (question && !await ask(question)) return;
   await api('api/acao', { nome, acao });
   load();
 }
+
+/** A question in the page: what was written (with "campo") or true; null when given up. */
+function ask({ titulo, texto, campo, botao, perigo }) {
+  const box = $('dialogo');
+  const [title, text, field, yes] = ['h2', 'p', 'input', 'button.principal'].map((s) => box.querySelector(s));
+  title.textContent = titulo;
+  text.textContent = texto || '';
+  text.hidden = !texto;
+  field.hidden = !campo;
+  field.required = Boolean(campo);
+  field.value = '';
+  field.setAttribute('aria-label', titulo);
+  yes.textContent = botao;
+  yes.classList.toggle('perigo', Boolean(perigo));
+  box.returnValue = '';
+  box.showModal();
+  (campo ? field : yes).focus();
+  return new Promise((done) => {
+    box.onclose = () => done(box.returnValue !== 'sim' ? null : campo ? field.value.trim() : true);
+  });
+}
+// Enter in the field answers; without this it would press the first button, which gives up
+$('dialogo').querySelector('input').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  $('dialogo').querySelector('button.principal').click();
+});
 
 function versionText(c, newest) {
   if (!c.versao) return 'Versão antiga, sem atualização automática';
   return newest && c.versao < newest ? `Versão de ${version(c.versao)}, falta atualizar` : 'Na última versão';
 }
 
+/** A monitor on the desk, with the Aizen of that computer on top of it. */
 function computer(c, newest, watching) {
   const off = !c.ligado;
-  const state = c.desativado ? element('span', { class: 'estado erro' }, 'desativado')
-    : element('span', { class: `estado ${c.ligado ? 'ligado' : ''}` }, c.ligado ? 'ligado' : 'desligado');
+  const state = c.desativado ? 'desativado' : off ? 'desligado' : watching.length ? 'visto' : 'ligado';
+  const words = { desativado: 'Desativado', desligado: 'Desligado', ligado: 'Ligado', visto: `Com a tela aberta por ${watching.map((w) => w.por).join(', ')}` };
   const item = (text, attributes, action) => element('button', { ...attributes, onclick: action }, text);
+  const aizen = element('button', { class: 'aizen', disabled: off, title: off ? false : `Chamar a atenção de ${c.nome}`, 'aria-label': off ? `Aizen de ${c.nome}, dormindo` : `Chamar a atenção de ${c.nome}`,
+    onclick: () => {
+      aizen.classList.add('tremendo');
+      aizen.onanimationend = () => aizen.classList.remove('tremendo');
+      request(c.nome, 'vibrar');
+    } });
   const menu = element('details', {}, element('summary', {}, 'Mais'), element('div', {},
-    item('Como está?', { disabled: off }, () => ask(c.nome, 'status')),
-    item('Mandar mensagem', { disabled: off }, () => {
-      const texto = prompt(`Mensagem para ${c.nome}:`);
-      if (texto) ask(c.nome, 'mensagem', texto);
+    item('Mandar mensagem', { disabled: off }, async () => {
+      const texto = await ask({ titulo: `Mensagem para ${c.nome}`, campo: true, botao: 'Mandar' });
+      if (texto) request(c.nome, 'mensagem', texto);
     }),
-    item('Chamar atenção', { disabled: off }, () => ask(c.nome, 'vibrar')),
-    item('Travar', { disabled: off }, () => confirm(`Travar ${c.nome}? Daqui não dá para destravar.`) && ask(c.nome, 'travar')),
+    item('Como está?', { disabled: off }, () => request(c.nome, 'status')),
+    item('Travar', { disabled: off }, async () => {
+      if (await ask({ titulo: `Travar ${c.nome}?`, texto: 'Para destravar, alguém precisa digitar a senha do Windows lá. Daqui não dá.', botao: 'Travar' })) request(c.nome, 'travar');
+    }),
+    element('hr', {}),
     c.desativado ? item('Reativar', {}, () => manage(c.nome, 'reativar'))
-      : item('Desativar', { class: 'perigo' }, () => manage(c.nome, 'desativar', `Desativar ${c.nome}? Ele perde o acesso na hora.`)),
-    item('Remover', { class: 'perigo' }, () => manage(c.nome, 'remover', `Remover ${c.nome}? Para voltar, ele terá que entrar de novo com a senha.`))));
-  return element('li', {},
-    element('div', { class: 'quem' }, element('strong', {}, c.nome), state,
-      element('small', {}, `${versionText(c, newest)}. Último contato: ${when(c.ultimoContato)}.`),
-      ...watching.map((w) => element('small', {}, `Tela aberta por ${w.por}`))),
-    off && !c.desativado && c.mac && item('Ligar', {}, () => ask(c.nome, 'ligar')),
-    item('Ver a tela', { class: 'principal', disabled: off }, () => see(c.nome)), menu);
+      : item('Desativar', { class: 'perigo' }, () => manage(c.nome, 'desativar', { titulo: `Desativar ${c.nome}?`, texto: 'Ele perde o acesso na hora. Dá para reativar depois.', botao: 'Desativar', perigo: true })),
+    item('Remover', { class: 'perigo' }, () => manage(c.nome, 'remover', { titulo: `Remover ${c.nome}?`, texto: 'Para voltar, ele terá que entrar de novo com a senha.', botao: 'Remover', perigo: true }))));
+  return element('li', { class: `pc ${state}` }, aizen,
+    element('div', { class: 'tela' },
+      element('strong', {}, c.nome), element('span', { class: 'situacao' }, words[state]),
+      element('small', {}, off ? (c.ultimoContato ? `Visto por último em ${when(c.ultimoContato)}` : 'Ainda não conectou') : versionText(c, newest)),
+      element('div', { class: 'acoes' },
+        off && !c.desativado && c.mac ? item('Ligar', { class: 'principal' }, () => request(c.nome, 'ligar'))
+          : !off && item('Ver a tela', { class: 'principal' }, () => see(c.nome)),
+        menu)),
+    element('div', { class: 'pe' }));
 }
 
 // ---- files
@@ -100,39 +139,55 @@ let sending = Promise.resolve();
 function send(list, para) {
   if (!para) return toast('Nenhum computador para receber.');
   for (const file of list) {
-    const text = element('small', {}, 'na fila');
-    let request = null;
+    const text = element('small', {}, 'Na fila');
+    const bar = element('progress', { max: 100, value: 0 });
+    let upload = null;
     let cancelled = false;
-    const line = element('li', {}, element('div', { class: 'quem' }, element('strong', {}, file.name), text),
-      element('button', { onclick: () => { cancelled = true; request?.abort(); line.remove(); } }, 'Cancelar'));
+    const line = element('li', {}, element('div', { class: 'quem' }, element('strong', {}, file.name), text, bar),
+      element('button', { onclick: () => { cancelled = true; upload?.abort(); line.remove(); } }, 'Cancelar'));
     $('envios').append(line);
     $('envios').hidden = false;
     sending = sending.then(() => cancelled || new Promise((done) => {
-      request = new XMLHttpRequest();
-      request.open('POST', `/painel/api/arquivo?para=${encodeURIComponent(para)}&nome=${encodeURIComponent(file.name)}`);
-      request.setRequestHeader('X-CSRF', csrf);
-      request.setRequestHeader('Content-Type', 'application/octet-stream');
-      request.upload.onprogress = (e) => { text.textContent = `para ${para}: ${Math.floor((e.loaded / Math.max(1, e.total)) * 100)}% de ${size(file.size)}`; };
-      request.onloadend = () => {
+      upload = new XMLHttpRequest();
+      upload.open('POST', `/painel/api/arquivo?para=${encodeURIComponent(para)}&nome=${encodeURIComponent(file.name)}`);
+      upload.setRequestHeader('X-CSRF', csrf);
+      upload.setRequestHeader('Content-Type', 'application/octet-stream');
+      upload.upload.onprogress = (e) => {
+        bar.value = Math.floor((e.loaded / Math.max(1, e.total)) * 100);
+        text.textContent = `Para ${para}: ${bar.value}% de ${size(file.size)}`;
+      };
+      upload.onloadend = () => {
         line.remove();
         if (!cancelled) {
           let reply = 'Não consegui enviar. O arquivo pode ser grande demais ou a internet caiu.';
-          try { reply = JSON.parse(request.responseText).resposta || reply; } catch { /* no answer */ }
+          try { reply = JSON.parse(upload.responseText).resposta || reply; } catch { /* no answer */ }
           toast(`${file.name}: ${reply}`);
         }
         $('envios').hidden = !$('envios').children.length;
         load().catch(() => {});
         done();
       };
-      request.send(file);
+      upload.send(file);
     }));
   }
 }
 
+const KINDS = {
+  imagem: 'png jpg jpeg gif webp bmp svg heic mp4 mov avi mkv mp3 wav', texto: 'pdf doc docx xls xlsx csv txt ppt pptx odt md',
+  programa: 'exe msi bat cmd apk jar', pacote: 'zip rar 7z gz tar iso',
+};
+
+/** A little sheet with the ending of the name, in the colour of its kind. */
+function badge(name) {
+  const ending = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] || '').toLowerCase();
+  const kind = Object.keys(KINDS).find((k) => KINDS[k].split(' ').includes(ending)) || '';
+  return element('span', { class: `tipo ${kind}`, 'aria-hidden': 'true' }, ending.toUpperCase());
+}
+
 function fileRow(f) {
   const here = f.para === 'painel';
-  return element('li', {}, element('div', { class: 'quem' }, element('strong', {}, f.nome),
-    element('small', {}, `${size(f.tamanho)}, de ${f.de}, ${when(f.quando)}${here ? '' : `. Esperando ${f.para} receber.`}`)),
+  return element('li', {}, badge(f.nome), element('div', { class: 'quem' }, element('strong', {}, f.nome),
+    element('small', {}, `${size(f.tamanho)}, ${here ? `de ${f.de}` : `esperando ${f.para} receber`}, ${when(f.quando)}`)),
   here && element('a', { class: 'botao principal', href: `/painel/arquivo/${encodeURIComponent(f.id)}` }, 'Baixar'),
   element('button', { class: 'perigo', onclick: async () => { await api('api/arquivo/apagar', { id: f.id }); load(); } }, 'Apagar'));
 }
@@ -150,34 +205,39 @@ $('soltar').addEventListener('drop', (e) => {
 });
 
 $('trocar').onclick = async () => {
-  const codigo = prompt('Para trocar de celular, digite o código de agora (ou um de reserva):');
+  const codigo = await ask({ titulo: 'Trocar de celular', texto: 'Digite o código do celular de agora, ou um de reserva.', campo: true, botao: 'Trocar' });
   if (!codigo) return;
   const reply = await api('api/2fa', { codigo });
   if (reply.ok) location.reload();
   else toast(reply.resposta);
 };
 
-const STATES = { rodando: 'atualizando', finished: 'no ar', failed: 'falhou' };
+const STATES = { rodando: 'Atualizando', finished: 'No ar', failed: 'Falhou' };
+const FEW_BUILDS = 5;
+let allBuilds = false;
 
 function build(b) {
-  const took = b.fim ? `, ${Math.max(1, Math.round((b.fim - b.inicio) / 60000))} min` : '';
-  return element('li', {}, element('div', { class: 'quem' }, element('strong', {}, b.nome),
-    element('span', { class: `estado ${b.situacao}` }, STATES[b.situacao] || b.situacao),
-    element('small', {}, `${when(b.inicio)}${took}`), b.motivo && element('small', { class: 'erro' }, b.motivo)));
+  const took = b.fim ? `, levou ${Math.max(1, Math.round((b.fim - b.inicio) / 60000))} min` : '';
+  return element('li', { class: `build ${b.situacao}` }, element('span', { class: 'sinal' }), element('div', { class: 'quem' }, element('strong', {}, b.nome),
+    element('small', {}, element('span', { class: 'resultado' }, STATES[b.situacao] || b.situacao), `, ${when(b.inicio)}${took}`),
+    b.motivo && element('small', { class: 'erro' }, b.motivo)));
 }
+$('mais').onclick = () => { allBuilds = !allBuilds; shown = ''; load(); };
 
 let shown = '';
 async function load() {
   const all = await api('api/tudo');
   const text = JSON.stringify(all);
-  if (text === shown || document.querySelector('details[open]') || document.activeElement === $('destino')) return; // an open menu stays open
+  if (text === shown || document.querySelector('details[open], .tremendo') || document.activeElement === $('destino')) return; // an open menu stays open
   shown = text;
   const only = (message) => [element('li', {}, message)];
   $('computadores').replaceChildren(...(all.computadores.length
     ? all.computadores.map((c) => computer(c, all.versao?.numero, all.acessos.filter((a) => a.computador === c.nome)))
-    : only('Nenhum computador ainda. Abra o Aizen em um deles e use "Conectar ao servidor".')));
+    : [element('li', { class: 'vazio' }, 'Nenhum computador ainda. Em um deles, clique no Aizen com o botão direito e escolha "Conectar ao servidor".')]));
   if (!all.coolify) $('builds').replaceChildren(...only('Para ver os builds, preencha COOLIFY_URL e COOLIFY_TOKEN nas variáveis do hub, no Coolify.'));
-  else $('builds').replaceChildren(...(all.builds.length ? all.builds.map(build) : only('Nenhum build desde que o servidor começou a olhar.')));
+  else $('builds').replaceChildren(...(all.builds.length ? all.builds.slice(0, allBuilds ? undefined : FEW_BUILDS).map(build) : only('Nenhum build desde que o servidor começou a olhar.')));
+  $('mais').hidden = !all.coolify || all.builds.length <= FEW_BUILDS;
+  $('mais').textContent = allBuilds ? 'Mostrar menos' : 'Mostrar todos';
   $('versao').textContent = all.versao
     ? `Publicada em ${when(all.versao.publicada)}${all.versao.notas ? `: ${all.versao.notas}` : ''}. Os Aizens instalam sozinhos.`
     : 'Nenhuma versão publicada. No computador onde o Aizen é feito, rode publicar.cmd.';
@@ -199,7 +259,7 @@ async function load() {
 
 document.addEventListener('click', (event) => {
   for (const menu of document.querySelectorAll('details[open]')) {
-    if (!menu.contains(event.target) || event.target.closest('details div button')) menu.open = false;
+    if (!menu.contains(event.target) || event.target.closest('details > div button')) menu.open = false;
   }
 });
 $('sair').onclick = async () => { await api('sair', {}); location.reload(); };

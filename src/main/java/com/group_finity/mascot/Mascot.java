@@ -213,6 +213,47 @@ public class Mascot
                 }
             }
         } );
+        acceptFiles( );
+    }
+
+    /** Files can be dropped on the shimeji: it offers to send them. */
+    private void acceptFiles( )
+    {
+        new java.awt.dnd.DropTarget( getWindow( ).asComponent( ), java.awt.dnd.DnDConstants.ACTION_COPY, new java.awt.dnd.DropTargetAdapter( )
+        {
+            @Override
+            public void dragEnter( final java.awt.dnd.DropTargetDragEvent event )
+            {
+                if( !event.isDataFlavorSupported( java.awt.datatransfer.DataFlavor.javaFileListFlavor ) )
+                {
+                    event.rejectDrag( );
+                }
+            }
+
+            @Override
+            @SuppressWarnings( "unchecked" )
+            public void drop( final java.awt.dnd.DropTargetDropEvent event )
+            {
+                if( !event.isDataFlavorSupported( java.awt.datatransfer.DataFlavor.javaFileListFlavor ) )
+                {
+                    event.rejectDrop( );
+                    return;
+                }
+                event.acceptDrop( java.awt.dnd.DnDConstants.ACTION_COPY );
+                try
+                {
+                    final java.util.List<java.io.File> files = java.util.List.copyOf( (java.util.List<java.io.File>)event.getTransferable( )
+                            .getTransferData( java.awt.datatransfer.DataFlavor.javaFileListFlavor ) );
+                    event.dropComplete( true );
+                    SwingUtilities.invokeLater( ( ) -> com.group_finity.mascot.assistant.Assistant.filesDropped( Mascot.this, files ) );
+                }
+                catch( final java.io.IOException | java.awt.datatransfer.UnsupportedFlavorException e )
+                {
+                    log.log( Level.INFO, "Could not read the dropped files", e );
+                    event.dropComplete( false );
+                }
+            }
+        }, true );
     }
 
     @Override

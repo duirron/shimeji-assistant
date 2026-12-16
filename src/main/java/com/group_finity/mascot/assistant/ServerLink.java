@@ -365,12 +365,25 @@ final class ServerLink
 
     String brokenBuilds( )
     {
-        return call( HttpRequest.newBuilder( URI.create( url + "/builds" ) ).GET( ), 15 );
+        return ask( "/builds" );
+    }
+
+    /** Who got the panel's password wrong lately. */
+    String panelSecurity( )
+    {
+        return ask( "/seguranca" );
     }
 
     String serverStatus( )
     {
-        return call( HttpRequest.newBuilder( URI.create( url + "/status" ) ).GET( ), 15 );
+        return ask( "/status" );
+    }
+
+    private String ask( final String path )
+    {
+        // Without a server there is no address to make the request with
+        return isConfigured( ) ? call( HttpRequest.newBuilder( URI.create( url + path ) ).GET( ), 15 )
+                               : "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
     }
 
     private String post( final String path, final JsonObject body, final int seconds )

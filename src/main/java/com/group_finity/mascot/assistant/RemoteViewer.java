@@ -1,0 +1,754 @@
+package com.group_finity.mascot.assistant;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * The window with another computer's screen, seen and controlled from this Aizen: mouse, wheel,
+ * keyboard, clipboard, monitors, full screen and files. It speaks the same messages as the
+ * panel's page (tela.js in the hub); the other side is {@link RemoteHost}.
+ */
+final class RemoteViewer extends JFrame
+{
+    private static final long serialVersionUID = 1L;
+    private static final Logger log = Logger.getLogger( RemoteViewer.class.getName( ) );
+
+    private static final HttpClient HTTP = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
+    private static final Map<String, RemoteViewer> OPEN = new ConcurrentHashMap<>( );
+    private static final int MAX_CLIPBOARD = 400_000;
+    private static final int MAX_FRAME = 16 * 1024 * 1024;
+
+    /** CSS cursors (what the other side sends) -> the ones here. */
+    private static final Map<String, Integer> CURSORS = Map.ofEntries(
+            Map.entry( "text", Cursor.TEXT_CURSOR ), Map.entry( "wait", Cursor.WAIT_CURSOR ), Map.entry( "progress", Cursor.WAIT_CURSOR ),
+            Map.entry( "crosshair", Cursor.CROSSHAIR_CURSOR ), Map.entry( "pointer", Cursor.HAND_CURSOR ),
+            Map.entry( "nwse-resize", Cursor.NW_RESIZE_CURSOR ), Map.entry( "nesw-resize", Cursor.NE_RESIZE_CURSOR ),
+            Map.entry( "ew-resize", Cursor.E_RESIZE_CURSOR ), Map.entry( "ns-resize", Cursor.N_RESIZE_CURSOR ), Map.entry( "move", Cursor.MOVE_CURSOR ) );
+
+    private record Choice( String label, String value )
+    {
+        @Override
+        public String toString( )
+        {
+            return label;
+        }
+    }
+
+    private final String computer;
+    /** Asks the server for a new access: an address with a ticket, or why not. */
+    private final transient Supplier<String> newPage;
+    /** Everything leaves through here, one at a time and in order. */
+    private final transient ExecutorService sender = worker( "Shimeji remote viewer sender" );
+    private final transient ExecutorService painter = worker( "Shimeji remote viewer painter" );
+    private final transient RemoteKeyboard keyboard = new RemoteKeyboard( this::key );
+
+    private final RemotePicture picture = new RemotePicture( this );
+    private final JScrollPane scroll = new JScrollPane( picture );
+    private final JPanel bar = new JPanel( new BorderLayout( ) );
+    private final JPanel monitors = new JPanel( new FlowLayout( FlowLayout.LEFT, 4, 0 ) );
+    private final JLabel delay = new JLabel( " " );
+    private final JToggleButton control = new JToggleButton( "Controlando", true );
+    private final JToggleButton fit = new JToggleButton( "Ajustar", true );
+    private final JToggleButton full = new JToggleButton( "Tela cheia" );
+    private final Timer ping = new Timer( 1000, e -> sendPing( ) );
+    private Rectangle before;
+    private boolean rebuilding;
+    private String remoteCursor = "default";
+
+    private transient volatile WebSocket socket;
+    private volatile String address = "";
+    private volatile String ticket = "";
+    private volatile boolean closed;
+    /** It is over: no connecting again by itself. */
+    private volatile boolean ended;
+    private volatile int retries;
+    private volatile boolean wholeScreen;
+    private volatile boolean controlling = true;
+
+    /** Opens the window, or brings the one already open. Any thread. */
+    static void open( final String computer, final Supplier<String> newPage )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            final RemoteViewer already = OPEN.get( computer );
+            if( already != null )
+            {
+                already.setExtendedState( already.getExtendedState( ) & ~ICONIFIED );
+                already.toFront( );
+                if( already.ended )
+                {
+                    already.startOver( );
+                }
+                return;
+            }
+            final RemoteViewer viewer = new RemoteViewer( computer, newPage );
+            OPEN.put( computer, viewer );
+            viewer.setVisible( true );
+            viewer.startOver( );
+        } );
+    }
+
+    private static ExecutorService worker( final String name )
+    {
+        return Executors.newSingleThreadExecutor( task ->
+        {
+            final Thread thread = new Thread( task, name );
+            thread.setDaemon( true );
+            return thread;
+        } );
+    }
+
+    private RemoteViewer( final String computer, final Supplier<String> newPage )
+    {
+        super( "Tela de " + computer );
+        this.computer = computer;
+        this.newPage = newPage;
+        setDefaultCloseOperation( DISPOSE_ON_CLOSE );
+
+        buildBar( );
+        scroll.setBorder( null );
+        scroll.getViewport( ).setBackground( Color.BLACK );
+        scroll.getVerticalScrollBar( ).setUnitIncrement( 40 );
+        scroll.getHorizontalScrollBar( ).setUnitIncrement( 40 );
+        FileTransfer.acceptDrops( picture, this::sendFiles );
+        add( bar, BorderLayout.NORTH );
+        add( scroll, BorderLayout.CENTER );
+
+        final Rectangle desk = getGraphicsConfiguration( ).getBounds( );
+        setSize( (int)( desk.width * 0.8 ), (int)( desk.height * 0.82 ) );
+        setMinimumSize( new Dimension( 640, 400 ) );
+        setLocationRelativeTo( null );
+
+        addWindowListener( new WindowAdapter( )
+        {
+            @Override
+            public void windowClosed( final WindowEvent e )
+            {
+                shutDown( );
+            }
+        } );
+        picture.addFocusListener( new FocusListener( )
+        {
+            @Override
+            public void focusGained( final FocusEvent e )
+            {
+                keyboard.listen( controlling );
+            }
+
+            @Override
+            public void focusLost( final FocusEvent e )
+            {
+                letGo( );
+            }
+        } );
+        keyboard.start( );
+        ping.start( );
+    }
+
+    private void shutDown( )
+    {
+        closed = true;
+        ping.stop( );
+        picture.stop( );
+        keyboard.stop( );
+        OPEN.remove( computer, this );
+        final WebSocket current = socket;
+        socket = null;
+        if( current != null )
+        {
+            current.abort( ); // the server tells the other side, which lets go of every key
+        }
+        sender.shutdownNow( );
+        painter.shutdownNow( );
+    }
+
+    // ---------------------------------------------------------------- toolbar
+
+    private void buildBar( )
+    {
+        final JPanel left = new JPanel( new FlowLayout( FlowLayout.LEFT, 6, 4 ) );
+        monitors.setVisible( false );
+        left.add( monitors );
+
+        final JComboBox<Choice> quality = new JComboBox<>( new Choice[ ] {
+                new Choice( "Automático", "auto" ), new Choice( "Mais nítido", "nitido" ), new Choice( "Mais rápido", "rapido" ) } );
+        quality.setToolTipText( "Qualidade da imagem" );
+        quality.addActionListener( e ->
+        {
+            send( message( "qualidade", "s", ( (Choice)quality.getSelectedItem( ) ).value( ) ) );
+            picture.requestFocusInWindow( );
+        } );
+        left.add( quality );
+
+        fit.setToolTipText( "Ajusta a imagem à janela, ou mostra no tamanho real" );
+        fit.addActionListener( e ->
+        {
+            picture.revalidate( );
+            picture.repaint( );
+            picture.requestFocusInWindow( );
+        } );
+        left.add( fit );
+
+        full.setToolTipText( "Em tela cheia, a tecla Windows e o Alt+Tab também vão para lá. Para sair, leve o mouse ao topo da tela" );
+        full.addActionListener( e -> showFull( full.isSelected( ) ) );
+        left.add( full );
+        left.add( actionsButton( ) );
+
+        final JButton file = new JButton( "Mandar arquivo" );
+        file.setToolTipText( "Também dá para arrastar o arquivo para cima da tela, ou copiar aqui e colar lá com Ctrl+V" );
+        file.addActionListener( e -> Assistant.chooseFiles( computer ) );
+        left.add( file );
+
+        control.setToolTipText( "Desligue para só olhar" );
+        control.addActionListener( e ->
+        {
+            controlling = control.isSelected( );
+            control.setText( controlling ? "Controlando" : "Só olhando" );
+            if( !controlling )
+            {
+                letGo( );
+            }
+            showCursor( );
+            picture.requestFocusInWindow( );
+            keyboard.listen( controlling && picture.isFocusOwner( ) );
+        } );
+        left.add( control );
+
+        delay.setBorder( BorderFactory.createEmptyBorder( 0, 8, 0, 12 ) );
+        delay.setToolTipText( "Tempo de ida e volta até o outro computador" );
+        bar.add( left, BorderLayout.CENTER );
+        bar.add( delay, BorderLayout.EAST );
+    }
+
+    private JButton actionsButton( )
+    {
+        final JButton button = new JButton( "Teclas e ações" );
+        final JPopupMenu menu = new JPopupMenu( );
+        keys( menu, "Gerenciador de Tarefas", "ControlLeft", "ShiftLeft", "Escape" );
+        keys( menu, "Tecla Windows", "MetaLeft" );
+        keys( menu, "Alt + Tab", "AltLeft", "Tab" );
+        keys( menu, "Alt + F4", "AltLeft", "F4" );
+        keys( menu, "Mostrar a área de trabalho", "MetaLeft", "KeyD" );
+        keys( menu, "Explorador de Arquivos", "MetaLeft", "KeyE" );
+        keys( menu, "Executar (Win + R)", "MetaLeft", "KeyR" );
+        menu.addSeparator( );
+        item( menu, "Colar daqui para lá", ( ) -> paste( true ) );
+        item( menu, "Copiar de lá para cá", ( ) -> send( message( "copia" ) ) );
+        menu.addSeparator( );
+        item( menu, "Travar o computador", ( ) ->
+        {
+            if( JOptionPane.showConfirmDialog( this, "Travar " + computer + "? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.",
+                                               getTitle( ), JOptionPane.OK_CANCEL_OPTION ) == JOptionPane.OK_OPTION )
+            {
+                send( message( "travar" ) );
+            }
+        } );
+        button.addActionListener( e -> menu.show( button, 0, button.getHeight( ) ) );
+        return button;
+    }
+
+    private void keys( final JPopupMenu menu, final String label, final String... names )
+    {
+        item( menu, label, ( ) ->
+        {
+            final JsonObject message = message( "c" );
+            final JsonArray list = new JsonArray( );
+            for( final String name : names )
+            {
+                list.add( name );
+            }
+            message.add( "k", list );
+            send( message );
+        } );
+    }
+
+    private void item( final JPopupMenu menu, final String label, final Runnable action )
+    {
+        final JMenuItem item = new JMenuItem( label );
+        item.addActionListener( e ->
+        {
+            action.run( );
+            picture.requestFocusInWindow( );
+        } );
+        menu.add( item );
+    }
+
+    /** Full screen: the bar hides, and comes back with the mouse at the top. */
+    private void showFull( final boolean on )
+    {
+        final Rectangle monitor = getGraphicsConfiguration( ).getBounds( );
+        if( on )
+        {
+            before = getBounds( );
+        }
+        // The window without its frame has to be made again, without being taken as closed
+        rebuilding = true;
+        dispose( );
+        SwingUtilities.invokeLater( ( ) -> rebuilding = false );
+        wholeScreen = on;
+        setUndecorated( on );
+        bar.setVisible( !on );
+        setBounds( on ? monitor : before );
+        setVisible( true );
+        picture.requestFocusInWindow( );
+    }
+
+    @Override
+    protected void processWindowEvent( final WindowEvent e )
+    {
+        if( e.getID( ) != WindowEvent.WINDOW_CLOSED || !rebuilding )
+        {
+            super.processWindowEvent( e );
+        }
+    }
+
+    /** @param y how far the mouse is from the top of the window */
+    void mouseAt( final int y )
+    {
+        if( wholeScreen && y <= 1 && !bar.isVisible( ) )
+        {
+            bar.setVisible( true );
+        }
+        else if( wholeScreen && bar.isVisible( ) && y > bar.getHeight( ) + 30 )
+        {
+            bar.setVisible( false );
+        }
+    }
+
+    private void showMonitors( final JsonObject message )
+    {
+        final JsonArray list = message.getAsJsonArray( "lista" );
+        final int current = message.get( "atual" ).getAsInt( );
+        monitors.removeAll( );
+        for( int i = 0; i < list.size( ); i++ )
+        {
+            final int index = i;
+            final JToggleButton button = new JToggleButton( "Monitor " + ( i + 1 ), i == current );
+            button.addActionListener( e ->
+            {
+                final JsonObject change = message( "monitor" );
+                change.addProperty( "i", index );
+                send( change );
+                picture.requestFocusInWindow( );
+            } );
+            monitors.add( button );
+        }
+        monitors.setVisible( list.size( ) > 1 );
+        bar.revalidate( );
+        bar.repaint( );
+    }
+
+    private void showCursor( )
+    {
+        picture.setCursor( Cursor.getPredefinedCursor( controlling ? CURSORS.getOrDefault( remoteCursor, Cursor.DEFAULT_CURSOR ) : Cursor.DEFAULT_CURSOR ) );
+    }
+
+    boolean isFitting( )
+    {
+        return fit.isSelected( );
+    }
+
+    boolean isControlling( )
+    {
+        return controlling;
+    }
+
+    JScrollPane scroll( )
+    {
+        return scroll;
+    }
+
+    private void sendFiles( final List<File> files )
+    {
+        Assistant.sendFiles( computer, files, text -> Assistant.say( text, null ) );
+    }
+
+    // ---------------------------------------------------------------- connection
+
+    /** A new access, asked to the server. */
+    void startOver( )
+    {
+        ended = false;
+        retries = 0;
+        picture.notice( "Chamando " + computer + "...", false );
+        CompletableFuture.supplyAsync( newPage ).thenAccept( page ->
+        {
+            final int hash = page.indexOf( "/tela#" );
+            if( hash < 0 )
+            {
+                ended = true;
+                picture.notice( page, true );
+                return;
+            }
+            address = page.substring( 0, hash );
+            ticket = page.substring( hash + "/tela#".length( ) );
+            connect( );
+        } ).exceptionally( e ->
+        {
+            log.log( Level.WARNING, "No access to the remote screen", e );
+            ended = true;
+            picture.notice( "Não consegui falar com o servidor.", true );
+            return null;
+        } );
+    }
+
+    private void connect( )
+    {
+        if( closed )
+        {
+            return;
+        }
+        final WebSocket old = socket;
+        socket = null;
+        if( old != null )
+        {
+            old.abort( );
+        }
+        // The page's own address, as a browser says it: without the path the address may have
+        final URI server = URI.create( address );
+        HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).header( "Origin", server.getScheme( ) + "://" + server.getAuthority( ) )
+            .buildAsync( URI.create( address.replaceFirst( "^http", "ws" ) + "/ws/ver" ), new Listener( ) )
+            .exceptionally( e ->
+            {
+                log.log( Level.INFO, "Remote screen not connected: {0}", e.toString( ) );
+                lost( null );
+                return null;
+            } );
+    }
+
+    /** The connection fell: again, with the ticket kept for that, a few times. */
+    private synchronized void lost( final WebSocket which )
+    {
+        if( closed || ended || which != socket )
+        {
+            return;
+        }
+        socket = null;
+        keyboard.forget( );
+        if( ++retries > 5 )
+        {
+            ended = true;
+            picture.notice( "Sem conexão com o servidor.", true );
+            return;
+        }
+        picture.notice( "A conexão caiu. Conectando de novo...", false );
+        CompletableFuture.delayedExecutor( 800L * retries, TimeUnit.MILLISECONDS ).execute( this::connect );
+    }
+
+    private final class Listener implements WebSocket.Listener
+    {
+        private final StringBuilder text = new StringBuilder( );
+        private final ByteArrayOutputStream frame = new ByteArrayOutputStream( );
+
+        @Override
+        public void onOpen( final WebSocket from )
+        {
+            if( closed )
+            {
+                from.abort( );
+                return;
+            }
+            socket = from;
+            final JsonObject hello = new JsonObject( );
+            hello.addProperty( "bilhete", ticket );
+            // Straight to this connection, before anything else that may be waiting to leave
+            from.sendText( hello.toString( ), true ).join( );
+            from.request( 1 );
+        }
+
+        @Override
+        public CompletionStage<?> onText( final WebSocket from, final CharSequence data, final boolean last )
+        {
+            text.append( data );
+            if( last )
+            {
+                final String message = text.toString( );
+                text.setLength( 0 );
+                SwingUtilities.invokeLater( ( ) ->
+                {
+                    if( from == socket )
+                    {
+                        received( message );
+                    }
+                } );
+            }
+            from.request( 1 );
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onBinary( final WebSocket from, final ByteBuffer data, final boolean last )
+        {
+            final byte[ ] part = new byte[ data.remaining( ) ];
+            data.get( part );
+            if( frame.size( ) + part.length > MAX_FRAME )
+            {
+                from.abort( );
+                lost( from );
+                return null;
+            }
+            frame.write( part, 0, part.length );
+            if( last )
+            {
+                final ByteBuffer whole = ByteBuffer.wrap( frame.toByteArray( ) );
+                frame.reset( );
+                try
+                {
+                    painter.execute( ( ) -> paint( whole ) );
+                }
+                catch( final RejectedExecutionException e )
+                {
+                    return null; // closing
+                }
+            }
+            from.request( 1 );
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose( final WebSocket from, final int status, final String reason )
+        {
+            // After what was said before closing, which may be that it is over
+            SwingUtilities.invokeLater( ( ) -> lost( from ) );
+            return null;
+        }
+
+        @Override
+        public void onError( final WebSocket from, final Throwable error )
+        {
+            log.log( Level.INFO, "Remote screen connection: {0}", error.toString( ) );
+            SwingUtilities.invokeLater( ( ) -> lost( from ) );
+        }
+    }
+
+    private void received( final String text )
+    {
+        try
+        {
+            final JsonObject message = JsonParser.parseString( text ).getAsJsonObject( );
+            final JsonElement words = message.get( "s" );
+            switch( message.get( "t" ).getAsString( ) )
+            {
+                case "sessao" -> ticket = message.get( "retomar" ).getAsString( );
+                case "monitores" -> showMonitors( message );
+                case "cursor" ->
+                {
+                    remoteCursor = words.getAsString( );
+                    showCursor( );
+                }
+                case "pong" -> delay.setText( Math.round( System.nanoTime( ) / 1e6 - message.get( "q" ).getAsDouble( ) ) + " ms" );
+                case "clip" -> Toolkit.getDefaultToolkit( ).getSystemClipboard( ).setContents( new StringSelection( words.getAsString( ) ), null );
+                case "aviso" -> picture.notice( words.getAsString( ), false );
+                case "caiu" ->
+                {
+                    ended = true;
+                    picture.notice( words.getAsString( ), true );
+                }
+                case "erro" ->
+                {
+                    ended = message.has( "fim" ) && message.get( "fim" ).getAsBoolean( );
+                    picture.notice( words.getAsString( ), true );
+                }
+                default -> log.log( Level.FINE, "Unknown remote message: {0}", message.get( "t" ) );
+            }
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.FINE, "Bad remote message", e );
+        }
+    }
+
+    private void paint( final ByteBuffer frame )
+    {
+        final int number = frame.remaining( ) < 4 ? 0 : frame.getInt( );
+        try
+        {
+            picture.draw( frame );
+            retries = 0;
+        }
+        catch( final RuntimeException e )
+        {
+            log.log( Level.FINE, "Frame not shown", e );
+            send( message( "tudo" ) );
+        }
+        final JsonObject answer = message( "ok" ); // the other side sends the next ones at the pace they are shown
+        answer.addProperty( "n", number );
+        send( answer );
+    }
+
+    // ---------------------------------------------------------------- keyboard and clipboard
+
+    private void letGo( )
+    {
+        keyboard.listen( false );
+        keyboard.forget( );
+        send( message( "solta" ) );
+    }
+
+    /**
+     * A key of this keyboard. Runs in the hook's thread, which Windows waits for.
+     *
+     * @return true if it went to the other computer, and nothing here should see it
+     */
+    private boolean key( final String name, final boolean down, final RemoteKeyboard.Held held )
+    {
+        if( !wholeScreen && ( name.startsWith( "Meta" ) || ( down && held.alt( ) && ( name.equals( "Tab" ) || name.equals( "Escape" ) ) ) ) )
+        {
+            return false; // in a window, Alt+Tab and the Windows key are of this computer
+        }
+        if( down && name.equals( "KeyV" ) && held.control( ) && !held.alt( ) && !held.shift( ) && !held.windows( ) )
+        {
+            paste( false );
+            return true;
+        }
+        final JsonObject message = message( "k", "c", name );
+        message.addProperty( "d", down );
+        send( message );
+        if( down && held.control( ) && !held.alt( ) && ( name.equals( "KeyC" ) || name.equals( "KeyX" ) ) )
+        {
+            send( message( "copiou" ) );
+        }
+        return wholeScreen || !name.startsWith( "Alt" ); // Alt is also needed here, for Alt+Tab
+    }
+
+    /** What was copied here goes along: text is pasted there, files are sent. */
+    private void paste( final boolean fromMenu )
+    {
+        inOrder( ( ) ->
+        {
+            String text = "";
+            try
+            {
+                final Clipboard clipboard = Toolkit.getDefaultToolkit( ).getSystemClipboard( );
+                if( clipboard.isDataFlavorAvailable( DataFlavor.javaFileListFlavor ) )
+                {
+                    @SuppressWarnings( "unchecked" )
+                    final List<File> files = (List<File>)clipboard.getData( DataFlavor.javaFileListFlavor );
+                    SwingUtilities.invokeLater( ( ) -> sendFiles( files ) );
+                    return;
+                }
+                if( clipboard.isDataFlavorAvailable( DataFlavor.stringFlavor ) )
+                {
+                    text = String.valueOf( clipboard.getData( DataFlavor.stringFlavor ) );
+                }
+            }
+            catch( final Exception e )
+            {
+                log.log( Level.FINE, "Clipboard not read", e ); // in use: what the other side has is pasted
+            }
+            final JsonObject message = message( "cola", "s", text.length( ) > MAX_CLIPBOARD ? "" : text );
+            if( fromMenu )
+            {
+                message.addProperty( "tecla", true );
+            }
+            transmit( message );
+        } );
+    }
+
+    // ---------------------------------------------------------------- what leaves
+
+    static JsonObject message( final String type )
+    {
+        final JsonObject message = new JsonObject( );
+        message.addProperty( "t", type );
+        return message;
+    }
+
+    private static JsonObject message( final String type, final String name, final String value )
+    {
+        final JsonObject message = message( type );
+        message.addProperty( name, value );
+        return message;
+    }
+
+    private void sendPing( )
+    {
+        final JsonObject message = message( "ping" );
+        message.addProperty( "q", System.nanoTime( ) / 1e6 );
+        send( message );
+    }
+
+    void send( final JsonObject message )
+    {
+        inOrder( ( ) -> transmit( message ) );
+    }
+
+    private void inOrder( final Runnable task )
+    {
+        try
+        {
+            sender.execute( task );
+        }
+        catch( final RejectedExecutionException e )
+        {
+            log.log( Level.FINE, "Closing, not sent" );
+        }
+    }
+
+    private void transmit( final JsonObject message )
+    {
+        final WebSocket current = socket;
+        if( current == null )
+        {
+            return;
+        }
+        try
+        {
+            current.sendText( message.toString( ), true ).join( );
+        }
+        catch( final RuntimeException e )
+        {
+            lost( current );
+        }
+    }
+}

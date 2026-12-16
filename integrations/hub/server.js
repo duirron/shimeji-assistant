@@ -632,7 +632,7 @@ const files = require('./files').mount(app, {
   dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice,
 });
 require('./panel').mount(app, {
-  files, announce,
+  files, announce, requireToken,
   devices, isOnline, kick, saveDevices, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
   backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),

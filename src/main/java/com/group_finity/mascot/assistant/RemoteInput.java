@@ -103,6 +103,24 @@ final class RemoteInput
     private final Set<String> keysDown = new LinkedHashSet<>( );
     private final Set<Integer> buttonsDown = new HashSet<>( );
 
+    /** The name of a key pressed here, from its scan code, or null if it is not one that goes. */
+    static String nameOf( final int scan, final boolean extended )
+    {
+        if( scan == 0x36 )
+        {
+            return "ShiftRight"; // Windows says it is an extended key, but it is not
+        }
+        final int wanted = extended ? 0xE000 | scan : scan;
+        for( final Map.Entry<String, Integer> key : KEYS.entrySet( ) )
+        {
+            if( key.getValue( ) == wanted )
+            {
+                return key.getKey( );
+            }
+        }
+        return null;
+    }
+
     static boolean knows( final String key )
     {
         return KEYS.containsKey( key );

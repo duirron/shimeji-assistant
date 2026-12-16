@@ -206,6 +206,40 @@ public final class NotifyService
         }
     }
 
+    // ---- asked to the shimeji; the first three talk to the e-mail server and take a few seconds
+
+    private static final String NOT_READY = "Os avisos não estão ligados.";
+
+    public static String mailNews( )
+    {
+        final NotifyService service = running( );
+        return service == null ? NOT_READY : MailBox.news( service.settings );
+    }
+
+    public static String showLastMail( )
+    {
+        final NotifyService service = running( );
+        return service == null ? NOT_READY : MailBox.showLast( service.settings );
+    }
+
+    /** Opens the answer to the last e-mail with this text; the user sends it. */
+    public static String answerMail( final String text )
+    {
+        final NotifyService service = running( );
+        return service == null ? NOT_READY : MailBox.answer( service.settings, text );
+    }
+
+    /** Opens a new e-mail, with what was already said about it. */
+    public static String writeMail( final String to, final String text )
+    {
+        if( !canSendMail( ) )
+        {
+            return "Para eu escrever emails, ligue o envio (SMTP) em Configurar e-mail.";
+        }
+        MailCompose.open( running( ).settings, null, to, text );
+        return "Abri o email. Confira e clique em Enviar.";
+    }
+
     public static boolean isWhatsAppOn( )
     {
         final NotifyService service = running( );
