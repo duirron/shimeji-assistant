@@ -215,11 +215,21 @@ public final class Assistant
             final String configured = config.get( "computador." + name + ".fala", "" );
             final List<String> spoken = new ArrayList<>( );
             final String forms = configured.isEmpty( ) ? "em %s|no %s|na %s|pro %s|pra %s|o %s|a %s|ao %s|à %s|do %s|da %s|de %s" : configured;
-            for( final String form : forms.split( "\\|" ) )
+            // "luiztrabalho" is also "trabalho": a word that people say, and that the voice knows
+            final String place = place( name, names );
+            if( place != null && !place.equals( "casa" ) )
             {
-                if( !form.isBlank( ) )
+                spoken.add( "no " + place );
+            }
+            for( final String called : place == null ? List.of( name ) : List.of( place, name ) )
+            {
+                for( final String form : forms.split( "\\|" ) )
                 {
-                    spoken.add( clean( form.replace( "%s", name ) ) );
+                    final String said = clean( form.replace( "%s", called ) );
+                    if( !said.isEmpty( ) && !spoken.contains( said ) )
+                    {
+                        spoken.add( said );
+                    }
                 }
             }
             list.add( new RemotePeer( name, spoken ) );
@@ -235,6 +245,20 @@ public final class Assistant
                 startVoice( false );
             }
         }
+    }
+
+    /** The place in a computer's name ("luizcasa" -> "casa"), when no other computer has the same; or null. */
+    static String place( final String name, final List<String> all )
+    {
+        for( final String place : List.of( "trabalho", "casa", "escritório", "notebook", "loja", "quarto", "sala" ) )
+        {
+            final String plain = normalize( place );
+            if( name.contains( plain ) && all.stream( ).filter( other -> other.contains( plain ) ).count( ) == 1 )
+            {
+                return place;
+            }
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- start
@@ -997,7 +1021,7 @@ public final class Assistant
     private String describeCommands( )
     {
         final String where = peers.isEmpty( ) ? "em casa" : peers.get( 0 ).mainSpoken( );
-        final String to = "pro " + ( peers.isEmpty( ) ? "trabalho" : peers.get( 0 ).name( ) );
+        final String to = peers.isEmpty( ) ? "pro trabalho" : peers.get( 0 ).spoken( ).stream( ).filter( form -> form.startsWith( "pro " ) ).findFirst( ).orElse( where );
         final StringBuilder text = new StringBuilder( "Fale (me chame de Aizen) ou digite. Por exemplo:" );
         text.append( "\n• Seu dia: que horas são, o que eu tenho hoje, me lembra em 20 minutos, modo foco" );
         text.append( "\n• Arquivos: manda um arquivo " ).append( to ).append( ", manda um print pro celular, manda o último arquivo, abre os arquivos recebidos" );
