@@ -27,10 +27,18 @@ exports.mount = (app, { dataDir, requireToken, changed }) => {
   }
 
   let current = null;
-  try {
-    current = JSON.parse(fs.readFileSync(infoFile, 'utf8'));
-    if (!fs.existsSync(path.join(dir, current.arquivo))) current = null;
-  } catch { /* nothing published yet */ }
+  /** @returns whether a newer version than the one known was found on the disk */
+  function read() {
+    try {
+      const found = JSON.parse(fs.readFileSync(infoFile, 'utf8'));
+      if (!fs.existsSync(path.join(dir, found.arquivo)) || (current && found.numero <= current.numero)) return false;
+      current = found;
+      return true;
+    } catch { return false; /* nothing published yet */ }
+  }
+  read();
+  // During a deploy two hubs run for a while: a version published then may have gone to the old one
+  setInterval(() => { if (read()) changed(); }, 10 * 1000).unref();
 
   let uploading = false;
 
