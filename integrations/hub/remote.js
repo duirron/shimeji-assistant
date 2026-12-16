@@ -40,7 +40,7 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     target = cleanName(target);
     if (!isKnown(target)) return { error: `Não conheço o computador ${target}.` };
     if (!isOnline(target)) return { error: `O computador ${target} não está conectado.` };
-    const session = { id: random(), target, by, hostKey: random(), host: null, viewer: null, timer: null };
+    const session = { id: random(), target, by, hostKey: random(), fileKey: random(), host: null, viewer: null, timer: null };
     sessions.set(session.id, session);
     session.timer = setTimeout(() => close(session), TICKET_MS);
     return { ticket: newTicket(session, TICKET_MS) };
@@ -74,12 +74,12 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     if (session.viewer) session.viewer.close();
     clearTimeout(session.timer);
     session.viewer = socket;
-    send(socket, { t: 'sessao', computador: session.target, retomar: newTicket(session, 24 * 3600 * 1000) });
+    send(socket, { t: 'sessao', computador: session.target, retomar: newTicket(session, 24 * 3600 * 1000), arquivos: session.fileKey });
     if (session.host) send(session.host, { t: 'inicio' });
     else callHost(session);
 
     socket.on('message', (data, binary) => {
-      if (binary || data.length > 512 * 1024) return;
+      if (binary || data.length > 10 * 1024 * 1024) return;
       if (session.viewer === socket && session.host?.readyState === WebSocket.OPEN) session.host.send(data.toString());
     });
     socket.on('close', () => {
@@ -173,5 +173,10 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     res.sendFile(path.join(__dirname, 'public', 'tela.html'));
   });
 
-  return { open, closeFor, watched: () => [...sessions.values()].filter((s) => s.host && s.viewer).map((s) => ({ computador: s.target, por: s.by })) };
+  return {
+    open, closeFor,
+    /** The session whose page has this key: it may pass the files that are copied and pasted. */
+    byFileKey: (key) => [...sessions.values()].find((s) => s.viewer && s.fileKey === key) || null,
+    watched: () => [...sessions.values()].filter((s) => s.host && s.viewer).map((s) => ({ computador: s.target, por: s.by })),
+  };
 };

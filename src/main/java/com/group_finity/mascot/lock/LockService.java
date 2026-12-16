@@ -117,6 +117,10 @@ public final class LockService
                 }
                 else if( armed && idle < BACK_MILLIS && !busy )
                 {
+                    if( WindowsSession.isLocked( ) )
+                    {
+                        continue; // that was the password of Windows being typed: ours comes after it
+                    }
                     armed = false;
                     SwingUtilities.invokeLater( LockService::challenge );
                 }
@@ -186,18 +190,82 @@ public final class LockService
         // Locked: nothing works but typing the password in the bubble (no mouse, no shortcuts),
         // and the bubble takes the focus back if anything else gets it
         BLOCKER.start( InputBlocker.Mode.PASSWORD, com.sun.jna.Native.getComponentPointer( chat ) );
+        lastKeyboard = System.currentTimeMillis( );
+        windowsLocked = false;
         focusKeeper.start( );
     }
 
+    /** The last time the bubble could be typed in. */
+    private static long lastKeyboard;
+    private static boolean windowsLocked;
+    /** Without the keyboard for this long, a new bubble is made. */
+    private static final long NEW_BUBBLE_MILLIS = 3_000;
+    /** And after this long everything is given back, so the user can at least click. */
+    private static final long GIVE_UP_MILLIS = 12_000;
+    private static boolean newBubbleMade;
+
     /** While the password is asked, keeps the keyboard focus in the bubble. */
-    private static final Timer focusKeeper = new Timer( 400, e ->
+    private static final Timer focusKeeper = new Timer( 400, e -> keepKeyboard( ) );
+
+    private static void keepKeyboard( )
     {
-        if( chat != null )
+        if( chat == null )
+        {
+            return;
+        }
+        if( WindowsSession.isLocked( ) )
+        {
+            // The lock screen of Windows is on: no holding anything, it needs the keyboard
+            if( !windowsLocked )
+            {
+                log.info( "Windows was locked while the password was asked: waiting" );
+                windowsLocked = true;
+                BLOCKER.stop( );
+            }
+            return;
+        }
+        if( windowsLocked )
+        {
+            // Back from the lock screen Windows gives the keyboard to another window, and Java does
+            // not notice it: a new bubble and new hooks, as if it was asked now
+            log.info( "Windows was unlocked: asking for the password again" );
+            newBubbleMade = false;
+            askInNewBubble( );
+            return;
+        }
+        final long now = System.currentTimeMillis( );
+        if( chat.hasKeyboard( ) )
+        {
+            lastKeyboard = now;
+            newBubbleMade = false;
+        }
+        else
         {
             chat.takeFocus( );
-            LockService.BLOCKER.beat( ); // the screen is alive: keep the lock
+            if( now - lastKeyboard > NEW_BUBBLE_MILLIS && !newBubbleMade )
+            {
+                log.warning( "The password bubble does not get the keyboard: making a new one" );
+                newBubbleMade = true;
+                final long since = lastKeyboard;
+                askInNewBubble( );
+                lastKeyboard = since;
+                return;
+            }
         }
-    } );
+        if( now - lastKeyboard < GIVE_UP_MILLIS )
+        {
+            BLOCKER.beat( ); // the screen is alive: keep the lock
+        }
+    }
+
+    private static void askInNewBubble( )
+    {
+        focusKeeper.stop( );
+        BLOCKER.stop( );
+        chat.dispose( );
+        openChat( messenger );
+        askPassword( );
+    }
 
     /** Wrong password: the shimeji holds the mouse cursor for a while, then asks again. */
     private static void holdCursor( )
@@ -222,6 +290,17 @@ public final class LockService
         holdTimer.addActionListener( e ->
         {
             final long now = System.currentTimeMillis( );
+            if( WindowsSession.isLocked( ) )
+            {
+                windowsLocked = true;
+                releaseCursor( ); // the lock screen of Windows needs keyboard and mouse
+                return;
+            }
+            if( windowsLocked )
+            {
+                windowsLocked = false;
+                BLOCKER.start( InputBlocker.Mode.ALL, null );
+            }
             BLOCKER.beat( ); // the screen is alive: keep the lock
             if( holdUntil[ 0 ] == 0 )
             {

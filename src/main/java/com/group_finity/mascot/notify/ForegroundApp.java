@@ -117,6 +117,24 @@ final class ForegroundApp
         }
     }
 
+    /** True if Windows itself says that this window has the keyboard: Java can be wrong about it, for example after the lock screen. */
+    static boolean isForeground( final java.awt.Window window )
+    {
+        if( !Platform.isWindows( ) )
+        {
+            return window.isFocused( );
+        }
+        try
+        {
+            final Pointer current = User32.INSTANCE.GetForegroundWindow( );
+            return current != null && current.equals( com.sun.jna.Native.getComponentPointer( window ) );
+        }
+        catch( final RuntimeException | LinkageError e )
+        {
+            return window.isFocused( );
+        }
+    }
+
     /** True if the focused window belongs to one of the given executables (case-insensitive). */
     static boolean isAnyOf( final Collection<String> executables )
     {

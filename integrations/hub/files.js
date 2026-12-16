@@ -16,6 +16,7 @@ const MAX_FILE = Number(process.env.ARQUIVO_MAX_MB || 2048) * MB;
 const MAX_TOTAL = Number(process.env.ARQUIVOS_TOTAL_MB || 4096) * MB;
 const KEEP_FREE = 5 * 1024 * MB;
 const KEEP_MS = 24 * 60 * 60 * 1000;
+const KEEP_COPIED_MS = 60 * 60 * 1000;
 const PANEL = 'painel';
 
 /** Only the name, and only what Windows accepts in one. */
@@ -30,7 +31,7 @@ function cleanFileName(name) {
 
 exports.cleanFileName = cleanFileName;
 
-exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, notice }) => {
+exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, notice, remote }) => {
   const dir = path.join(dataDir, 'arquivos');
   const indexFile = path.join(dir, 'lista.json');
   fs.mkdirSync(dir, { recursive: true });
@@ -64,14 +65,14 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
   function offer(file) {
     if (file.para === PANEL || !isOnline(file.para)) return;
     notice(file.para, {
-      acao: 'arquivo', de: file.de, texto: JSON.stringify({ id: file.id, nome: file.nome, tamanho: file.tamanho, sha256: file.sha256 }),
+      acao: 'arquivo', de: file.de, texto: JSON.stringify({ id: file.id, nome: file.nome, tamanho: file.tamanho, sha256: file.sha256, uso: file.uso }),
     });
   }
 
   /** The body of the request is the file. @param from who sends it, already checked */
-  async function receive(req, res, from) {
+  async function receive(req, res, from, to = req.query.para) {
     const refuse = (status, resposta) => res.status(status).set('Connection', 'close').json({ ok: false, resposta });
-    const para = String(req.query.para || '') === PANEL ? PANEL : cleanName(req.query.para);
+    const para = String(to || '') === PANEL ? PANEL : cleanName(to);
     const nome = cleanFileName(req.query.nome);
     const size = Number(req.get('content-length'));
     if (para !== PANEL && !isKnown(para)) return refuse(404, `Não conheço o computador ${para}.`);
@@ -101,12 +102,14 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
       }), fs.createWriteStream(target, { mode: 0o600 }));
       if (bytes !== size) throw new Error('cut in the middle');
       const file = { id, nome, tamanho: size, sha256: hash.digest('hex'), de: from, para, quando: Date.now() };
+      if (req.query.uso === 'colar') file.uso = 'colar'; // copied on one computer to be pasted on the other, in the remote screen
       files.set(id, file);
       save();
       console.log(`File from ${from} to ${para} (${size} bytes)`);
       offer(file);
       res.json({
         ok: true,
+        id,
         resposta: para === PANEL ? 'O arquivo está no painel, por 24 horas.'
           : isOnline(para) ? `Enviado para ${para}.` : `${para} está desligado: entrego quando ele ligar, se for em até 24 horas.`,
       });
@@ -147,16 +150,31 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
 
   app.post('/arquivo/:id/:fim(recebido|recusado)', requireToken, mine, (req, res) => {
     remove(req.file);
-    if (req.params.fim === 'recebido') tell(req.file.de, `${req.file.para} recebeu o seu arquivo.`, req.file.nome, 'feliz');
+    if (req.file.uso) { /* whoever pastes it already sees it */ }
+    else if (req.params.fim === 'recebido') tell(req.file.de, `${req.file.para} recebeu o seu arquivo.`, req.file.nome, 'feliz');
     else tell(req.file.de, `${req.file.para} não recebe arquivos.`, req.file.nome, 'triste');
     res.json({ ok: true });
   });
 
+  // The page of the remote screen: it only has the key of its session, not the one of a computer
+  app.post('/tela/arquivo', (req, res) => {
+    const session = remote.byFileKey(req.get('x-sessao'));
+    if (!session) return res.status(403).set('Connection', 'close').json({ ok: false, resposta: 'Este acesso expirou. Abra a tela de novo.' });
+    return receive(req, res, session.by, session.target);
+  });
+
+  app.get('/tela/arquivo/:id', (req, res) => {
+    const session = remote.byFileKey(req.get('x-sessao'));
+    const file = session && files.get(req.params.id);
+    if (!file || file.uso !== 'colar' || file.de !== session.target || file.para !== session.by) return res.status(404).end();
+    return download(file, res);
+  });
+
   setInterval(() => {
     for (const file of [...files.values()]) {
-      if (Date.now() - file.quando > KEEP_MS) {
+      if (Date.now() - file.quando > (file.uso ? KEEP_COPIED_MS : KEEP_MS)) {
         remove(file);
-        if (file.para !== PANEL) tell(file.de, `Não consegui entregar um arquivo para ${file.para}.`, `${file.nome} ficou 24 horas esperando e saiu do servidor.`, 'triste');
+        if (file.para !== PANEL && !file.uso) tell(file.de, `Não consegui entregar um arquivo para ${file.para}.`, `${file.nome} ficou 24 horas esperando e saiu do servidor.`, 'triste');
       } else offer(file); // again: the Aizen ignores one that it is already getting
     }
   }, 60 * 1000).unref();
@@ -172,7 +190,7 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
     forget(name) {
       for (const file of [...files.values()]) if (file.para === name) remove(file);
     },
-    list: () => [...files.values()].map(({ sha256, ...file }) => file).sort((a, b) => b.quando - a.quando),
+    list: () => [...files.values()].filter((file) => !file.uso).map(({ sha256, ...file }) => file).sort((a, b) => b.quando - a.quando),
     forPanel: (id) => { const file = files.get(String(id)); return file && file.para === PANEL ? file : null; },
     remove: (id) => { const file = files.get(String(id)); if (file) remove(file); return Boolean(file); },
   };

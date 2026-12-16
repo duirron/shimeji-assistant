@@ -17,7 +17,7 @@ final class PcStatus
         {
             final long idle = LockService.idleMillis( );
             text.append( idle < 60_000 ? " Alguém está usando agora." : " Sem uso há " + duration( idle ) + '.' );
-            if( isLocked( ) )
+            if( com.group_finity.mascot.lock.WindowsSession.isLocked( ) )
             {
                 text.append( " A tela está travada." );
             }
@@ -36,13 +36,6 @@ final class PcStatus
             return com.sun.jna.platform.win32.Kernel32.INSTANCE.GetTickCount64( );
         }
         return java.lang.management.ManagementFactory.getRuntimeMXBean( ).getUptime( );
-    }
-
-    /** The Windows lock screen is shown while LogonUI.exe runs. */
-    private static boolean isLocked( )
-    {
-        return ProcessHandle.allProcesses( ).anyMatch( process -> process.info( ).command( )
-                .map( command -> command.toLowerCase( java.util.Locale.ROOT ).endsWith( "logonui.exe" ) ).orElse( false ) );
     }
 
     static String duration( final long millis )

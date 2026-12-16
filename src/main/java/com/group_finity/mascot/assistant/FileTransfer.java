@@ -10,17 +10,22 @@ import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -62,6 +67,12 @@ final class FileTransfer
 
     /** Files being received (false) or already here (true), by id: the server offers again until it knows. */
     private static final Map<String, Boolean> RECEIVED = new ConcurrentHashMap<>( );
+
+    /** Files copied on the other side, by id, for whoever pastes them here. */
+    private static final Map<String, CompletableFuture<Path>> ARRIVALS = new ConcurrentHashMap<>( );
+    /** Inside the folder of what arrives: each in its own folder, so the names stay as they are. */
+    private static final String COPIED = "copiados";
+    private static final long KEEP_COPIED_MILLIS = TimeUnit.DAYS.toMillis( 2 );
 
     private FileTransfer( )
     {
@@ -128,6 +139,88 @@ final class FileTransfer
                 } );
             } );
         }
+    }
+
+    /**
+     * Sends files that were copied, for the other side to paste. Any thread.
+     *
+     * @param show a little window with how much has gone
+     * @param done gets the files' numbers, or else why not
+     */
+    static void sendCopied( final ServerLink link, final String to, final List<File> files, final boolean show,
+                            final BiConsumer<List<String>, String> done )
+    {
+        for( final File file : files )
+        {
+            if( !file.isFile( ) || file.length( ) == 0 )
+            {
+                done.accept( null, file.isDirectory( ) ? "Pasta não dá para copiar: compacte \"" + file.getName( ) + "\" em um zip e copie o zip."
+                                                       : "O arquivo \"" + file.getName( ) + "\" está vazio ou não existe." );
+                return;
+            }
+        }
+        SENDER.execute( ( ) ->
+        {
+            final List<String> ids = new ArrayList<>( );
+            Progress progress = null;
+            try
+            {
+                for( final File file : files )
+                {
+                    if( show )
+                    {
+                        progress = newProgress( file.getName( ), to );
+                    }
+                    final Progress shown = progress;
+                    ids.add( link.sendCopied( file.toPath( ), to, ( bytes, total ) ->
+                    {
+                        if( shown != null )
+                        {
+                            shown.sent( bytes, total );
+                        }
+                    } ) );
+                    close( progress );
+                }
+                done.accept( ids, null );
+            }
+            catch( final IOException | RuntimeException e )
+            {
+                log.log( Level.WARNING, "Copied files not sent", e );
+                close( progress );
+                final String why = e.getMessage( );
+                done.accept( null, progress != null && progress.cancelled ? "Tudo bem, não mandei."
+                                   : why != null && why.endsWith( "." ) ? why
+                                   : "Não consegui mandar os arquivos. Um deles pode estar aberto em outro programa, ou a internet caiu." );
+            }
+        } );
+    }
+
+    private static Progress newProgress( final String file, final String to ) throws IOException
+    {
+        final Progress[ ] made = new Progress[ 1 ];
+        try
+        {
+            SwingUtilities.invokeAndWait( ( ) -> made[ 0 ] = new Progress( file, to ) );
+        }
+        catch( final InterruptedException | InvocationTargetException e )
+        {
+            throw new IOException( e );
+        }
+        return made[ 0 ];
+    }
+
+    private static void close( final Progress progress )
+    {
+        if( progress != null )
+        {
+            SwingUtilities.invokeLater( progress::dispose );
+        }
+    }
+
+    /** Completed when the copied file with this number, sent from the other side, is here. */
+    static CompletableFuture<Path> arrival( final String id )
+    {
+        return ARRIVALS.computeIfAbsent( id, any -> new CompletableFuture<>( ) );
     }
 
     /** Lets files be dropped on a component. */
@@ -231,6 +324,7 @@ final class FileTransfer
         final String name;
         final long size;
         final String sha256;
+        final boolean copied;
         try
         {
             final JsonObject json = JsonParser.parseString( description ).getAsJsonObject( );
@@ -238,6 +332,7 @@ final class FileTransfer
             name = safeName( json.get( "nome" ).getAsString( ) );
             size = json.get( "tamanho" ).getAsLong( );
             sha256 = json.get( "sha256" ).getAsString( );
+            copied = json.has( "uso" ) && "colar".equals( json.get( "uso" ).getAsString( ) );
         }
         catch( final RuntimeException e )
         {
@@ -263,14 +358,30 @@ final class FileTransfer
             {
                 link.fileDone( id, false );
                 RECEIVED.remove( id );
+                if( copied )
+                {
+                    arrival( id ).completeExceptionally( new IOException( "Este computador está configurado para não receber arquivos." ) );
+                }
                 return;
             }
             try
             {
-                final Path saved = receive( link, folder( config ), id, name, size, sha256 );
+                final Path pasted = folder( config ).resolve( COPIED );
+                if( copied )
+                {
+                    cleanCopied( pasted );
+                }
+                final Path saved = receive( link, copied ? pasted.resolve( id ) : folder( config ), id, name, size, sha256 );
                 RECEIVED.put( id, true );
+                if( copied )
+                {
+                    arrival( id ).complete( saved );
+                }
                 link.fileDone( id, true );
-                announce( from, saved, size );
+                if( !copied || !( RemoteHost.isBeingSeen( ) || RemoteViewer.isAnyOpen( ) ) )
+                {
+                    announce( from, saved, size ); // what is being pasted needs no news
+                }
             }
             catch( final IOException | GeneralSecurityException | RuntimeException e )
             {
@@ -283,6 +394,22 @@ final class FileTransfer
             }
         } );
         return "ok";
+    }
+
+    /** What was copied and pasted some days ago is not needed any more. */
+    private static void cleanCopied( final Path folder )
+    {
+        final File[ ] each = folder.toFile( ).listFiles( file -> file.isDirectory( ) && file.getName( ).matches( "[0-9a-f]{32}" )
+                && System.currentTimeMillis( ) - file.lastModified( ) > KEEP_COPIED_MILLIS );
+        for( final File old : each == null ? new File[ 0 ] : each )
+        {
+            final File[ ] inside = old.listFiles( );
+            for( final File file : inside == null ? new File[ 0 ] : inside )
+            {
+                file.delete( );
+            }
+            old.delete( );
+        }
     }
 
     static Path folder( final NotifyConfig config )

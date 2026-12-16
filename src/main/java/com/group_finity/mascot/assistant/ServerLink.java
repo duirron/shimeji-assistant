@@ -274,9 +274,9 @@ final class ServerLink
     }
 
     /** Starts showing this computer to whoever the server says is asking. Blocks until connected. */
-    void openRemote( final String session, final Runnable ended ) throws java.io.IOException
+    void openRemote( final String session, final String by, final Runnable ended ) throws java.io.IOException
     {
-        RemoteHost.open( url, token, session, ended );
+        RemoteHost.open( this, by, url, token, session, ended );
     }
 
     /** The address of the page that shows (and controls) another computer; or a sentence saying why not. */
@@ -314,6 +314,26 @@ final class ServerLink
         {
             return "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
         }
+        final HttpResponse<String> response = upload( file, to, "", progress );
+        return message( response.body( ), response.statusCode( ) == 404 ? "O servidor ainda não sabe passar arquivos." : "O servidor respondeu com erro " + response.statusCode( ) + "." );
+    }
+
+    /** Sends a file that was copied, to be pasted on the other side. @return its number, the same on both sides */
+    String sendCopied( final java.nio.file.Path file, final String to, final SendProgress progress ) throws java.io.IOException
+    {
+        final HttpResponse<String> response = upload( file, to, "&uso=colar", progress );
+        try
+        {
+            return JsonParser.parseString( response.body( ) ).getAsJsonObject( ).get( "id" ).getAsString( );
+        }
+        catch( final RuntimeException e )
+        {
+            throw new java.io.IOException( message( response.body( ), "O servidor respondeu com erro " + response.statusCode( ) + "." ) );
+        }
+    }
+
+    private HttpResponse<String> upload( final java.nio.file.Path file, final String to, final String use, final SendProgress progress ) throws java.io.IOException
+    {
         final long size = java.nio.file.Files.size( file );
         try( java.io.InputStream in = java.nio.file.Files.newInputStream( file ) )
         {
@@ -330,12 +350,11 @@ final class ServerLink
                     return count;
                 }
             };
-            final HttpResponse<String> response = http.send(
-                    HttpRequest.newBuilder( URI.create( url + "/arquivo?para=" + encode( to ) + "&nome=" + encode( file.getFileName( ).toString( ) ) ) )
+            return http.send(
+                    HttpRequest.newBuilder( URI.create( url + "/arquivo?para=" + encode( to ) + "&nome=" + encode( file.getFileName( ).toString( ) ) + use ) )
                                .timeout( Duration.ofHours( 1 ) ).header( "Authorization", "Bearer " + token ).header( "Content-Type", "application/octet-stream" )
                                .POST( HttpRequest.BodyPublishers.fromPublisher( HttpRequest.BodyPublishers.ofInputStream( ( ) -> counted ), size ) ).build( ),
                     HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
-            return message( response.body( ), response.statusCode( ) == 404 ? "O servidor ainda não sabe passar arquivos." : "O servidor respondeu com erro " + response.statusCode( ) + "." );
         }
         catch( final InterruptedException e )
         {

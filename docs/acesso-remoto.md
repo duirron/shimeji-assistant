@@ -5,17 +5,28 @@
 1. No computador que vai ser acessado, uma vez só: botão direito no Aizen > **Assistente > Deixar acessar este computador**. Vem desligado.
 2. Abra a tela de um destes jeitos:
    - Pelo painel do servidor (`https://<seu hub>/painel`), no botão **Ver a tela**. Funciona de qualquer navegador, sem ter o Aizen.
-   - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Ver e controlar a tela de lá...**, ou peça: "mostra a tela do trabalho". Abre numa janela do Aizen. Nela, a tecla Windows e o Alt+Tab vão para o outro computador só em **Tela cheia** (para sair, leve o mouse ao topo da tela). Arrastar um arquivo para a janela, ou copiar aqui e apertar Ctrl+V nela, manda o arquivo.
+   - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Ver e controlar a tela de lá...**, ou peça: "mostra a tela do trabalho". Abre numa janela do Aizen. Nela, a tecla Windows e o Alt+Tab vão para o outro computador só em **Tela cheia** (para sair, leve o mouse ao topo da tela). Arrastar um arquivo para a janela manda para a pasta Downloads\Aizen de lá.
 
-Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto de um lado para o outro. Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
+Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto, imagens e arquivos de um lado para o outro (veja abaixo). Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
 
 O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção do menu derruba o acesso na hora.
+
+### Copiar e colar entre os computadores
+
+Com a tela do outro computador aberta:
+
+- **Daqui para lá:** copie aqui, clique na tela de lá e aperte Ctrl+V. Vale para texto, imagem e arquivos: o arquivo é colado na pasta que estiver aberta lá. Se demorar mais de 15 segundos para chegar, ele não cola sozinho: avisa, e você aperta Ctrl+V.
+- **De lá para cá:** copie lá (Ctrl+C ou botão direito > Copiar) e cole aqui com Ctrl+V. Arquivos até 100 MB vêm sozinhos; maiores, só por **Teclas e ações > Copiar de lá para cá**.
+- **Pelo navegador (painel)** é igual, mas o arquivo copiado lá é baixado para a pasta Downloads, porque a página não consegue colocar arquivos no Ctrl+V.
+- **Pasta não vai:** compacte em um zip.
+- O que a pessoa que está no outro computador copia não é enviado: só o que você copia pela tela.
+- Os arquivos passam pelo seu servidor e são apagados de lá quando chegam. No computador ficam 2 dias em Downloads\Aizen\copiados.
 
 ### O que ele não faz
 
 - **Ctrl+Alt+Del, tela de bloqueio e pedidos de administrador (UAC).** O Windows só mostra essas telas para um serviço instalado com permissão de administrador, e o Aizen é um programa comum. Se o computador for travado, só dá para destravar nele.
 - **Janelas abertas como administrador** aparecem, mas o Windows não deixa clicar nem digitar nelas.
-- Som e envio de arquivos.
+- Som.
 
 ### Segurança
 

@@ -11,6 +11,8 @@ const stage = $('palco');
 let ticket = location.hash.slice(1) || sessionStorage.getItem('bilhete') || '';
 history.replaceState(null, '', location.pathname); // the ticket does not stay in the address bar
 let socket = null;
+let fileKey = ''; // lets this page pass the files that are copied and pasted
+let pasting = false;
 let controlling = true;
 let fitting = true;
 let ended = false;
@@ -64,6 +66,7 @@ function control(message) {
   switch (message.t) {
     case 'sessao':
       ticket = message.retomar;
+      fileKey = message.arquivos;
       sessionStorage.setItem('bilhete', ticket); // only this tab: F5 comes back to the same session
       $('nome').textContent = message.computador;
       document.title = `${message.computador} - acesso remoto`;
@@ -72,9 +75,12 @@ function control(message) {
     case 'monitores': showMonitors(message); break;
     case 'cursor': canvas.style.cursor = controlling ? message.s : 'default'; break;
     case 'pong': $('ms').textContent = `${Math.round(performance.now() - message.q)} ms`; break;
-    case 'clip':
-      navigator.clipboard?.writeText(message.s).then(() => flash('Copiado para cá'), () => flash('O navegador não deixou copiar'));
+    case 'clip': copied(message); break;
+    case 'colou':
+      pasting = false;
+      flash(message.erro || (message.colado ? 'Arquivos colados' : 'Os arquivos chegaram lá: aperte Ctrl+V'), 5000);
       break;
+    case 'recado': flash(message.s, 8000); break;
     case 'aviso': notice(message.s, false); break;
     case 'caiu': notice(message.s, true); break;
     case 'erro': ended = Boolean(message.fim); notice(message.s, true); break;
@@ -82,12 +88,12 @@ function control(message) {
 }
 
 let flashTimer;
-function flash(text) {
+function flash(text, time = 1500) {
   const name = $('nome');
   clearTimeout(flashTimer);
   name.dataset.nome ||= name.textContent;
   name.textContent = text;
-  flashTimer = setTimeout(() => { name.textContent = name.dataset.nome; delete name.dataset.nome; }, 1500);
+  flashTimer = setTimeout(() => { name.textContent = name.dataset.nome; delete name.dataset.nome; }, time);
 }
 
 function showMonitors({ lista, atual }) {
@@ -210,8 +216,80 @@ document.addEventListener('paste', (event) => {
   if (!controlling || !pasteKey) return;
   pasteKey = false;
   event.preventDefault();
-  send({ t: 'cola', s: event.clipboardData.getData('text/plain') });
+  const files = [...event.clipboardData.files];
+  const text = event.clipboardData.getData('text/plain');
+  if (text || !files.length) send({ t: 'cola', s: text });
+  // A copied picture comes with this name; a file copied from a folder has its own
+  else if (files.length === 1 && files[0].name === 'image.png' && files[0].size < 7e6) sendPicture(files[0]);
+  else sendFiles(files);
 });
+
+async function sendPicture(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  send({ t: 'colaimg', s: btoa(text) });
+}
+
+/** To the computer being seen, by the server; there they are pasted where the cursor is. */
+async function sendFiles(files) {
+  if (pasting) return flash('Espere os outros arquivos terminarem', 3000);
+  pasting = true;
+  const start = performance.now();
+  const ids = [];
+  try {
+    for (const file of files) {
+      flash(`Mandando ${file.name}...`, 600000);
+      const answer = await fetch(`/tela/arquivo?uso=colar&nome=${encodeURIComponent(file.name)}`, {
+        method: 'POST', headers: { 'X-Sessao': fileKey, 'Content-Type': 'application/octet-stream' }, body: file,
+      });
+      const result = await answer.json();
+      if (!result.ok) throw new Error(result.resposta);
+      ids.push(result.id);
+    }
+    flash('Colando lá...', 600000);
+    send({ t: 'colaarq', ids, tecla: performance.now() - start < 15000 });
+  } catch (error) {
+    pasting = false;
+    flash(error instanceof TypeError ? 'Não consegui mandar. Se for uma pasta, mande em um zip.' : error.message, 6000);
+  }
+}
+
+stage.addEventListener('dragover', (event) => event.preventDefault());
+stage.addEventListener('drop', (event) => {
+  event.preventDefault();
+  if (controlling && event.dataTransfer.files.length) sendFiles([...event.dataTransfer.files]);
+});
+
+/** Something was copied there: text and pictures go to this clipboard, files are downloaded. */
+async function copied(message) {
+  try {
+    if (message.arquivos) {
+      for (const file of message.arquivos) {
+        flash(`Baixando ${file.nome}...`, 600000);
+        const answer = await fetch(`/tela/arquivo/${file.id}`, { headers: { 'X-Sessao': fileKey } });
+        if (!answer.ok) throw new Error('missing');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await answer.blob());
+        link.download = file.nome;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      }
+      flash(message.arquivos.length === 1 ? 'O arquivo está em Downloads' : 'Os arquivos estão em Downloads', 5000);
+    } else if (message.img) {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(message.img), (c) => c.charCodeAt(0))]));
+      const paper = new OffscreenCanvas(image.width, image.height); // it may be a JPEG, and browsers only take PNG
+      paper.getContext('2d').drawImage(image, 0, 0);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': await paper.convertToBlob() })]);
+      flash('Imagem copiada para cá');
+    } else {
+      await navigator.clipboard.writeText(message.s);
+      flash('Copiado para cá');
+    }
+  } catch {
+    flash(message.arquivos ? 'Os arquivos não vieram' : 'O navegador não deixou copiar', 4000);
+  }
+}
 
 function typed() {
   if (hidden.value) send({ t: 'x', s: hidden.value });

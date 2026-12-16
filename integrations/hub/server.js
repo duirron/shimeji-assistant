@@ -629,7 +629,7 @@ const remote = require('./remote').mount(app, server, {
   express, requireToken, findDevice, command, isOnline, cleanName, isKnown: (name) => names().includes(name),
 });
 const files = require('./files').mount(app, {
-  dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice,
+  dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice, remote,
 });
 require('./panel').mount(app, {
   files, announce, requireToken,

@@ -60,6 +60,8 @@ public final class Assistant
 
     /** Setting in conf/settings.properties: listen to the microphone. */
     private static final String VOICE_SETTING = "VoiceCommands";
+    /** The answer to "can I listen?", kept with the user's settings: asked only once. */
+    private static final String VOICE_ANSWER = "voz.ativada";
 
     /** What other computers may ask when servidor.permitir is empty. */
     private static final List<String> DEFAULT_REMOTE = List.of( "anydesk", "travar", "status", "mensagem", "chamar", "aviso",
@@ -286,8 +288,7 @@ public final class Assistant
                 say( "Me atualizei! Já estou na versão nova.", null );
             }
             SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
-            // The microphone is switched on (or not) by the question asked when it opens
-            // When it opens: voice commands on or off, then the server's password (if a server is set)
+            // When it opens: the microphone as it was left (a question only the first time), then the server's password (if a server is set)
             final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
             later.setRepeats( false );
             later.start( );
@@ -346,6 +347,18 @@ public final class Assistant
         {
             return;
         }
+        final Boolean answered = voiceAnswer( );
+        if( answered != null )
+        {
+            if( answered && attempt == 1 )
+            {
+                startVoice( false );
+            }
+            if( connected || config.get( "servidor.url", "" ).isEmpty( ) )
+            {
+                return; // nothing to ask
+            }
+        }
         if( !openServerChat( null ) )
         {
             final Timer retry = new Timer( 15000, e -> askPasswordAtStart( attempt + 1 ) );
@@ -353,23 +366,26 @@ public final class Assistant
             retry.start( );
             return;
         }
-        // First: listen to the microphone? (the last answer is the button on the left)
-        final boolean wasOn = isVoiceEnabled( );
-        final List<String> options = wasOn ? List.of( "Sim, ouvir", "Não" ) : List.of( "Sim, ouvir", "Não, só texto" );
+        if( answered != null )
+        {
+            afterVoiceQuestion( answered );
+            return;
+        }
+        // Only the first time: listen to the microphone?
+        final List<String> options = List.of( "Sim, ouvir", "Não, só texto" );
         final int seq = ++promptSeq;
         final Timer noAnswer = new Timer( 60_000, e ->
         {
             if( chat != null && promptSeq == seq )
             {
                 promptSeq++;
-                applyVoice( wasOn );
-                afterVoiceQuestion( wasOn );
+                afterVoiceQuestion( false ); // nobody there: asked again the next time
             }
         } );
         noAnswer.setRepeats( false );
         noAnswer.start( );
         chat.choose( "Oi" + greetingName( ) + "! Quer que eu fique ouvindo o microfone para comandos de voz?\n"
-                     + "(o áudio não sai do computador)", options, choice ->
+                     + "(o áudio não sai do computador; depois muda no menu, em Escutar comandos de voz)", options, choice ->
         {
             if( promptSeq != seq )
             {
@@ -382,11 +398,41 @@ public final class Assistant
         } );
     }
 
-    /** Microphone on or off, remembered for the next time. */
-    private void applyVoice( final boolean listen )
+    /** What was answered about the microphone, or null if it was never asked. */
+    private Boolean voiceAnswer( )
+    {
+        final String kept = config.get( VOICE_ANSWER, "" );
+        if( !kept.isEmpty( ) )
+        {
+            return Boolean.valueOf( kept );
+        }
+        // Older versions kept it with the program, where "false" could also mean "nobody answered"
+        if( Boolean.parseBoolean( Main.getInstance( ).getProperties( ).getProperty( VOICE_SETTING, "false" ) ) )
+        {
+            rememberVoice( true );
+            return true;
+        }
+        return null;
+    }
+
+    private void rememberVoice( final boolean listen )
     {
         Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( listen ) );
         Main.getInstance( ).saveSettings( );
+        try
+        {
+            config.set( VOICE_ANSWER, String.valueOf( listen ) );
+        }
+        catch( final IOException e )
+        {
+            log.log( Level.WARNING, "Could not save the answer about the microphone", e );
+        }
+    }
+
+    /** Microphone on or off, remembered for the next time. */
+    private void applyVoice( final boolean listen )
+    {
+        rememberVoice( listen );
         if( listen )
         {
             startVoice( false );
@@ -1433,7 +1479,7 @@ public final class Assistant
         final String who = "painel".equals( args.from( ) ) ? "O painel do servidor" : "O computador \"" + args.from( ) + "\"";
         try
         {
-            link.openRemote( args.text( ), ( ) -> say( who + " não está mais vendo esta tela.", null ) );
+            link.openRemote( args.text( ), args.from( ), ( ) -> say( who + " não está mais vendo esta tela.", null ) );
         }
         catch( final IOException e )
         {
@@ -1566,6 +1612,16 @@ public final class Assistant
         if( assistant != null )
         {
             FileTransfer.send( assistant.link, computer, files, tell );
+        }
+    }
+
+    /** Files copied here, to be pasted on another computer. Any thread. */
+    static void sendCopied( final String computer, final List<File> files, final java.util.function.BiConsumer<List<String>, String> done )
+    {
+        final Assistant assistant = get( );
+        if( assistant != null )
+        {
+            FileTransfer.sendCopied( assistant.link, computer, files, true, done );
         }
     }
 
@@ -1810,13 +1866,12 @@ public final class Assistant
     /** Switches the microphone on or off, and remembers it. */
     public static void setVoiceEnabled( final boolean enabled )
     {
-        Main.getInstance( ).getProperties( ).setProperty( VOICE_SETTING, String.valueOf( enabled ) );
-        Main.getInstance( ).saveSettings( );
         final Assistant assistant = get( );
         if( assistant == null )
         {
             return;
         }
+        assistant.rememberVoice( enabled );
         if( enabled )
         {
             assistant.startVoice( true );

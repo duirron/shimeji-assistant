@@ -151,6 +151,10 @@ final class RemotePicture extends JComponent
                 return;
             }
             lastMove = null;
+            if( down && e.getButton( ) == MouseEvent.BUTTON3 )
+            {
+                viewer.beforeMenu( );
+            }
             final JsonObject message = at( RemoteViewer.message( "b" ), e.getPoint( ) );
             message.addProperty( "b", e.getButton( ) - 1 );
             message.addProperty( "d", down );

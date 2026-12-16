@@ -78,7 +78,7 @@ Digitando, dá para escrever do seu jeito: "abre o anydesk por favor", "anydesk 
 
 ## Comandos de voz
 
-Para ligar, clique com o botão direito no Shimeji e marque **Escutar comandos de voz**. Na primeira vez, ele baixa o "ouvido" dele: o modelo de voz em português do [Vosk](https://alphacephei.com/vosk), uns 32 MB, salvo em `%USERPROFILE%\.shimeji-notify\voz`. Depois disso ele funciona **sem internet**: o som do microfone nunca sai do computador.
+Para ligar, clique com o botão direito no Shimeji e marque **Escutar comandos de voz**. Ele pergunta isso uma vez só e guarda a resposta, também depois de atualizar; para mudar, use esse mesmo item do menu. Na primeira vez, ele baixa o "ouvido" dele: o modelo de voz em português do [Vosk](https://alphacephei.com/vosk), uns 32 MB, salvo em `%USERPROFILE%\.shimeji-notify\voz`. Depois disso ele funciona **sem internet**: o som do microfone nunca sai do computador.
 
 - **Fale o nome primeiro.** O modelo escreve "Aizen" como "ai zen", então é isso que ele espera ouvir. Sem o nome, ele não reage, para conversa do escritório não disparar nada.
 - **Comandos curtos, da lista.** Para errar pouco, ele só conhece as frases dos comandos.

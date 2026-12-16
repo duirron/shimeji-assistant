@@ -1,5 +1,8 @@
 === Unreleased ===
 
+- New: copy and paste between computers on the remote screen: text, pictures and files, both ways (Ctrl+C, Ctrl+V, or the right-click menu there). In the browser, files copied there are downloaded.
+- Fixed: the password lock did not take the password after the Windows lock screen: Windows gave the keyboard to another window without Java noticing. Now it waits for Windows to be unlocked and asks in a new bubble; and if the bubble ever stays without the keyboard, everything is given back.
+- Changed: the voice question is asked only once; the answer is kept (voz.ativada), also after an update.
 - New: the Aizen does it when asked, by voice or typing: "mostra a tela do trabalho", "manda um arquivo pro trabalho", "manda um print pro celular", "manda o último arquivo", "abre os arquivos recebidos", "tem email novo", "mostra o último email", "responde o email", "escreve um email", "alguém tentou entrar no painel", "qual é a sua versão". Without saying to whom, it asks with buttons.
 - New: files dropped on the mascot: it asks to whom to send them.
 - New: the other computer's screen opens in a window of the Aizen, no longer in the browser, with the Windows key and Alt+Tab in full screen.

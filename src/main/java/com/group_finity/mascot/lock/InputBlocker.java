@@ -93,6 +93,7 @@ final class InputBlocker
         {
             User32.INSTANCE.PostThreadMessage( threadId, WinUser.WM_QUIT, new WPARAM( 0 ), new LPARAM( 0 ) );
         }
+        threadId = 0;
         thread = null;
     }
 
@@ -158,7 +159,17 @@ final class InputBlocker
     private void run( )
     {
         // Low-level hooks are called on the thread that set them, through its message loop
-        threadId = Kernel32.INSTANCE.GetCurrentThreadId( );
+        final int mine = Kernel32.INSTANCE.GetCurrentThreadId( );
+        final MSG message = new MSG( );
+        User32.INSTANCE.PeekMessage( message, null, 0, 0, 0 ); // from here on it can be told to stop
+        synchronized( this )
+        {
+            if( thread != Thread.currentThread( ) )
+            {
+                return; // stopped before it began
+            }
+            threadId = mine;
+        }
         final HMODULE module = Kernel32.INSTANCE.GetModuleHandle( null );
         final HHOOK keyboardHook = User32.INSTANCE.SetWindowsHookEx( WinUser.WH_KEYBOARD_LL, keyboard, module, 0 );
         final HHOOK mouseHook = User32.INSTANCE.SetWindowsHookEx( WinUser.WH_MOUSE_LL, mouse, module, 0 );
@@ -168,7 +179,6 @@ final class InputBlocker
         }
         try
         {
-            final MSG message = new MSG( );
             while( User32.INSTANCE.GetMessage( message, null, 0, 0 ) > 0 )
             {
                 User32.INSTANCE.TranslateMessage( message );
@@ -189,7 +199,13 @@ final class InputBlocker
             {
                 User32.INSTANCE.UnhookWindowsHookEx( mouseHook );
             }
-            threadId = 0;
+            synchronized( this )
+            {
+                if( threadId == mine )
+                {
+                    threadId = 0; // a newer one may already be working
+                }
+            }
         }
     }
 }

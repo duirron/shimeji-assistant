@@ -1,20 +1,19 @@
 package com.group_finity.mascot.assistant;
 
 import java.awt.Point;
-import java.awt.Toolkit;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.awt.image.DirectColorModel;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -58,7 +59,9 @@ final class RemoteHost
     private static final int MAX_PIECE_HEIGHT = 256;
     private static final int MAX_WAITING = 3;
     private static final long FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos( 33 );
-    private static final int MAX_CLIPBOARD = 400_000;
+    /** Files copied here go to the other side by themselves up to this size; bigger ones have to be asked for. */
+    private static final long BY_ITSELF_BYTES = 100_000_000L;
+    private static final long PASTE_BY_ITSELF_NANOS = TimeUnit.SECONDS.toNanos( 15 );
     private static final float FINE = 0.93f;
 
     private static final Set<RemoteHost> OPEN = ConcurrentHashMap.newKeySet( );
@@ -71,6 +74,16 @@ final class RemoteHost
     {
     }
 
+    /** The clipboard is read and written apart: another program may be holding it. */
+    private static final ExecutorService CLIPBOARD = Executors.newSingleThreadExecutor( daemon( "Shimeji remote clipboard" ) );
+    private final ServerLink link;
+    /** Who sees this computer: where files copied here go to. */
+    private final String by;
+    private final Object clipboardLock = new Object( );
+    private int knownClipboard = SharedClipboard.sequence( );
+    private final AtomicInteger clipboardChange = new AtomicInteger( );
+    private volatile long mayCopyUntil = System.nanoTime( );
+    private volatile long askedUntil = System.nanoTime( );
     private final Runnable ended;
     private final RemoteInput input = new RemoteInput( );
     /** Messages leave one at a time: a WebSocket takes the next only after the previous. */
@@ -93,8 +106,10 @@ final class RemoteHost
     /** Something was done from the other side: look at the screen right away. */
     private boolean hurry;
 
-    private RemoteHost( final Runnable ended )
+    private RemoteHost( final ServerLink link, final String by, final Runnable ended )
     {
+        this.link = link;
+        this.by = by;
         this.ended = ended;
     }
 
@@ -113,9 +128,9 @@ final class RemoteHost
      *
      * @param ended called once when it is over
      */
-    static void open( final String url, final String token, final String session, final Runnable ended ) throws IOException
+    static void open( final ServerLink link, final String by, final String url, final String token, final String session, final Runnable ended ) throws IOException
     {
-        final RemoteHost host = new RemoteHost( ended );
+        final RemoteHost host = new RemoteHost( link, by, ended );
         try
         {
             HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) )
@@ -283,6 +298,7 @@ final class RemoteHost
                 case "b" ->
                 {
                     move( current, message );
+                    mayCopy( ); // "Copiar" in a menu
                     input.button( message.get( "b" ).getAsInt( ), message.get( "d" ).getAsBoolean( ) );
                     wakeUp( );
                 }
@@ -293,7 +309,12 @@ final class RemoteHost
                 }
                 case "k" ->
                 {
-                    input.key( message.get( "c" ).getAsString( ), message.get( "d" ).getAsBoolean( ) );
+                    final String name = message.get( "c" ).getAsString( );
+                    if( name.equals( "KeyC" ) || name.equals( "KeyX" ) )
+                    {
+                        mayCopy( );
+                    }
+                    input.key( name, message.get( "d" ).getAsBoolean( ) );
                     wakeUp( );
                 }
                 case "c" ->
@@ -313,13 +334,17 @@ final class RemoteHost
                 }
                 case "solta" -> input.releaseAll( );
                 case "cola" -> paste( message );
+                case "colaimg" -> pastePicture( message );
+                case "colaarq" -> pasteFiles( message );
+                // Before a right click there: its menu pastes what is here
+                case "area" -> putHere( ( ) -> SharedClipboard.putText( message.get( "s" ).getAsString( ) ) );
                 case "copia" ->
                 {
-                    final int before = RemoteInput.Win.INSTANCE.GetClipboardSequenceNumber( );
+                    mayCopy( );
+                    askedUntil = mayCopyUntil;
                     input.combination( List.of( "ControlLeft", "KeyC" ) );
-                    sendCopied( before );
                 }
-                case "copiou" -> sendCopied( -1 );
+                case "copiou" -> mayCopy( );
                 case "travar" ->
                 {
                     input.releaseAll( );
@@ -327,10 +352,6 @@ final class RemoteHost
                 }
                 default -> log.log( Level.FINE, "Unknown remote message: {0}", message.get( "t" ) );
             }
-        }
-        catch( final InterruptedException e )
-        {
-            Thread.currentThread( ).interrupt( );
         }
         catch( final RuntimeException e )
         {
@@ -346,66 +367,174 @@ final class RemoteHost
         }
     }
 
-    // ---------------------------------------------------------------- clipboard (text only)
+    // ---------------------------------------------------------------- clipboard
 
-    private void paste( final JsonObject message ) throws InterruptedException
+    /** What was copied there is put here, and pasted with Ctrl+V. */
+    private void paste( final JsonObject message )
     {
         final String text = message.get( "s" ).getAsString( );
-        if( !text.isEmpty( ) )
+        if( !text.isEmpty( ) && !putHere( ( ) -> SharedClipboard.putText( text ) ) )
         {
-            for( int attempt = 0; ; attempt++ )
-            {
-                try
-                {
-                    Toolkit.getDefaultToolkit( ).getSystemClipboard( ).setContents( new StringSelection( text ), null );
-                    break;
-                }
-                catch( final IllegalStateException e ) // another program is using it
-                {
-                    if( attempt == 5 )
-                    {
-                        return;
-                    }
-                    Thread.sleep( 40 );
-                }
-            }
+            return;
         }
         // From Ctrl+V the Ctrl is already down here; from the menu it is not
         input.combination( message.has( "tecla" ) ? List.of( "ControlLeft", "KeyV" ) : List.of( "KeyV" ) );
         wakeUp( );
     }
 
-    /**
-     * Something was copied here by whoever is controlling: it goes to their clipboard. Only
-     * then: what the person at this computer copies is never sent.
-     *
-     * @param before the clipboard's number before copying; -1 = the copy was just asked
-     */
-    private void sendCopied( final int before ) throws InterruptedException
+    private void pastePicture( final JsonObject message )
     {
-        for( int i = 0; before >= 0 && i < 15 && RemoteInput.Win.INSTANCE.GetClipboardSequenceNumber( ) == before; i++ )
+        final String picture = message.get( "s" ).getAsString( );
+        if( putHere( ( ) -> SharedClipboard.putPicture( picture ) ) )
         {
-            Thread.sleep( 30 );
+            input.combination( List.of( "ControlLeft", "KeyV" ) );
+            wakeUp( );
         }
-        if( before >= 0 && RemoteInput.Win.INSTANCE.GetClipboardSequenceNumber( ) == before )
+    }
+
+    /** Puts something from the other side in the clipboard, without taking it for something copied here. */
+    private boolean putHere( final BooleanSupplier put )
+    {
+        synchronized( clipboardLock )
         {
-            return; // nothing was selected
+            final boolean done = put.getAsBoolean( );
+            knownClipboard = SharedClipboard.sequence( );
+            return done;
         }
-        Thread.sleep( before < 0 ? 200 : 40 );
-        try
+    }
+
+    /** Files copied there: they come by the server; here they can be pasted when all are here. */
+    private void pasteFiles( final JsonObject message )
+    {
+        final List<CompletableFuture<Path>> coming = new ArrayList<>( );
+        for( final JsonElement id : message.getAsJsonArray( "ids" ) )
         {
-            final Object data = Toolkit.getDefaultToolkit( ).getSystemClipboard( ).getData( DataFlavor.stringFlavor );
-            if( data instanceof final String text && !text.isEmpty( ) && text.length( ) <= MAX_CLIPBOARD )
+            coming.add( FileTransfer.arrival( id.getAsString( ) ).copy( ) );
+        }
+        final boolean press = message.has( "tecla" ) && message.get( "tecla" ).getAsBoolean( );
+        final long start = System.nanoTime( );
+        CompletableFuture.allOf( coming.toArray( CompletableFuture[ ]::new ) ).orTimeout( 30, TimeUnit.MINUTES ).whenCompleteAsync( ( nothing, error ) ->
+        {
+            if( !open )
             {
-                final JsonObject answer = message( "clip" );
-                answer.addProperty( "s", text );
-                send( answer );
+                return;
             }
-        }
-        catch( final Exception e )
+            final JsonObject done = message( "colou" );
+            final List<File> files = error != null ? List.of( ) : coming.stream( ).map( one -> one.join( ).toFile( ) ).toList( );
+            if( error != null )
+            {
+                done.addProperty( "erro", error.getCause( ) instanceof IOException ? error.getCause( ).getMessage( ) : "Os arquivos não chegaram lá." );
+            }
+            else if( !putHere( ( ) -> SharedClipboard.putFiles( files ) ) )
+            {
+                done.addProperty( "erro", "Os arquivos chegaram lá, em Downloads, na pasta Aizen, mas não consegui colar." );
+            }
+            else
+            {
+                // After a long wait the user may be doing something else: then they press Ctrl+V
+                final boolean now = press && System.nanoTime( ) - start < PASTE_BY_ITSELF_NANOS;
+                if( now )
+                {
+                    input.combination( List.of( "ControlLeft", "KeyV" ) );
+                    wakeUp( );
+                }
+                done.addProperty( "colado", now );
+            }
+            send( done );
+        }, CLIPBOARD );
+    }
+
+    /** Whoever is controlling may copy something now: if the clipboard changes soon, it goes to them. */
+    private void mayCopy( )
+    {
+        mayCopyUntil = System.nanoTime( ) + TimeUnit.SECONDS.toNanos( 2 );
+    }
+
+    /**
+     * Something was copied here right after a key or a click of whoever is controlling: it goes
+     * to their clipboard. Only then: what the person at this computer copies is never sent.
+     */
+    private void watchClipboard( )
+    {
+        synchronized( clipboardLock )
         {
-            log.log( Level.FINE, "No text in the clipboard", e );
+            final int now = SharedClipboard.sequence( );
+            if( now == knownClipboard )
+            {
+                return;
+            }
+            knownClipboard = now;
         }
+        if( System.nanoTime( ) - mayCopyUntil < 0 )
+        {
+            // Some programs write it in parts: only the last change is read
+            final int change = clipboardChange.incrementAndGet( );
+            CompletableFuture.delayedExecutor( 120, TimeUnit.MILLISECONDS, CLIPBOARD ).execute( ( ) ->
+            {
+                if( open && change == clipboardChange.get( ) )
+                {
+                    sendCopied( );
+                }
+            } );
+        }
+    }
+
+    private void sendCopied( )
+    {
+        final boolean askedFor = System.nanoTime( ) - askedUntil < 0;
+        askedUntil = System.nanoTime( );
+        final SharedClipboard.Content copied = SharedClipboard.read( );
+        final JsonObject answer = message( "clip" );
+        if( copied.files( ) != null )
+        {
+            sendCopiedFiles( copied.files( ), askedFor );
+        }
+        else if( copied.text( ) != null )
+        {
+            answer.addProperty( "s", copied.text( ) );
+            send( answer );
+        }
+        else if( copied.picture( ) != null )
+        {
+            answer.addProperty( "img", copied.picture( ) );
+            send( answer );
+        }
+    }
+
+    private void sendCopiedFiles( final List<File> files, final boolean askedFor )
+    {
+        final long size = files.stream( ).mapToLong( File::length ).sum( );
+        if( size > BY_ITSELF_BYTES && !askedFor )
+        {
+            tell( "São " + size / 1_000_000 + " MB: só trago se você pedir. É em Teclas e ações > Copiar de lá para cá." );
+            return;
+        }
+        FileTransfer.sendCopied( link, by, files, false, ( ids, error ) ->
+        {
+            if( error != null )
+            {
+                tell( error );
+                return;
+            }
+            final JsonArray list = new JsonArray( );
+            for( int i = 0; i < ids.size( ); i++ )
+            {
+                final JsonObject file = new JsonObject( );
+                file.addProperty( "id", ids.get( i ) );
+                file.addProperty( "nome", files.get( i ).getName( ) );
+                list.add( file );
+            }
+            final JsonObject answer = message( "clip" );
+            answer.add( "arquivos", list );
+            send( answer );
+        } );
+    }
+
+    private void tell( final String text )
+    {
+        final JsonObject note = message( "recado" );
+        note.addProperty( "s", text );
+        send( note );
     }
 
     // ---------------------------------------------------------------- the screen
@@ -453,6 +582,7 @@ final class RemoteHost
                     pause( 500 );
                     continue;
                 }
+                watchClipboard( );
                 if( waiting.size( ) >= MAX_WAITING )
                 {
                     synchronized( wake )

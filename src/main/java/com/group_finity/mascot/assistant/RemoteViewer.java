@@ -6,21 +6,20 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Rectangle;
-import java.awt.Toolkit;
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -30,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -65,7 +65,6 @@ final class RemoteViewer extends JFrame
 
     private static final HttpClient HTTP = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
     private static final Map<String, RemoteViewer> OPEN = new ConcurrentHashMap<>( );
-    private static final int MAX_CLIPBOARD = 400_000;
     private static final int MAX_FRAME = 16 * 1024 * 1024;
 
     /** CSS cursors (what the other side sends) -> the ones here. */
@@ -115,8 +114,17 @@ final class RemoteViewer extends JFrame
     private volatile long lastHeard;
     /** The server says something every 20 seconds. */
     private static final long SILENCE_NANOS = TimeUnit.SECONDS.toNanos( 70 );
+    /** The number of this clipboard when both sides had the same, or when the last thing was copied there. */
+    private volatile int shared = -1;
+    private volatile long pastingUntil = System.nanoTime( );
+    private volatile int pastingSequence;
     private volatile boolean wholeScreen;
     private volatile boolean controlling = true;
+
+    static boolean isAnyOpen( )
+    {
+        return !OPEN.isEmpty( );
+    }
 
     /** Opens the window, or brings the one already open. Any thread. */
     static void open( final String computer, final Supplier<String> newPage )
@@ -599,7 +607,9 @@ final class RemoteViewer extends JFrame
                     showCursor( );
                 }
                 case "pong" -> delay.setText( Math.round( System.nanoTime( ) / 1e6 - message.get( "q" ).getAsDouble( ) ) + " ms" );
-                case "clip" -> Toolkit.getDefaultToolkit( ).getSystemClipboard( ).setContents( new StringSelection( words.getAsString( ) ), null );
+                case "clip" -> copied( message );
+                case "colou" -> pasted( message );
+                case "recado" -> Assistant.say( words.getAsString( ), null );
                 case "aviso" -> picture.notice( words.getAsString( ), false );
                 case "caiu" ->
                 {
@@ -669,41 +679,152 @@ final class RemoteViewer extends JFrame
         if( down && held.control( ) && !held.alt( ) && ( name.equals( "KeyC" ) || name.equals( "KeyX" ) ) )
         {
             send( message( "copiou" ) );
+            shared = SharedClipboard.sequence( ); // the last thing copied is there
         }
         return wholeScreen || !name.startsWith( "Alt" ); // Alt is also needed here, for Alt+Tab
     }
 
-    /** What was copied here goes along: text is pasted there, files are sent. */
+    /**
+     * Ctrl+V there: what was copied last, here or there, is what gets pasted. Text and pictures
+     * go at once; files go by the server and are pasted when they are all there.
+     */
     private void paste( final boolean fromMenu )
     {
         inOrder( ( ) ->
         {
-            String text = "";
-            try
+            final int sequence = SharedClipboard.sequence( );
+            // The menu says "from here to there", so it always sends
+            final SharedClipboard.Content copied = sequence == shared && !fromMenu ? SharedClipboard.Content.NOTHING : SharedClipboard.read( );
+            if( copied.files( ) != null )
             {
-                final Clipboard clipboard = Toolkit.getDefaultToolkit( ).getSystemClipboard( );
-                if( clipboard.isDataFlavorAvailable( DataFlavor.javaFileListFlavor ) )
+                pasteFiles( copied.files( ), sequence );
+                return;
+            }
+            if( copied.picture( ) != null )
+            {
+                transmit( message( "colaimg", "s", copied.picture( ) ) );
+            }
+            else
+            {
+                final JsonObject message = message( "cola", "s", copied.text( ) == null ? "" : copied.text( ) );
+                if( fromMenu )
                 {
-                    @SuppressWarnings( "unchecked" )
-                    final List<File> files = (List<File>)clipboard.getData( DataFlavor.javaFileListFlavor );
-                    SwingUtilities.invokeLater( ( ) -> sendFiles( files ) );
-                    return;
+                    message.addProperty( "tecla", true );
                 }
-                if( clipboard.isDataFlavorAvailable( DataFlavor.stringFlavor ) )
-                {
-                    text = String.valueOf( clipboard.getData( DataFlavor.stringFlavor ) );
-                }
+                transmit( message );
             }
-            catch( final Exception e )
+            shared = sequence;
+        } );
+    }
+
+    private void pasteFiles( final List<File> files, final int sequence )
+    {
+        final long now = System.nanoTime( );
+        if( now - pastingUntil < 0 )
+        {
+            return; // Ctrl+V again while they go
+        }
+        pastingUntil = now + TimeUnit.MINUTES.toNanos( 30 );
+        pastingSequence = sequence;
+        Assistant.sendCopied( computer, files, ( ids, error ) ->
+        {
+            if( error != null )
             {
-                log.log( Level.FINE, "Clipboard not read", e ); // in use: what the other side has is pasted
+                pastingUntil = System.nanoTime( );
+                Assistant.say( error, null );
+                return;
             }
-            final JsonObject message = message( "cola", "s", text.length( ) > MAX_CLIPBOARD ? "" : text );
-            if( fromMenu )
+            final JsonObject message = message( "colaarq" );
+            final JsonArray list = new JsonArray( );
+            ids.forEach( list::add );
+            message.add( "ids", list );
+            // After a long wait the user may be doing something else there: then they press Ctrl+V
+            message.addProperty( "tecla", System.nanoTime( ) - now < TimeUnit.SECONDS.toNanos( 15 ) );
+            send( message );
+        } );
+    }
+
+    /** The other side has the files (or not). */
+    private void pasted( final JsonObject message )
+    {
+        pastingUntil = System.nanoTime( );
+        if( message.has( "erro" ) )
+        {
+            Assistant.say( message.get( "erro" ).getAsString( ), null );
+            return;
+        }
+        shared = pastingSequence;
+        if( !message.get( "colado" ).getAsBoolean( ) )
+        {
+            Assistant.say( "Os arquivos chegaram em " + computer + ": é só colar lá com Ctrl+V.", null );
+        }
+    }
+
+    /** Something was copied there. */
+    private void copied( final JsonObject message )
+    {
+        if( message.has( "arquivos" ) )
+        {
+            filesCopied( message.getAsJsonArray( "arquivos" ) );
+        }
+        else if( message.has( "img" ) )
+        {
+            final String picture = message.get( "img" ).getAsString( );
+            inOrder( ( ) -> keep( ( ) -> SharedClipboard.putPicture( picture ) ) );
+        }
+        else
+        {
+            final String text = message.get( "s" ).getAsString( );
+            inOrder( ( ) -> keep( ( ) -> SharedClipboard.putText( text ) ) );
+        }
+    }
+
+    private void filesCopied( final JsonArray list )
+    {
+        final int before = SharedClipboard.sequence( );
+        shared = before; // the last thing copied is there
+        final List<CompletableFuture<Path>> coming = new ArrayList<>( );
+        for( final JsonElement file : list )
+        {
+            coming.add( FileTransfer.arrival( file.getAsJsonObject( ).get( "id" ).getAsString( ) ).copy( ) );
+        }
+        CompletableFuture.allOf( coming.toArray( CompletableFuture[ ]::new ) ).orTimeout( 30, TimeUnit.MINUTES ).whenComplete( ( nothing, error ) ->
+        {
+            if( error != null )
             {
-                message.addProperty( "tecla", true );
+                Assistant.say( error.getCause( ) instanceof IOException ? error.getCause( ).getMessage( ) : "Os arquivos copiados lá não chegaram aqui.", null );
             }
-            transmit( message );
+            else if( SharedClipboard.sequence( ) == before ) // nothing else was copied here meanwhile
+            {
+                final List<File> files = coming.stream( ).map( one -> one.join( ).toFile( ) ).toList( );
+                keep( ( ) -> SharedClipboard.putFiles( files ) );
+                Assistant.say( files.size( ) == 1 ? "\"" + files.get( 0 ).getName( ) + "\" já está aqui: é só colar com Ctrl+V."
+                                                  : files.size( ) + " arquivos já estão aqui: é só colar com Ctrl+V.", null );
+            }
+        } );
+    }
+
+    /** Puts in this clipboard what the other side already has. */
+    private void keep( final BooleanSupplier put )
+    {
+        if( put.getAsBoolean( ) )
+        {
+            shared = SharedClipboard.sequence( );
+        }
+    }
+
+    /** Before a right click there: "Colar" in its menu pastes the text that was copied here last. */
+    void beforeMenu( )
+    {
+        inOrder( ( ) ->
+        {
+            final int sequence = SharedClipboard.sequence( );
+            final String text = sequence == shared ? null : SharedClipboard.read( ).text( );
+            if( text != null )
+            {
+                transmit( message( "area", "s", text ) );
+                shared = sequence;
+            }
         } );
     }
 

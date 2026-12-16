@@ -234,7 +234,7 @@ public final class ChatWindow extends JDialog
         inputRow.removeAll( );
         inputRow.add( activeField, BorderLayout.CENTER );
         setText( question, onCancel != null ? "Enter para responder • Esc para sair" : "Enter para responder" );
-        if( isVisible( ) && !isFocused( ) )
+        if( isVisible( ) && !( isFocused( ) && ForegroundApp.isForeground( this ) ) )
         {
             // e.g. after the shimeji let the cursor go: take the keyboard again for the answer
             ForegroundApp.forceForeground( this );
@@ -276,11 +276,17 @@ public final class ChatWindow extends JDialog
     /** Takes the keyboard focus back if another window has it (the password lock keeps it here). */
     public void takeFocus( )
     {
-        if( isVisible( ) && !isFocused( ) )
+        if( isVisible( ) && !hasKeyboard( ) )
         {
             ForegroundApp.forceForeground( this );
             focusField( );
         }
+    }
+
+    /** True if what is typed goes to the answer: for Windows and for Java, which do not always agree. */
+    public boolean hasKeyboard( )
+    {
+        return isFocused( ) && ForegroundApp.isForeground( this ) && ( activeField == null || activeField.isFocusOwner( ) );
     }
 
     /** Where the shimeji's hand is on the screen (it holds the mouse cursor there). */
