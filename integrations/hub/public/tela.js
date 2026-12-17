@@ -73,8 +73,14 @@ function control(message) {
       notice(`Chamando ${message.computador}...`, false);
       break;
     case 'monitores': showMonitors(message); break;
-    case 'cursor': canvas.style.cursor = controlling ? message.s : 'default'; break;
-    case 'pong': $('ms').textContent = `${Math.round(performance.now() - message.q)} ms`; break;
+    case 'cursor':
+      canvas.style.cursor = controlling ? message.s : 'default';
+      arrow.dataset.forma = message.s;
+      break;
+    case 'pos':
+      if (performance.now() > ledUntil) { there = { x: message.x, y: message.y }; drawArrow(); }
+      break;
+    case 'pong': answer = Math.round(performance.now() - message.q); showStats(); break;
     case 'clip': copied(message); break;
     case 'colou':
       pasting = false;
@@ -122,6 +128,8 @@ async function paint(buffer) {
     pieces.push({ x: view.getUint16(at), y: view.getUint16(at + 2), data: new Uint8Array(buffer, at + 12, size) });
     at += 12 + size;
   }
+  frames++;
+  bytes += buffer.byteLength;
   try {
     const images = await Promise.all(pieces.map((p) => createImageBitmap(new Blob([p.data], { type: 'image/jpeg' }))));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; show(); }
@@ -132,7 +140,27 @@ async function paint(buffer) {
   }
 }
 
-setInterval(() => send({ t: 'ping', q: performance.now() }), 1000);
+setInterval(() => {
+  send({ t: 'ping', q: performance.now() });
+  perSecond = { frames, bytes };
+  frames = 0;
+  bytes = 0;
+}, 1000);
+
+// ---------------------------------------------------------------- how the connection is doing
+
+let answer = 0;
+let frames = 0;
+let bytes = 0;
+let perSecond = { frames: 0, bytes: 0 };
+let details = localStorage.getItem('detalhes') === '1';
+
+function showStats() {
+  const rate = perSecond.bytes < 1e6 ? `${Math.round(perSecond.bytes / 1000)} kB/s` : `${(perSecond.bytes / 1e6).toFixed(1).replace('.', ',')} MB/s`;
+  const all = `${answer} ms, ${perSecond.frames} quadros/s, ${rate}, ${canvas.width} × ${canvas.height}`;
+  $('ms').textContent = details ? all : `${answer} ms`;
+  $('ms').title = `Ida e volta até o outro computador: ${all}`;
+}
 
 // ---------------------------------------------------------------- mouse
 
@@ -143,11 +171,12 @@ function place(event) {
 }
 
 let nextMove = null;
-function move(event) {
+function moveTo(point) {
   if (!controlling) return;
   if (!nextMove) requestAnimationFrame(() => { if (nextMove) send({ t: 'm', ...nextMove }); nextMove = null; });
-  nextMove = place(event);
+  nextMove = point;
 }
+const move = (event) => moveTo(place(event));
 canvas.addEventListener('pointermove', (event) => { if (event.pointerType !== 'touch') move(event); });
 
 function button(event, down) {
@@ -180,9 +209,68 @@ stage.addEventListener('wheel', (event) => {
   if (x || y) send({ t: 'w', x, y });
 }, { passive: false });
 
+// ---------------------------------------------------------------- the mouse there
+// The picture does not have the mouse in it: where it is comes apart, and it is drawn here, as RustDesk does.
+// On the phone it shows where a tap goes; on the computer it can be asked for from the menu.
+
+const arrow = $('seta');
+let there = { x: -1, y: -1 }; // where the mouse is, 0 to 1 of the picture; -1 hidden or on another monitor
+let ledUntil = 0; // the touchpad leads it for a moment: what comes back from there is older
+let showArrow = localStorage.getItem('seta') ? localStorage.getItem('seta') === '1' : matchMedia('(pointer: coarse)').matches;
+let touchpad = localStorage.getItem('touchpad') === '1';
+const padding = () => touchpad && controlling;
+
+function drawArrow() {
+  if (!(showArrow || padding()) || there.x < 0) { arrow.hidden = true; return; }
+  const box = canvas.getBoundingClientRect();
+  const room = stage.getBoundingClientRect();
+  const x = box.left - room.left + stage.scrollLeft + there.x * box.width;
+  const y = box.top - room.top + stage.scrollTop + there.y * box.height;
+  arrow.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  arrow.hidden = false;
+}
+stage.addEventListener('scroll', drawArrow, { passive: true });
+
+function setTouchpad(on) {
+  touchpad = on;
+  localStorage.setItem('touchpad', on ? '1' : '0');
+  $('touchpad').setAttribute('aria-pressed', String(on));
+  if (on && there.x < 0) there = { x: 0.5, y: 0.5 };
+  drawArrow();
+  if (on) flash('Touchpad ligado: o dedo leva o mouse', 3000);
+}
+$('touchpad').setAttribute('aria-pressed', String(touchpad));
+
+/** The touchpad: the finger moves the mouse by how much it moved, more when the picture is small. */
+function nudge(dx, dy) {
+  const box = canvas.getBoundingClientRect();
+  const inside = (v) => +Math.max(0, Math.min(1, v)).toFixed(5);
+  if (there.x < 0) there = { x: 0.5, y: 0.5 };
+  there = { x: inside(there.x + dx * 1.4 / box.width), y: inside(there.y + dy * 1.4 / box.height) };
+  ledUntil = performance.now() + 600;
+  follow();
+  drawArrow();
+  moveTo({ ...there });
+}
+
+/** Zoomed in, the picture goes along when the mouse gets near its edge. */
+function follow() {
+  if (zoom === 1) return;
+  const box = canvas.getBoundingClientRect();
+  const room = stage.getBoundingClientRect();
+  const margin = Math.min(60, room.width / 6);
+  const x = box.left - room.left + there.x * box.width;
+  const y = box.top - room.top + there.y * box.height;
+  if (x < margin) left += margin - x; else if (x > room.width - margin) left -= x - (room.width - margin);
+  if (y < margin) top_ += margin - y; else if (y > room.height - margin) top_ -= y - (room.height - margin);
+  show();
+}
+
 // ---------------------------------------------------------------- fingers
-// Two fingers: zoom and move around. One finger: a tap clicks; a drag moves around when zoomed in and
-// drags the mouse when not; holding and then dragging always drags; holding and letting go is the right button.
+// Two fingers: zoom and move around; a quick tap of two fingers is the right button. Three fingers up or
+// down: scroll. One finger: a tap clicks; a drag moves around when zoomed in and drags the mouse when not;
+// holding and then dragging always drags; holding and letting go is the right button.
+// With the touchpad on, one finger moves the mouse little by little and a tap clicks where it is.
 
 let zoom = 1;
 let left = 0; // of the picture inside the stage, when zoomed in
@@ -199,6 +287,7 @@ function show() {
   }
   $('zoom').textContent = zoom === 1 ? 'Zoom' : 'Tirar zoom';
   $('zoom').setAttribute('aria-pressed', String(zoom !== 1));
+  drawArrow();
 }
 
 /** Zooms keeping under (toX, toY) the point of the picture that was under (fromX, fromY). */
@@ -214,20 +303,39 @@ function zoomTo(value, fromX, fromY, toX = fromX, toY = fromY) {
 }
 
 const fingers = new Map();
-let gesture = ''; // '', 'toque' (not known yet), 'segurando', 'mouse', 'mover', 'zoom', 'fim'
+let gesture = ''; // '', 'toque' (not known yet), 'segurando', 'mouse', 'mover', 'apontar', 'zoom', 'rolar', 'fim'
 let first = null;
 let holding;
 let pinch = null;
+let rolling = 0;
 
 function middle() {
   const [a, b] = [...fingers.values()];
   return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, far: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) };
 }
 
+const height = () => [...fingers.values()].reduce((sum, f) => sum + f.clientY, 0) / fingers.size;
+
+/** A button where the finger is, or with the touchpad where the mouse is. */
 function press(event, number, down) {
   if (!controlling) return;
   nextMove = null;
-  send({ t: 'b', b: number, d: down, ...place(event) });
+  let at = { ...there };
+  if (!padding()) {
+    at = place(event);
+    there = at;
+    ledUntil = performance.now() + 600;
+    drawArrow();
+  }
+  send({ t: 'b', b: number, d: down, ...at });
+}
+
+function scrollBy(dy) {
+  if (!controlling) return;
+  wheelY += dy * 3; // the content follows the fingers, as on the phone
+  const y = Math.trunc(wheelY);
+  wheelY -= y;
+  if (y) send({ t: 'w', x: 0, y });
 }
 
 stage.addEventListener('pointerdown', (event) => {
@@ -242,7 +350,11 @@ stage.addEventListener('pointerdown', (event) => {
   } else if (fingers.size === 2) {
     if (gesture === 'mouse') press(first, 0, false);
     gesture = 'zoom';
-    pinch = { ...middle(), zoom };
+    const now = middle();
+    pinch = { ...now, zoom, startX: now.x, startY: now.y, startFar: now.far, at: performance.now(), moved: false };
+  } else if (fingers.size === 3) {
+    gesture = 'rolar';
+    rolling = height();
   }
 });
 
@@ -252,18 +364,28 @@ stage.addEventListener('pointermove', (event) => {
   fingers.set(event.pointerId, event);
   if (gesture === 'zoom' && fingers.size === 2) {
     const now = middle();
+    if (Math.abs(now.far - pinch.startFar) > 14 || Math.hypot(now.x - pinch.startX, now.y - pinch.startY) > 14) pinch.moved = true;
     // The spread is measured from the start, so that small steps do not add up to an error
     zoomTo(pinch.zoom * now.far / pinch.far, pinch.x, pinch.y, now.x, now.y);
     pinch.x = now.x;
     pinch.y = now.y;
     return;
   }
+  if (gesture === 'rolar') {
+    const now = height();
+    scrollBy(now - rolling);
+    rolling = now;
+    return;
+  }
   if ((gesture === 'toque' || gesture === 'segurando') && Math.hypot(event.clientX - first.clientX, event.clientY - first.clientY) > 10) {
     clearTimeout(holding);
-    if (gesture === 'toque' && (zoom > 1 || !controlling)) gesture = 'mover';
+    if (padding()) {
+      if (gesture === 'segurando') { gesture = 'mouse'; press(first, 0, true); } else gesture = 'apontar';
+    } else if (gesture === 'toque' && (zoom > 1 || !controlling)) gesture = 'mover';
     else { gesture = 'mouse'; press(first, 0, true); }
   }
-  if (gesture === 'mover' && zoom > 1) {
+  if (padding() && (gesture === 'apontar' || gesture === 'mouse')) nudge(event.clientX - before.clientX, event.clientY - before.clientY);
+  else if (gesture === 'mover' && zoom > 1) {
     left += event.clientX - before.clientX;
     top_ += event.clientY - before.clientY;
     show();
@@ -273,14 +395,20 @@ stage.addEventListener('pointermove', (event) => {
 function lift(event) {
   if (!fingers.delete(event.pointerId)) return;
   clearTimeout(holding);
-  const tapped = event.type === 'pointerup' && (gesture === 'toque' || gesture === 'segurando');
-  if (gesture === 'mouse') press(event.type === 'pointerup' ? event : first, 0, false);
-  else if (tapped && canvas.contains(document.elementFromPoint(first.clientX, first.clientY))) {
+  const up = event.type === 'pointerup';
+  const tapped = up && (gesture === 'toque' || gesture === 'segurando');
+  const onPicture = (x, y) => padding() || canvas.contains(document.elementFromPoint(x, y));
+  if (gesture === 'mouse') press(up ? event : first, 0, false);
+  else if (tapped && onPicture(first.clientX, first.clientY)) {
     const number = gesture === 'toque' ? 0 : 2;
     press(first, number, true);
     press(first, number, false);
+  } else if (up && gesture === 'zoom' && !pinch.moved && performance.now() - pinch.at < 400 && onPicture(pinch.startX, pinch.startY)) {
+    const at = { clientX: pinch.startX, clientY: pinch.startY };
+    press(at, 2, true);
+    press(at, 2, false);
   }
-  gesture = fingers.size ? 'fim' : ''; // the finger that is left after a zoom does nothing
+  gesture = fingers.size ? 'fim' : ''; // the fingers that are left after a zoom do nothing
 }
 stage.addEventListener('pointerup', lift);
 stage.addEventListener('pointercancel', lift);
@@ -452,6 +580,7 @@ bar.addEventListener('click', (event) => {
       target.setAttribute('aria-pressed', 'true');
     }
   } else if (target.dataset.k) pressKey(target.dataset.k);
+  else if (target.id === 'touchpad') setTouchpad(!touchpad);
   else if (target.dataset.rolar && controlling) send({ t: 'w', x: 0, y: Number(target.dataset.rolar) });
 });
 $('abrirteclado').onclick = () => (document.activeElement === hidden ? hidden.blur() : hidden.focus());
@@ -477,6 +606,7 @@ toggle('ajuste', (on) => { zoom = 1; show(); fitting = on; stage.classList.toggl
 toggle('controle', (on) => {
   if (!on) releaseAll();
   controlling = on;
+  drawArrow();
   $('controle').textContent = on ? 'Controlando' : 'Só olhando';
   canvas.style.cursor = 'default';
 });
@@ -502,6 +632,27 @@ $('acoes').addEventListener('click', (event) => {
     send({ t: 'travar' });
   }
 });
+$('atualizar').onclick = () => { send({ t: 'tudo' }); flash('Imagem atualizada'); };
+$('print').onclick = () => canvas.toBlob((blob) => {
+  if (!blob) return;
+  const link = document.createElement('a');
+  const when = new Date().toLocaleString('sv').replace(/:/g, '-');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${$('nome').dataset.nome || $('nome').textContent} ${when}.png`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  flash('O print está em Downloads');
+}, 'image/png');
+function option(id, on, change) {
+  $(id).setAttribute('aria-pressed', String(on));
+  $(id).onclick = () => {
+    const now = $(id).getAttribute('aria-pressed') !== 'true';
+    $(id).setAttribute('aria-pressed', String(now));
+    change(now);
+  };
+}
+option('mostrarseta', showArrow, (on) => { showArrow = on; localStorage.setItem('seta', on ? '1' : '0'); drawArrow(); });
+option('detalhes', details, (on) => { details = on; localStorage.setItem('detalhes', on ? '1' : '0'); showStats(); });
 $('colar').onclick = () => navigator.clipboard.readText().then((s) => send({ t: 'cola', s, tecla: true }), () => flash('O navegador não deixou ler'));
 $('copiar').onclick = () => send({ t: 'copia' });
 $('teclado').onclick = () => hidden.focus();

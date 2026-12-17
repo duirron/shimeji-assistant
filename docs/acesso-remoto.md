@@ -7,7 +7,7 @@
    - Pelo painel do servidor (`https://<seu hub>/painel`), no botão **Ver a tela**. Funciona de qualquer navegador, sem ter o Aizen.
    - Por outro Aizen: botão direito > **Outros computadores** > o computador > **Ver e controlar a tela de lá...**, ou peça: "mostra a tela do trabalho". Abre numa janela do Aizen. Nela, a tecla Windows e o Alt+Tab vão para o outro computador só em **Tela cheia** (para sair, leve o mouse ao topo da tela). Arrastar um arquivo para a janela manda para a pasta Downloads\Aizen de lá.
 
-Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto, imagens e arquivos de um lado para o outro (veja abaixo). Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
+Na tela: mouse, roda e teclado funcionam direto em cima da imagem. Ctrl+C e Ctrl+V levam texto, imagens e arquivos de um lado para o outro (veja abaixo). Na barra há troca de monitor, qualidade, tela cheia, atalhos e o tempo de resposta. Em **Teclas e ações** também há **Atualizar a imagem** (se algum pedaço ficou errado), **Salvar um print** e **Detalhes da conexão** (quadros por segundo, dados por segundo e tamanho da imagem, ao lado dos ms). No **Automático**, se a conexão ficar lenta por alguns segundos, a imagem diminui para acompanhar e volta ao tamanho normal quando a conexão melhora. Em tela cheia, no Chrome e no Edge, Alt+Tab e a tecla Windows também vão para lá.
 
 O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção do menu derruba o acesso na hora.
 
@@ -16,6 +16,9 @@ O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção 
 - **Dois dedos:** aproximam, afastam e andam pela imagem. O botão **Zoom** faz o mesmo com um toque.
 - **Um toque:** clica. **Segurar e soltar:** botão direito.
 - **Arrastar um dedo:** com zoom, anda pela imagem; sem zoom, arrasta o mouse. **Segurar e depois arrastar** sempre arrasta o mouse.
+- **Dois dedos tocando juntos:** botão direito. **Três dedos para cima ou para baixo:** rolam a página.
+- **O mouse de lá aparece desenhado** em cima da imagem, para você ver onde ele está. No computador, isso se liga em **Teclas e ações > Mostrar o mouse de lá**.
+- **Touchpad**, o primeiro botão da barra de teclas: o dedo leva o mouse aos poucos, como no touchpad do notebook, e um toque clica onde ele está (não onde o dedo está). Fica melhor para acertar botões pequenos. Com zoom, a imagem anda junto quando o mouse chega na borda. O celular lembra a escolha.
 - **Barra de teclas**, embaixo da tela: **Teclado** abre o teclado do celular, e ela fica em cima dele. **Ctrl**, **Alt**, **Shift** e **Win** ficam apertados até a próxima tecla, como no AnyDesk: toque em Ctrl e depois digite C para Ctrl+C. Win duas vezes abre o Iniciar. Também tem Esc, Tab, Enter, apagar, setas, Home, End, PgUp, PgDn, rolar e F1 a F12. No computador, ela aparece em **Teclas e ações > Barra de teclas especiais**.
 
 ### Copiar e colar entre os computadores

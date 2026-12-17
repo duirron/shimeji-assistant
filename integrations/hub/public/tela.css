@@ -14,6 +14,9 @@ button[aria-pressed="true"] { background: var(--ativo); border-color: var(--ativ
 .menu { position: absolute; top: calc(100% + 6px); left: 0; width: 230px; padding: 6px; background: var(--barra); border: 1px solid var(--linha); border-radius: 8px; box-shadow: 0 10px 30px #0009; max-height: 75vh; overflow: auto; }
 .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; }
 .menu button:hover { background: #5d4769; }
+.menu button[aria-pressed="true"] { background: none; }
+.menu button[aria-pressed="true"]::after { content: "  ✓"; color: #ffc4da; }
+.menu button[aria-pressed="true"]:hover { background: #5d4769; }
 .menu hr { border: 0; border-top: 1px solid var(--linha); margin: 6px 0; }
 .perigo { color: #ff9c92; }
 #ms { margin-left: auto; color: var(--fraco); font-variant-numeric: tabular-nums; }
@@ -23,7 +26,12 @@ button[aria-pressed="true"] { background: var(--ativo); border-color: var(--ativ
 #zoom { display: none; }
 #palco.ajustado { overflow: hidden; }
 #palco.ajustado #tela { max-width: 100%; max-height: 100%; }
-#aviso { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; background: #140d19d9; }
+/* the mouse there, drawn here: the picture does not have it */
+#seta { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; filter: drop-shadow(0 1px 1.5px #000a); }
+#seta svg { display: block; margin: -1px 0 0 -1px; }
+#seta .texto, #seta[data-forma="text"] .seta { display: none; }
+#seta[data-forma="text"] .texto { display: block; margin: -11px 0 0 -5px; }
+#aviso { z-index: 2; position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; background: #140d19d9; }
 #aviso p { max-width: 46ch; margin: 0 0 12px; font-size: 16px; }
 #digitar { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; }
 :fullscreen #barra { position: fixed; left: 50%; top: 0; transform: translate(-50%, calc(-100% + 6px)); border: 1px solid var(--linha); border-top: 0; border-radius: 0 0 8px 8px; flex-wrap: nowrap; white-space: nowrap; transition: transform .12s; }

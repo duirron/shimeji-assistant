@@ -189,6 +189,21 @@ final class RemotePicture extends JComponent
         return new Rectangle( Math.max( 0, ( getWidth( ) - size.width ) / 2 ), Math.max( 0, ( getHeight( ) - size.height ) / 2 ), size.width, size.height );
     }
 
+    /** A copy of what is shown, for a print; null before the first picture. */
+    BufferedImage copy( )
+    {
+        synchronized( lock )
+        {
+            if( image == null )
+            {
+                return null;
+            }
+            final BufferedImage copy = new BufferedImage( image.getWidth( ), image.getHeight( ), BufferedImage.TYPE_INT_RGB );
+            copy.getRaster( ).setRect( image.getRaster( ) );
+            return copy;
+        }
+    }
+
     /** In the units of the window: with Windows at 150%, one pixel is 2/3 of a unit. */
     private Dimension realSize( )
     {

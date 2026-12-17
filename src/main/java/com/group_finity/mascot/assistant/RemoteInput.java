@@ -221,15 +221,21 @@ final class RemoteInput
     }
 
     /** The cursor shown now, as a CSS name. */
-    static String cursor( )
+    /** The mouse here: its shape as a CSS cursor name, where it is on the whole desktop and whether it is drawn (games hide it). */
+    record Shown( String shape, int x, int y, boolean visible )
+    {
+    }
+
+    static Shown cursor( )
     {
         final CursorInfo info = new CursorInfo( );
         info.cbSize = info.size( );
-        if( !Win.INSTANCE.GetCursorInfo( info ) || info.flags != 1 )
+        if( !Win.INSTANCE.GetCursorInfo( info ) )
         {
-            return "default";
+            return new Shown( "default", 0, 0, false );
         }
-        return CURSORS.getOrDefault( info.hCursor, "default" );
+        final String shape = info.flags != 1 ? "default" : CURSORS.getOrDefault( info.hCursor, "default" );
+        return new Shown( shape, info.ptScreenPos.x, info.ptScreenPos.y, info.flags == 1 );
     }
 
     private static double clamp( final double value )

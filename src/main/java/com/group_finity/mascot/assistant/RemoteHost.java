@@ -63,6 +63,9 @@ final class RemoteHost
     private static final long BY_ITSELF_BYTES = 100_000_000L;
     private static final long PASTE_BY_ITSELF_NANOS = TimeUnit.SECONDS.toNanos( 15 );
     private static final float FINE = 0.93f;
+    /** Answers slower than this for 3 seconds make the picture smaller; faster than the other for 10 seconds, big again. */
+    private static final long SLOW_MILLIS = 300;
+    private static final long QUICK_MILLIS = 150;
 
     private static final Set<RemoteHost> OPEN = ConcurrentHashMap.newKeySet( );
     private static final HttpClient HTTP = HttpClient.newBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).build( );
@@ -579,6 +582,11 @@ final class RemoteHost
         int number = 0;
         int failures = 0;
         String cursor = "";
+        long place = Long.MIN_VALUE; // where the mouse was last said to be
+        // "Automático" on a slow connection: a smaller picture, as RustDesk does, until it is quick again
+        boolean small = false;
+        long slowSince = 0;
+        long quickSince = 0;
         try
         {
             while( open && System.nanoTime( ) - lastHeard < SILENCE_NANOS )
@@ -602,6 +610,27 @@ final class RemoteHost
                 }
 
                 final long start = System.nanoTime( );
+                final boolean wasSmall = small;
+                if( !quality.equals( "auto" ) )
+                {
+                    small = false;
+                }
+                else if( !small )
+                {
+                    slowSince = answerMillis <= SLOW_MILLIS ? 0 : slowSince != 0 ? slowSince : start;
+                    small = slowSince != 0 && start - slowSince > TimeUnit.SECONDS.toNanos( 3 );
+                }
+                else
+                {
+                    quickSince = answerMillis >= QUICK_MILLIS ? 0 : quickSince != 0 ? quickSince : start;
+                    small = quickSince == 0 || start - quickSince < TimeUnit.SECONDS.toNanos( 10 );
+                }
+                if( small != wasSmall )
+                {
+                    slowSince = 0;
+                    quickSince = 0;
+                    lastMonitors = 0; // the grabber is made again below
+                }
                 // The monitors can change at any time (a cable, the resolution): look now and then
                 if( whole || start - lastMonitors > TimeUnit.SECONDS.toNanos( 3 ) )
                 {
@@ -617,7 +646,7 @@ final class RemoteHost
                     {
                         case "nitido" -> 3840;
                         case "rapido" -> 1366;
-                        default -> 1920;
+                        default -> small ? 1366 : 1920;
                     };
                     final ScreenGrabber.Monitor chosen = all.get( index );
                     final boolean fast = quality.equals( "rapido" );
@@ -640,15 +669,26 @@ final class RemoteHost
                     {
                         send( monitorsMessage( all, index ) );
                         cursor = "";
+                        place = Long.MIN_VALUE;
                     }
                 }
 
-                final String shown = RemoteInput.cursor( );
-                if( !shown.equals( cursor ) )
+                final RemoteInput.Shown shown = RemoteInput.cursor( );
+                if( !shown.shape( ).equals( cursor ) )
                 {
-                    cursor = shown;
+                    cursor = shown.shape( );
                     final JsonObject change = message( "cursor" );
-                    change.addProperty( "s", shown );
+                    change.addProperty( "s", cursor );
+                    send( change );
+                }
+                // Where the mouse is: the phone draws it, since the picture does not have it
+                final long spot = where( shown, monitor );
+                if( spot != place )
+                {
+                    place = spot;
+                    final JsonObject change = message( "pos" );
+                    change.addProperty( "x", place < 0 ? -1 : ( place >> 16 ) / 10000.0 );
+                    change.addProperty( "y", place < 0 ? -1 : ( place & 0xFFFF ) / 10000.0 );
                     send( change );
                 }
 
@@ -732,6 +772,19 @@ final class RemoteHost
             }
             close( );
         }
+    }
+
+    /** The mouse on the monitor being seen, in ten-thousandths of its width and height (x << 16 | y); -1 when hidden or elsewhere. */
+    private static long where( final RemoteInput.Shown shown, final ScreenGrabber.Monitor on )
+    {
+        if( on == null || !shown.visible( ) || shown.x( ) < on.left( ) || shown.y( ) < on.top( )
+            || shown.x( ) >= on.left( ) + on.width( ) || shown.y( ) >= on.top( ) + on.height( ) )
+        {
+            return -1;
+        }
+        final long x = Math.round( ( shown.x( ) - on.left( ) ) * 10000.0 / Math.max( 1, on.width( ) - 1 ) );
+        final long y = Math.round( ( shown.y( ) - on.top( ) ) * 10000.0 / Math.max( 1, on.height( ) - 1 ) );
+        return x << 16 | y;
     }
 
     /** Less quality while the answers take long, so it keeps up with the mouse. */

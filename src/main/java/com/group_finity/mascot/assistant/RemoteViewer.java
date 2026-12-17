@@ -6,6 +6,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.WindowAdapter;
@@ -17,6 +18,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,6 +37,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.BorderFactory;
+import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
@@ -296,6 +299,9 @@ final class RemoteViewer extends JFrame
         item( menu, "Colar daqui para lá", ( ) -> paste( true ) );
         item( menu, "Copiar de lá para cá", ( ) -> send( message( "copia" ) ) );
         menu.addSeparator( );
+        item( menu, "Atualizar a imagem", ( ) -> send( message( "tudo" ) ) );
+        item( menu, "Salvar um print", this::savePrint );
+        menu.addSeparator( );
         item( menu, "Travar o computador", ( ) ->
         {
             if( JOptionPane.showConfirmDialog( this, "Travar " + computer + "? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.",
@@ -306,6 +312,32 @@ final class RemoteViewer extends JFrame
         } );
         button.addActionListener( e -> menu.show( button, 0, button.getHeight( ) ) );
         return button;
+    }
+
+    /** What is on the screen now, as a PNG in the folder Aizen of Downloads. */
+    private void savePrint( )
+    {
+        final BufferedImage shot = picture.copy( );
+        if( shot == null )
+        {
+            return;
+        }
+        final String name = computer.replaceAll( "[\\\\/:*?\"<>|]", "_" ) + " "
+                + java.time.LocalDateTime.now( ).format( java.time.format.DateTimeFormatter.ofPattern( "yyyy-MM-dd HH-mm-ss" ) ) + ".png";
+        CompletableFuture.runAsync( ( ) ->
+        {
+            try
+            {
+                final Path folder = Path.of( System.getProperty( "user.home" ), "Downloads", "Aizen" );
+                Files.createDirectories( folder );
+                ImageIO.write( shot, "png", folder.resolve( name ).toFile( ) );
+                Assistant.say( "Print salvo", "Em Downloads\\Aizen: " + name );
+            }
+            catch( final IOException e )
+            {
+                Assistant.say( "Não consegui salvar o print", e.getMessage( ) );
+            }
+        } );
     }
 
     private void keys( final JPopupMenu menu, final String label, final String... names )
@@ -607,6 +639,10 @@ final class RemoteViewer extends JFrame
                 {
                     remoteCursor = words.getAsString( );
                     showCursor( );
+                }
+                case "pos" ->
+                {
+                    // the mouse there: here it is already seen in the picture's place
                 }
                 case "pong" -> delay.setText( Math.round( System.nanoTime( ) / 1e6 - message.get( "q" ).getAsDouble( ) ) + " ms" );
                 case "clip" -> copied( message );
