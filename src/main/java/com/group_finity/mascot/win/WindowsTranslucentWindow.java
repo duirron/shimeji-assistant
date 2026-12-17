@@ -141,6 +141,13 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
     }
 
     @Override
+    public void setVisible( final boolean visible )
+    {
+        shownBounds = null; // shown again: drawn again
+        super.setVisible( visible );
+    }
+
+    @Override
     public void paint( final Graphics g )
     {
         if( getImage() != null )
@@ -177,12 +184,26 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
         repaint( );
     }
 
+    /** What was drawn last by showAt: the same picture at the same place is not drawn again. */
+    private Pointer shownHandle;
+    private int shownAlpha;
+    private Rectangle shownBounds;
+
     @Override
     public void showAt( final Rectangle bounds )
     {
         final WindowsNativeImage current = getImage( );
         if( current != null && isDisplayable( ) )
         {
+            // Standing still: 25 times a second the same picture in the same place cost 2-3% of a core
+            if( isVisible( ) && current.getHandle( ).equals( shownHandle ) && getAlpha( ) == shownAlpha && bounds.equals( shownBounds )
+                && bounds.equals( getBounds( ) ) )
+            {
+                return;
+            }
+            shownHandle = current.getHandle( );
+            shownAlpha = getAlpha( );
+            shownBounds = new Rectangle( bounds );
             // Move and redraw in one native call...
             paint( current.getHandle( ), getAlpha( ), bounds );
             // ...then tell Swing where the window now is (it is already there: nothing moves)
