@@ -53,6 +53,9 @@ final class ServerLink
          */
         void lostAccess( boolean removed, String message );
 
+        /** This computer was waiting to be approved in the panel, and now it is. */
+        void approved( );
+
         /** The server has this version of Shimeji-ee (said at every answer, also when it is the same). */
         void version( Updater.Version version );
     }
@@ -71,6 +74,9 @@ final class ServerLink
 
     private volatile boolean running;
     private boolean deactivated;
+    /** Joined with the password, but nobody approved it in the panel yet. */
+    private boolean waiting;
+    private static final long APPROVAL_MILLIS = 10_000;
     private List<String> computers = List.of( );
 
     ServerLink( final String url, final String token, final String name, final Handler handler )
@@ -139,6 +145,17 @@ final class ServerLink
                     handler.lostAccess( true, message( response.body( ), "Este Aizen foi removido do servidor." ) );
                     return;
                 }
+                if( response.statusCode( ) == 403 && isWaiting( response.body( ) ) )
+                {
+                    if( !waiting )
+                    {
+                        log.info( "Waiting to be approved in the server's panel" );
+                        waiting = true;
+                    }
+                    connected = false;
+                    Thread.sleep( APPROVAL_MILLIS );
+                    continue;
+                }
                 if( response.statusCode( ) == 403 )
                 {
                     if( !deactivated )
@@ -162,6 +179,11 @@ final class ServerLink
                     connected = true;
                 }
                 backoff = 5_000;
+                if( waiting )
+                {
+                    waiting = false;
+                    handler.approved( );
+                }
                 handle( JsonParser.parseString( response.body( ) ).getAsJsonObject( ) );
             }
             catch( final InterruptedException e )
@@ -437,18 +459,49 @@ final class ServerLink
         }
     }
 
-    /** Result of joining the server with the password: the token, or the reason it failed. */
-    record Login( String token, String error )
+    private static boolean isWaiting( final String body )
     {
+        try
+        {
+            final JsonElement value = JsonParser.parseString( body ).getAsJsonObject( ).get( "aguardando" );
+            return value != null && value.getAsBoolean( );
+        }
+        catch( final RuntimeException e )
+        {
+            return false;
+        }
     }
 
-    /** Joins the server with its password and gets the token. Blocks a few seconds. */
-    static Login login( final String url, final String name, final String password )
+    /**
+     * Result of joining the server: the token, or the reason it failed.
+     *
+     * @param needsCode the password is right, the code of the authenticator app is missing or wrong
+     * @param waiting the token only works after somebody approves this computer in the panel
+     */
+    record Login( String token, String error, boolean needsCode, boolean waiting )
+    {
+        static Login failed( final String error )
+        {
+            return new Login( null, error, false, false );
+        }
+    }
+
+    /**
+     * Joins the server with its password and gets the token. Blocks a few seconds.
+     *
+     * @param code of the authenticator app; null before asking for it, empty to be approved in the panel instead
+     */
+    static Login login( final String url, final String name, final String password, final String code )
     {
         final String base = url.endsWith( "/" ) ? url.substring( 0, url.length( ) - 1 ) : url;
         final JsonObject body = new JsonObject( );
         body.addProperty( "nome", name );
         body.addProperty( "senha", password );
+        body.addProperty( "etapas", true );
+        if( code != null )
+        {
+            body.addProperty( code.isEmpty( ) ? "aprovar" : "codigo", code.isEmpty( ) ? "sim" : code );
+        }
         try
         {
             final HttpResponse<String> response = client( url ).send( HttpRequest.newBuilder( URI.create( base + "/login" ) )
@@ -459,19 +512,20 @@ final class ServerLink
             final JsonObject json = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
             if( response.statusCode( ) == 200 && json.has( "token" ) )
             {
-                return new Login( json.get( "token" ).getAsString( ), null );
+                return new Login( json.get( "token" ).getAsString( ), null, false, json.has( "aguardando" ) );
             }
-            return new Login( null, json.has( "resposta" ) ? json.get( "resposta" ).getAsString( ) : "O servidor recusou (" + response.statusCode( ) + ")." );
+            return new Login( null, json.has( "resposta" ) ? json.get( "resposta" ).getAsString( ) : "O servidor recusou (" + response.statusCode( ) + ").",
+                              json.has( "codigo" ), false );
         }
         catch( final InterruptedException e )
         {
             Thread.currentThread( ).interrupt( );
-            return new Login( null, "Não consegui falar com o servidor." );
+            return Login.failed( "Não consegui falar com o servidor." );
         }
         catch( final Exception e )
         {
             log.log( Level.WARNING, "Login to the server failed", e );
-            return new Login( null, "Não consegui falar com o servidor. O endereço está certo e ele está no ar?" );
+            return Login.failed( "Não consegui falar com o servidor. O endereço está certo e ele está no ar?" );
         }
     }
 

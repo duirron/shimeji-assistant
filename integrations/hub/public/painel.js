@@ -95,6 +95,19 @@ function versionText(c, newest) {
   return newest && c.versao < newest ? `Versão de ${version(c.versao)}, falta atualizar` : 'Na última versão';
 }
 
+/** A computer that has the password and waits to be let in. */
+function waiting(p) {
+  const answer = async (acao) => {
+    const reply = await api('api/acao', { nome: p.nome, acao, pedido: p.pedido });
+    toast(reply.ok ? (acao === 'aprovar' ? `${p.nome} pode entrar.` : `${p.nome} foi recusado. Se não era você, troque a senha dos Aizens.`) : reply.resposta);
+    load();
+  };
+  return element('li', {}, element('div', { class: 'quem' }, element('strong', {}, `${p.nome} quer entrar`),
+    element('small', {}, `Pedido em ${when(p.quando)}, do endereço ${p.endereco}.${p.troca ? ` Já existe um ${p.nome}: se aprovar, este fica no lugar dele.` : ''}`)),
+  element('button', { class: 'principal', onclick: () => answer('aprovar') }, 'Aprovar'),
+  element('button', { class: 'perigo', onclick: () => answer('recusar') }, 'Recusar'));
+}
+
 /** A monitor on the desk, with the Aizen of that computer on top of it. */
 function computer(c, newest, watching) {
   const off = !c.ligado;
@@ -119,7 +132,7 @@ function computer(c, newest, watching) {
     element('hr', {}),
     c.desativado ? item('Reativar', {}, () => manage(c.nome, 'reativar'))
       : item('Desativar', { class: 'perigo' }, () => manage(c.nome, 'desativar', { titulo: `Desativar ${c.nome}?`, texto: 'Ele perde o acesso na hora. Dá para reativar depois.', botao: 'Desativar', perigo: true })),
-    item('Remover', { class: 'perigo' }, () => manage(c.nome, 'remover', { titulo: `Remover ${c.nome}?`, texto: 'Para voltar, ele terá que entrar de novo com a senha.', botao: 'Remover', perigo: true }))));
+    item('Remover', { class: 'perigo' }, () => manage(c.nome, 'remover', { titulo: `Remover ${c.nome}?`, texto: 'Para voltar, ele terá que entrar de novo com a senha e o código, ou a sua aprovação.', botao: 'Remover', perigo: true }))));
   return element('li', { class: `pc ${state}` }, aizen,
     element('div', { class: 'tela' },
       element('strong', {}, c.nome), element('span', { class: 'situacao' }, words[state]),
@@ -231,6 +244,8 @@ async function load() {
   if (text === shown || document.querySelector('details[open], .tremendo') || document.activeElement === $('destino')) return; // an open menu stays open
   shown = text;
   const only = (message) => [element('li', {}, message)];
+  $('esperando').hidden = !all.esperando.length;
+  $('esperando').replaceChildren(...all.esperando.map(waiting));
   $('computadores').replaceChildren(...(all.computadores.length
     ? all.computadores.map((c) => computer(c, all.versao?.numero, all.acessos.filter((a) => a.computador === c.nome)))
     : [element('li', { class: 'vazio' }, 'Nenhum computador ainda. Em um deles, clique no Aizen com o botão direito e escolha "Conectar ao servidor".')]));

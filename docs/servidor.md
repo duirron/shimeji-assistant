@@ -40,9 +40,20 @@ Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados,
 
 | Botão | O que faz |
 | --- | --- |
-| **Desativar** | Bloqueia aquele Aizen na hora. Ele avisa no balão "Este Aizen foi desativado no painel do servidor" e fica sem servidor, sem mensagens, comandos ou avisos. Com a senha, ele não entra de novo com esse nome, mas entraria com outro: para cortar alguém que sabe a senha, troque também a `SENHA` |
+| **Desativar** | Bloqueia aquele Aizen na hora. Ele avisa no balão "Este Aizen foi desativado no painel do servidor" e fica sem servidor, sem mensagens, comandos ou avisos. Ele não entra de novo com esse nome. Com outro nome, precisaria do código ou da sua aprovação |
 | **Reativar** | Devolve o acesso. Ele volta sozinho em até 5 minutos, sem pedir nada |
-| **Remover** | Apaga o Aizen do servidor e invalida a chave dele. Para voltar, ele precisa entrar de novo com a senha (botão direito > Conectar ao servidor) |
+| **Remover** | Apaga o Aizen do servidor e invalida a chave dele. Para voltar, ele precisa entrar de novo com a senha e o código, ou a sua aprovação (botão direito > Conectar ao servidor) |
+
+### Aprovar um computador novo
+
+Para entrar no servidor, um Aizen precisa da senha **e** do código do autenticador, o mesmo do painel. Sem o código, ele aparece no alto do painel como "ana quer entrar", com a hora e o endereço de internet:
+
+- **Aprovar**: ele entra na hora. Se já existe um computador com esse nome, o novo fica no lugar dele.
+- **Recusar**: o pedido some. Se você não reconhece o pedido, troque também a `SENHA`, porque alguém sabe a sua.
+
+Enquanto espera, o computador não vê telas, não manda mensagens e não recebe nada. O pedido vale 24 horas. Depois de 10 códigos errados em uma hora, somando todos os endereços, só a aprovação no painel funciona até essa hora passar. Se a verificação em 2 etapas do painel ainda não foi ligada, todo computador espera aprovação.
+
+### Senha do painel
 
 O painel tem **senha própria** (`PAINEL_SENHA`), diferente da senha dos Aizens. Assim, quem só tem a senha dos Aizens (por exemplo, quem usa o PC de casa) não consegue mexer no painel. Se você não definir uma, ela é gerada e aparece no log do hub.
 
@@ -115,9 +126,9 @@ O hub confere a assinatura da Amazon e o Skill ID, então só a sua skill conseg
 
 ## Segurança
 
-- Para entrar, o Aizen manda a senha para `/login` e recebe a chave de acesso, que guarda cifrada com a senha. Depois de 5 senhas erradas, o endereço espera 15 minutos. Quando um computador entra, os outros Aizens avisam.
+- Para entrar, o Aizen manda a senha e o código do autenticador para `/login` e recebe a chave de acesso, que guarda cifrada. Sem o código, a chave só funciona depois da [aprovação no painel](#aprovar-um-computador-novo). Depois de 5 erros, o endereço espera 15 minutos. Quando um computador entra, os outros Aizens avisam.
 - Todas as outras rotas, menos `/health` e `/alexa`, exigem a chave. A rota `/alexa` é protegida pela assinatura da Amazon.
 - Os computadores não aceitam conexões de fora: são eles que vão até o hub. Cada um só executa o que está no seu `servidor.permitir`.
-- Quem souber a senha dos Aizens pode entrar com um Aizen, mandar mensagens e os comandos permitidos, e **ver e controlar os computadores que deixam acessar**. Use uma senha longa.
+- Um computador aprovado pode mandar mensagens e os comandos permitidos, e **ver e controlar os computadores que deixam acessar**. Só aprove os que você conhece.
 - Se a senha vazar: mude `SENHA` no Coolify, faça o deploy e remova no painel os computadores que você não conhece. Os outros continuam conectados, porque cada um tem a própria chave.
 - O token de API do Coolify só precisa de leitura.

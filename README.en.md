@@ -43,7 +43,7 @@ Right-click the mascot to find almost everything.
 4. The hub's log shows two generated passwords: one for the mascots (`Password of your Aizens`) and one for the web panel (`Password of the panel`). To choose them, set `SENHA` and `PAINEL_SENHA`.
 5. Check that `https://your-domain/health` answers `"ok":true`.
 6. Open `https://your-domain/painel` right away and set up two-factor authentication.
-7. Right-click the mascot > **Conectar ao servidor...** and type the address, a name for the computer and the first password.
+7. Right-click the mascot > **Conectar ao servidor...** and type the address, a name for the computer, the first password and the code of your authenticator app. Without the code, leave it empty and approve the computer in the panel.
 
 Every variable is optional and described in [.env.example](integrations/hub/.env.example). The [full guide](docs/instalar-no-coolify.md) is in Portuguese.
 

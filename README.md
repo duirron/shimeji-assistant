@@ -56,7 +56,7 @@ O programa não tem assinatura digital, então o Windows pode mostrar "O Windows
 1. No Coolify: **+ New > Public Repository**, com o endereço deste repositório.
 2. Build **Docker Compose**, base directory `/integrations/hub`.
 3. Um domínio com HTTPS para o serviço **hub**, porta `3000`, e **Deploy**.
-4. Copie do log a senha dos Aizens. No Aizen: botão direito > **Conectar ao servidor...**.
+4. Copie do log a senha dos Aizens. No Aizen: botão direito > **Conectar ao servidor...**. Ele pede a senha e o código do autenticador, ou a sua aprovação no painel.
 
 **[Guia completo, passo a passo](docs/instalar-no-coolify.md)**, com todas as variáveis, deploy automático, backup, problemas comuns e como usar sem o Coolify.
 

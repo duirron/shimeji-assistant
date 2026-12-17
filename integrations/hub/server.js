@@ -151,6 +151,45 @@ function findDevice(header) {
   return '';
 }
 
+/**
+ * The second step of joining: the password is not enough. Until the code of the authenticator app
+ * is given, or somebody approves it in the panel, the key of a computer opens nothing.
+ */
+const WAITING = 'Este computador espera a sua aprovação no painel do servidor.';
+const WAITING_MS = 24 * 60 * 60 * 1000;
+const MAX_WAITING = 10;
+
+function dropOldRequests() {
+  for (const [name, known] of devices) {
+    if (!known.pending || Date.now() - known.pending.at < WAITING_MS) continue;
+    known.pending = null;
+    if (!known.keyHash && !known.disabled) devices.delete(name);
+  }
+}
+
+/** From now on this key is the one of the computer (an older one with the same name stops). */
+function letIn(name, keyHash) {
+  const known = device(name);
+  const again = Boolean(known.keyHash);
+  remote.closeFor(name);
+  kick(name, 401, { ok: false, removido: true, resposta: 'Este Aizen entrou de novo em outro lugar.' });
+  known.keyHash = keyHash;
+  known.pending = null;
+  saveDevices();
+  console.log(`${name} joined`);
+  announce(again ? `O computador ${name} entrou de novo no servidor.` : `Um computador novo entrou no servidor: ${name}.`,
+    'Se não foi você, remova ele no painel e troque a senha dos Aizens.', '');
+}
+
+/** Wrong codes of everybody together: 10 in an hour, and for that hour only the panel lets a computer in. */
+let wrongCodes = [];
+function codesAreOff() {
+  wrongCodes = wrongCodes.filter((time) => Date.now() - time < 60 * 60 * 1000);
+  return wrongCodes.length >= 10;
+}
+
+let lastRequestNews = 0;
+
 function requireToken(req, res, next) {
   const given = keyOf(req.get('authorization'));
   if (given && sameToken(given)) {
@@ -159,6 +198,10 @@ function requireToken(req, res, next) {
   }
   const keyHash = given ? hash(given) : '';
   for (const [name, known] of devices) {
+    if (keyHash && known.pending?.keyHash === keyHash && !known.disabled) {
+      // "desativado" is for the versions from before this: they wait and try again
+      return res.status(403).json({ ok: false, aguardando: true, desativado: true, resposta: WAITING });
+    }
     if (keyHash && known.keyHash === keyHash) {
       if (known.disabled) {
         return res.status(403).json({ ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
@@ -176,7 +219,7 @@ function cleanName(name) {
 
 // ---------------------------------------------------------------- the computers
 
-/** name -> { lastSeen, mac, keyHash, disabled, createdAt, queue, waiting, wakeWatchers } */
+/** name -> { lastSeen, mac, keyHash, pending: { keyHash, at, from }, disabled, createdAt, queue, waiting, wakeWatchers } */
 const devices = new Map();
 const pendingReplies = new Map(); // command id -> resolve(reply)
 const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
@@ -185,7 +228,7 @@ function loadDevices() {
   try {
     for (const [name, info] of Object.entries(JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8')))) {
       devices.set(name, {
-        lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', keyHash: info.keyHash || '', disabled: Boolean(info.disabled),
+        lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', keyHash: info.keyHash || '', pending: info.pending || null, disabled: Boolean(info.disabled),
         createdAt: info.createdAt || Date.now(), queue: [], waiting: null, wakeWatchers: [],
       });
     }
@@ -197,14 +240,14 @@ function loadDevices() {
 function saveDevices() {
   const data = {};
   for (const [name, known] of devices) {
-    data[name] = { version: known.version, mac: known.mac, keyHash: known.keyHash, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
+    data[name] = { version: known.version, mac: known.mac, keyHash: known.keyHash, pending: known.pending || undefined, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
   }
   fs.writeFile(DEVICES_FILE, JSON.stringify(data, null, 2), () => {});
 }
 
 function device(name) {
   if (!devices.has(name)) {
-    devices.set(name, { lastSeen: 0, version: '', mac: '', keyHash: '', disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
+    devices.set(name, { lastSeen: 0, version: '', mac: '', keyHash: '', pending: null, disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
   }
   return devices.get(name);
 }
@@ -508,7 +551,8 @@ let backup = null;
 // Also says if the daily copy is working: only the day, nothing about the computers
 app.get('/health', (_req, res) => res.json({ ok: true, ...(backup && { backup: backup.state() }) }));
 
-// An Aizen joins with the password and gets the token (it keeps it encrypted with the password)
+// An Aizen joins with the password and gets its key. With the code of the authenticator app
+// ("codigo") the key works at once; without it, only after somebody approves it in the panel.
 app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   const address = normalize(req.ip);
   const given = Buffer.from(String(req.body?.senha || ''));
@@ -526,22 +570,39 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   const name = cleanName(req.body?.nome);
   if (['painel', 'servidor', 'alexa'].includes(name)) return res.status(400).json({ ok: false, resposta: 'Esse nome é reservado. Escolha outro.' });
   if (!name) return res.status(400).json({ ok: false, resposta: 'Falta o nome do computador.' });
-  const known = device(name);
-  if (known.disabled) {
+  if (devices.get(name)?.disabled) {
     return res.status(403).json({ ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
+  }
+  const code = String(req.body?.codigo || '').trim();
+  const codes = panel.twoSteps() && !codesAreOff();
+  if (code && codes && !panel.checkCode(code)) {
+    loginFailures.set(address, [...(loginFailures.get(address) || []), Date.now()].slice(-5));
+    wrongCodes.push(Date.now());
+    console.log(`Right password, wrong code from ${address} (${name})`);
+    if (codesAreOff()) announce('Muitos códigos errados para entrar no servidor.', 'Alguém sabe a senha dos Aizens. Se não foi você, troque a SENHA.', 'triste');
+    return res.status(401).json({ ok: false, codigo: true, resposta: 'Código errado ou já usado.' });
+  }
+  if (!code && codes && req.body?.etapas && !req.body?.aprovar) {
+    return res.status(401).json({ ok: false, codigo: true, resposta: 'Falta o código do autenticador.' });
   }
   // A key only for this Aizen (a new one replaces the old: the old installation stops)
   const key = crypto.randomBytes(24).toString('hex');
-  const again = Boolean(known.keyHash);
-  remote.closeFor(name);
-  kick(name, 401, { ok: false, removido: true, resposta: 'Este Aizen entrou de novo em outro lugar.' });
-  known.keyHash = hash(key);
+  if (code && codes) {
+    letIn(name, hash(key));
+    return res.json({ ok: true, token: key });
+  }
+  dropOldRequests();
+  if (!devices.get(name)?.pending && [...devices.values()].filter((known) => known.pending).length >= MAX_WAITING) {
+    return res.status(429).json({ ok: false, resposta: 'Já tem muitos computadores esperando aprovação no painel.' });
+  }
+  // The one that already has this name goes on working until this one is approved
+  device(name).pending = { keyHash: hash(key), at: Date.now(), from: address };
   saveDevices();
-  console.log(`${name} joined with the password`);
-  res.json({ ok: true, token: key });
-  // Whoever has the password gets in: the others always hear about it
-  announce(again ? `O computador ${name} entrou de novo no servidor.` : `Um computador novo entrou no servidor: ${name}.`,
-    'Se não foi você, remova ele no painel e troque a senha dos Aizens.', '');
+  console.log(`${name} waits for approval in the panel (${address})`);
+  res.json({ ok: true, token: key, aguardando: true, resposta: WAITING });
+  if (Date.now() - lastRequestNews < 60 * 1000) return;
+  lastRequestNews = Date.now();
+  announce(`O computador ${name} quer entrar no servidor.`, 'Se é você, aprove no painel. Se não, recuse e troque a senha dos Aizens.', '');
 });
 
 // A computer waits here for commands
@@ -637,7 +698,7 @@ if (SKILL_ID) {
 }
 
 loadDevices();
-setInterval(saveDevices, 60 * 1000);
+setInterval(() => { dropOldRequests(); saveDevices(); }, 60 * 1000);
 app.use('/estatico', express.static(path.join(__dirname, 'public'), { index: false, maxAge: 0 }));
 const server = http.createServer(app);
 server.requestTimeout = 60 * 60 * 1000; // big files on slow connections (Node's own limit is 5 minutes)
@@ -648,8 +709,8 @@ const remote = require('./remote').mount(app, server, {
 const files = require('./files').mount(app, {
   dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice, remote,
 });
-require('./panel').mount(app, {
-  files, announce, requireToken,
+const panel = require('./panel').mount(app, {
+  letIn, files, announce, requireToken,
   devices, isOnline, kick, saveDevices, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
   backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),

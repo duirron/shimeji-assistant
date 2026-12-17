@@ -9,6 +9,8 @@ Instalar
    computador. Responda com o seu nome, por exemplo "ana".
 4. Depois ele pede a senha do servidor (peça a quem instalou o servidor). Ela é digitada uma
    vez só: depois ele se conecta sozinho.
+5. Por fim ele pede um código. Se você não tem, aperte Enter com o campo vazio e peça a quem
+   instalou o servidor para aprovar o seu computador no painel. O Aizen avisa quando der certo.
 
 Pronto: o Aizen aparece na tela, abre sozinho quando o Windows liga e fica no Menu
 Iniciar. Não precisa instalar Java nem mais nada. Para atualizar, rode o Instalar.cmd

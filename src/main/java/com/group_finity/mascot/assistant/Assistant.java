@@ -189,6 +189,12 @@ public final class Assistant
             }
 
             @Override
+            public void approved( )
+            {
+                say( "Fui aprovado no servidor!", "Agora falo com os outros computadores.", "comemorar" );
+            }
+
+            @Override
             public void lostAccess( final boolean removed, final String message )
             {
                 RemoteHost.closeAll( );
@@ -589,50 +595,76 @@ public final class Assistant
                 return;
             }
             promptSeq++;
-            chat.say( "Entrando no servidor..." );
-            CompletableFuture.supplyAsync( ( ) -> ServerLink.login( url, machineName( ), password ) ).thenAccept( login -> SwingUtilities.invokeLater( ( ) ->
-            {
-                if( chat == null )
-                {
-                    return;
-                }
-                if( login.token( ) == null )
-                {
-                    chat.say( login.error( ) );
-                    if( tries < 5 && login.error( ).startsWith( "Senha errada" ) )
-                    {
-                        final Timer again = new Timer( 1500, e -> askJoin( url, tries + 1 ) );
-                        again.setRepeats( false );
-                        again.start( );
-                    }
-                    else
-                    {
-                        closeChatLater( 5000 );
-                        scheduleRetry( );
-                    }
-                    return;
-                }
-                try
-                {
-                    config.set( "servidor.url", url );
-                    if( !config.get( "servidor.token", "" ).isEmpty( ) )
-                    {
-                        config.set( "servidor.token", "" ); // never kept in plain text
-                    }
-                    keepToken( login.token( ), password );
-                }
-                catch( final IOException e )
-                {
-                    log.log( Level.WARNING, "Could not save the server settings", e );
-                    chat.say( "Não consegui salvar as configurações." );
-                    closeChatLater( 3000 );
-                    return;
-                }
-                connect( login.token( ) );
-                chat.say( "Pronto! Este computador é \"" + machineName( ) + "\" no servidor.\nNão vou pedir essa senha de novo." );
-                closeChatLater( 6000 );
-            } ) );
+            join( url, password, null, tries );
         } );
+    }
+
+    /** The second step: the code of the authenticator app that also opens the panel. */
+    private void askCode( final String url, final String password, final String problem, final int tries )
+    {
+        final int seq = waitAnswer( );
+        chat.ask( problem + "Agora o código do autenticador do celular.\n(sem ele? aperte Enter e aprove este computador no painel)", false, "", code ->
+        {
+            if( promptSeq != seq )
+            {
+                return;
+            }
+            promptSeq++;
+            join( url, password, code.strip( ), tries );
+        } );
+    }
+
+    private void join( final String url, final String password, final String code, final int tries )
+    {
+        chat.say( "Entrando no servidor..." );
+        CompletableFuture.supplyAsync( ( ) -> ServerLink.login( url, machineName( ), password, code ) ).thenAccept( login -> SwingUtilities.invokeLater( ( ) ->
+        {
+            if( chat == null )
+            {
+                return;
+            }
+            if( login.token( ) == null && login.needsCode( ) && tries < 5 )
+            {
+                askCode( url, password, code == null ? "" : login.error( ) + " Espere o próximo.\n", tries + 1 );
+                return;
+            }
+            if( login.token( ) == null )
+            {
+                chat.say( login.error( ) );
+                if( tries < 5 && login.error( ).startsWith( "Senha errada" ) )
+                {
+                    final Timer again = new Timer( 1500, e -> askJoin( url, tries + 1 ) );
+                    again.setRepeats( false );
+                    again.start( );
+                }
+                else
+                {
+                    closeChatLater( 5000 );
+                    scheduleRetry( );
+                }
+                return;
+            }
+            try
+            {
+                config.set( "servidor.url", url );
+                if( !config.get( "servidor.token", "" ).isEmpty( ) )
+                {
+                    config.set( "servidor.token", "" ); // never kept in plain text
+                }
+                keepToken( login.token( ), password );
+            }
+            catch( final IOException e )
+            {
+                log.log( Level.WARNING, "Could not save the server settings", e );
+                chat.say( "Não consegui salvar as configurações." );
+                closeChatLater( 3000 );
+                return;
+            }
+            connect( login.token( ) );
+            chat.say( login.waiting( ) ? "Quase! Falta aprovar o computador \"" + machineName( ) + "\" no painel do servidor.\nEu espero, e aviso quando der certo."
+                                       : "Pronto! Este computador é \"" + machineName( ) + "\" no servidor.\nNão vou pedir essa senha de novo." );
+            closeChatLater( login.waiting( ) ? 10_000 : 6000 );
+        } ) );
     }
 
     /**

@@ -72,9 +72,10 @@ Elas ficam guardadas no servidor e não mudam nos próximos deploys. Para escolh
 2. Responda no balão:
    - o endereço: `https://aizen.seudominio.com.br`
    - um nome para este computador: `trabalho`, `casa`, `ana`...
-   - a **senha dos Aizens** (a primeira do log).
+   - a **senha dos Aizens** (a primeira do log)
+   - o **código de 6 números** do autenticador, o mesmo do painel. Sem o celular por perto, aperte Enter com o campo vazio e aprove o computador no painel.
 
-A senha é pedida uma vez só. Para os próximos computadores, veja [outro-computador.md](outro-computador.md).
+Isso é pedido uma vez só. Para os próximos computadores, veja [outro-computador.md](outro-computador.md).
 
 Pronto, o servidor está funcionando. O resto deste guia é opcional.
 
@@ -166,6 +167,8 @@ Se o volume principal voltar vazio, o hub restaura sozinho a cópia mais nova. O
 | O build diz que não achou o compose | Base Directory `/integrations/hub` e Docker Compose Location `/docker-compose.yml`, com a barra no começo |
 | Não vejo as senhas no log | Veja o log do **serviço hub**, não o do deploy. Se já passou, defina `SENHA` e `PAINEL_SENHA` e refaça o deploy |
 | O Aizen diz que a senha está errada | São duas senhas: nos Aizens vai a `Password of your Aizens`. Depois de 5 erros, aquele endereço espera 15 minutos |
+| O Aizen diz que falta aprovar | Entre no painel e clique em **Aprovar**, no alto da página. O pedido vale 24 horas |
+| O código é recusado | Cada código vale uma vez: espere o próximo. Se continuar, acerte a hora do celular e a do servidor |
 | Fiquei trancado fora do painel | Preencha `PAINEL_ZERAR` com `ips 2fa` e faça o deploy |
 | O push não dispara o deploy | Veja no GitHub, em **Settings > Webhooks > Recent Deliveries**, se a entrega deu certo, e confira o Watch Paths |
 | "Como está o servidor?" não fala dos apps | Confira `COOLIFY_URL`, `COOLIFY_TOKEN` e se a API do Coolify está ligada |

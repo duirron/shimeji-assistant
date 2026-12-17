@@ -56,7 +56,7 @@ function qrSvg(text) {
 const page = (name, values) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8').replace(/%([A-Z]+)%/g, (all, key) => values[key] ?? '');
 
 exports.mount = (app, {
-  files, announce, requireToken,
+  letIn, files, announce, requireToken,
   devices, isOnline, kick, saveDevices, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
 }) => {
   const password = loadPanelPassword(dataDir);
@@ -216,6 +216,9 @@ exports.mount = (app, {
         nome, ligado: isOnline(nome), desativado: Boolean(known.disabled), mac: known.mac || '', versao: known.version || '',
         ultimoContato: known.lastSeen || 0,
       })).sort((a, b) => a.nome.localeCompare(b.nome)),
+      esperando: [...devices].filter(([, known]) => known.pending).map(([nome, known]) => ({
+        nome, pedido: known.pending.keyHash.slice(0, 16), quando: known.pending.at, endereco: known.pending.from, troca: Boolean(known.keyHash),
+      })),
       builds: builds().slice(0, 15),
       coolify: coolifyReady,
       versao: version && { numero: version.numero, notas: version.notas, publicada: version.publicada },
@@ -251,6 +254,20 @@ exports.mount = (app, {
     const nome = String(req.body?.nome || '');
     const known = devices.get(nome);
     if (!known) return res.status(404).json({ ok: false });
+    if (['aprovar', 'recusar'].includes(req.body?.acao)) {
+      // Exactly the request that was on the screen: another one may have come meanwhile with the same name
+      if (!known.pending || known.pending.keyHash.slice(0, 16) !== req.body?.pedido) {
+        return res.json({ ok: false, resposta: 'Esse pedido mudou. Confira de novo.' });
+      }
+      console.log(`Panel: ${req.body.acao} ${nome}`);
+      if (req.body.acao === 'aprovar') letIn(nome, known.pending.keyHash);
+      else {
+        known.pending = null;
+        if (!known.keyHash && !known.disabled) devices.delete(nome);
+        saveDevices();
+      }
+      return res.json({ ok: true });
+    }
     switch (req.body?.acao) {
       case 'desativar':
         known.disabled = true;
@@ -274,4 +291,10 @@ exports.mount = (app, {
     console.log(`Panel: ${req.body.acao} ${nome}`);
     res.json({ ok: true });
   });
+
+  return {
+    /** The same authenticator app also lets new computers in (/login in server.js). */
+    twoSteps: () => totp.isOn(),
+    checkCode: (code) => totp.check(code),
+  };
 };

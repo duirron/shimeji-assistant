@@ -19,10 +19,13 @@ Clique com o botão direito no Aizen > **Conectar ao servidor...**. Ele pergunta
 1. O endereço do servidor, por exemplo `https://aizen.seudominio.com.br`.
 2. O nome deste computador, por exemplo `trabalho`.
 3. A senha do servidor, que aparece no log do hub no Coolify.
+4. O código de 6 números do autenticador do celular, o mesmo que abre o painel.
 
-Pronto. A senha é digitada **uma vez só**: daí em diante o Aizen se conecta sozinho, inclusive quando o PC liga.
+**Sem o celular por perto?** Aperte Enter com o campo do código vazio. O computador fica esperando até alguém clicar em **Aprovar** no painel (o pedido vale 24 horas). Enquanto espera, ele não faz nada no servidor.
 
-O Aizen não guarda a chave de acesso ao servidor em texto: ela fica **protegida pelo próprio Windows** (DPAPI). Só a sua conta do Windows, neste computador, consegue lê-la; quem copiar a pasta do Aizen ou o seu `notify.properties` para outro lugar não consegue entrar no servidor. No servidor, depois de 5 senhas erradas, aquele endereço espera 15 minutos. Se precisar cortar um computador, use o painel (Desativar ou Remover).
+Pronto. Isso é pedido **uma vez só**: daí em diante o Aizen se conecta sozinho, inclusive quando o PC liga.
+
+O Aizen não guarda a chave de acesso ao servidor em texto: ela fica **protegida pelo próprio Windows** (DPAPI). Só a sua conta do Windows, neste computador, consegue lê-la; quem copiar a pasta do Aizen ou o seu `notify.properties` para outro lugar não consegue entrar no servidor. No servidor, depois de 5 erros, da senha ou do código, aquele endereço espera 15 minutos. Se precisar cortar um computador, use o painel (Desativar ou Remover).
 
 ## 2. Gerar o instalador para outro computador
 
@@ -35,7 +38,7 @@ build.cmd instalador
 Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `target\Shimeji-ee-instalador.zip`, com o mesmo conteúdo. Leva uns minutos: o empacotamento do .exe (feito pelo IExpress, que vem no Windows) é lento.
 
 - O zip já traz o Java dentro, então lá não precisa instalar Java.
-- Também traz **o endereço do seu servidor**, copiado do seu computador. Ele **não** leva a senha nem a chave de acesso: sem a senha, o zip não entra no servidor.
+- Também traz **o endereço do seu servidor**, copiado do seu computador. Ele **não** leva a senha nem a chave de acesso: sem a senha e a sua aprovação, ninguém entra no servidor com ele.
 
 ## 3. Instalar no outro computador
 
@@ -46,8 +49,9 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 3. O Aizen pergunta se quer que ele ouça o microfone (comandos de voz).
 4. O Aizen abre e, depois de uns segundos, pergunta no balão: "Qual nome eu uso para este computador?". Ela responde, por exemplo, `ana`.
 5. Em seguida ele pede a senha do servidor. Você passa a senha para ela pessoalmente.
+6. Por fim ele pede o código do autenticador. Ela aperta Enter com o campo vazio, e você clica em **Aprovar** no painel. O Aizen dela avisa: "Fui aprovado no servidor!".
 
-Pronto: ele está conectado, e não pede a senha de novo. Ao abrir, ele só pergunta se deve ouvir o microfone.
+Pronto: ele está conectado, e não pede nada disso de novo. Ao abrir, ele só pergunta se deve ouvir o microfone.
 
 Se ninguém digitar a senha na primeira vez, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. Se a trava de senha do Aizen ("você não parece o Pedro") disparar nesse meio tempo, o balão do servidor fecha na hora, para a trava ficar sozinha com o teclado, e volta depois.
 
@@ -90,11 +94,11 @@ Ele só enxerga e mexe na janela do VS Code: nunca no resto da tela. Antes de cl
 
 ## Segurança
 
-- O `Aizen.exe` não leva senha nem chave de acesso, só o endereço do servidor. Se alguém pegar o arquivo, instala o Aizen, mas não entra no servidor sem a senha.
+- O `Aizen.exe` não leva senha nem chave de acesso, só o endereço do servidor. Se alguém pegar o arquivo, instala o Aizen, mas não entra no servidor sem a senha e sem a sua aprovação.
 - Para conferir que o arquivo não foi trocado no caminho, o build gera `target\Aizen.exe.sha256.txt`. No outro PC, `Get-FileHash Aizen.exe` no PowerShell tem que dar o mesmo número.
 - Sem a assinatura digital, o aviso do Windows na primeira vez é normal. Para sumir com ele, seria preciso um certificado de assinatura de código, que é pago.
 
-- Só entra no servidor quem sabe a senha. A chave de acesso fica cifrada com ela em cada computador.
+- Só entra no servidor quem tem a senha **e** o código do autenticador, ou a aprovação no painel. A chave de acesso fica cifrada com ela em cada computador.
 - Cada computador só executa o que está no seu `servidor.permitir` (padrão: `anydesk,travar,status,mensagem,chamar,aviso`).
 - Mensagem só mostra texto: não abre link nem roda nada.
 - O Claude de um computador só pode ser visto e respondido se "Deixar ver o Claude daqui" estiver marcado **naquele** computador.
