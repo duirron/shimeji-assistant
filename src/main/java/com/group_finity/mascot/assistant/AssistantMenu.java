@@ -30,6 +30,8 @@ public final class AssistantMenu
 
         item( menu, "Que horas são?", say( "que horas são" ) );
         item( menu, "Que dia é hoje?", say( "que dia é hoje" ) );
+        item( menu, "Como está o clima?", Assistant::tellWeather );
+        item( menu, "Trocar a cidade do clima...", Assistant::askWeatherCity );
         item( menu, "O que eu tenho hoje? (agenda)", say( "o que eu tenho hoje" ) );
         item( menu, "Qual a próxima reunião?", say( "qual é a minha próxima reunião" ) );
 

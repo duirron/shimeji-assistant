@@ -201,6 +201,43 @@
 				mascot.anchor.x &gt; mascot.environment.activeIE.right}" />
 		</Condition>
 
+		<!-- Gestures: started by what he does (GESTURES in the program) and by the "Animações" menu; the ones with a frequency also by himself -->
+		<Condition Condition="#{mascot.environment.floor.isOn(mascot.anchor) || mascot.environment.activeIE.topBorder.isOn(mascot.anchor)}">
+			<Behavior Name="gesture-acenar" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-acordar" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-agenda" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-alongar" Frequency="40" Hidden="true" />
+			<Behavior Name="gesture-atualizar" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-build-quebrou" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-celular" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-cha" Frequency="60" Hidden="true" />
+			<Behavior Name="gesture-comemorar" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-copiar-colar" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-despertador" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-dormir" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-email" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-enviar-arquivo" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-falando" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-frio" Frequency="15" Hidden="true" />
+			<Behavior Name="gesture-guarda" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-hora" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-leque" Frequency="15" Hidden="true" />
+			<Behavior Name="gesture-ler" Frequency="50" Hidden="true" />
+			<Behavior Name="gesture-ligar-pc" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-luneta" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-meditar" Frequency="50" Hidden="true" />
+			<Behavior Name="gesture-megafone" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-nao-entendi" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-notebook" Frequency="25" Hidden="true" />
+			<Behavior Name="gesture-ouvindo" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-pensando" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-receber-arquivo" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-reverencia" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-servidor" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-travar-pc" Frequency="0" Hidden="true" />
+			<Behavior Name="gesture-treinar-espada" Frequency="60" Hidden="true" />
+			<Behavior Name="gesture-triste" Frequency="0" Hidden="true" />
+		</Condition>
 
 	</BehaviorList>
 </Mascot>

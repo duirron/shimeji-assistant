@@ -68,7 +68,15 @@ public final class Assistant
             "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "bloqueio_ficar", "bloqueio_sair", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+    private static final Set<String> SLOW = Set.of( "clima", "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "bloqueio_ficar", "bloqueio_sair", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+
+    /** What the shimeji does while it gives each answer (pictures in img/Aizen/gestos). "" = goes on with what it is doing. */
+    private static final Map<String, String> GESTURES = Map.ofEntries(
+            Map.entry( "hora", "hora" ), Map.entry( "data", "hora" ), Map.entry( "agenda", "agenda" ), Map.entry( "reuniao", "agenda" ),
+            Map.entry( "lembretes", "despertador" ), Map.entry( "email_novo", "email" ), Map.entry( "email_ler", "email" ),
+            Map.entry( "servidor", "servidor" ), Map.entry( "builds", "servidor" ), Map.entry( "travar", "travar-pc" ), Map.entry( "ligar", "ligar-pc" ),
+            Map.entry( "seguranca", "guarda" ), Map.entry( "status", "notebook" ), Map.entry( "anydesk", "luneta" ), Map.entry( "versao", "atualizar" ),
+            Map.entry( "recebidos", "receber-arquivo" ), Map.entry( "obrigado", "reverencia" ), Map.entry( "vem", "" ) );
 
     private static final Pattern REMIND_IN = Pattern.compile(
             "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
@@ -89,6 +97,7 @@ public final class Assistant
     private final Reminders reminders;
     private final Agenda agenda;
     private final Sharing sharing;
+    private final Weather weather;
     private ServerLink link;
     /** Connected to the server with the password typed (until then it asks again now and then). */
     private boolean connected;
@@ -111,12 +120,18 @@ public final class Assistant
      * @param text     what the shimeji says now ("" = nothing; the answer comes later in a bubble)
      * @param followUp when not null, the shimeji asks text as a question and this gets the answer
      * @param options  when not null, the buttons under the question; choice gets the one clicked
+     * @param gesture  what the shimeji does while it says it, null = only talks
      */
-    record Reply( String text, Function<String, String> followUp, List<String> options, IntFunction<Reply> choice )
+    record Reply( String text, Function<String, String> followUp, List<String> options, IntFunction<Reply> choice, String gesture )
     {
         Reply( final String text, final Function<String, String> followUp )
         {
-            this( text, followUp, null, null );
+            this( text, followUp, null, null, followUp == null ? null : "ouvindo" );
+        }
+
+        static Reply of( final String text, final String gesture )
+        {
+            return new Reply( text, null, null, null, gesture );
         }
 
         static Reply of( final String text )
@@ -126,7 +141,7 @@ public final class Assistant
 
         static Reply choose( final String question, final List<String> options, final IntFunction<Reply> choice )
         {
-            return new Reply( question, null, List.copyOf( options ), choice );
+            return new Reply( question, null, List.copyOf( options ), choice, "pensando" );
         }
     }
 
@@ -139,6 +154,7 @@ public final class Assistant
         reminders = new Reminders( config.getDir( ) );
         agenda = new Agenda( config.getDir( ) );
         sharing = new Sharing( config, this );
+        weather = new Weather( config );
         link = newLink( "" ); // connected once the password is typed
 
         addBuiltInActions( );
@@ -285,9 +301,13 @@ public final class Assistant
             }
             if( Updater.started( assistant.config.getDir( ) ) )
             {
-                say( "Me atualizei! Já estou na versão nova.", null );
+                say( "Me atualizei! Já estou na versão nova.", null, "atualizar" );
             }
-            SwingUtilities.invokeLater( ( ) -> Companion.start( assistant.config, assistant.reminders ) );
+            SwingUtilities.invokeLater( ( ) ->
+            {
+                Companion.start( assistant.config, assistant.reminders );
+                assistant.weather.start( );
+            } );
             // When it opens: the microphone as it was left (a question only the first time), then the server's password (if a server is set)
             final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
             later.setRepeats( false );
@@ -832,6 +852,14 @@ public final class Assistant
         add( "data", "diz que dia é hoje", List.of( "que dia é hoje", "qual é a data de hoje", "data" ),
              args -> "Hoje é " + LocalDate.now( ).format( DateTimeFormatter.ofPattern( "EEEE, d 'de' MMMM", Locale.forLanguageTag( "pt-BR" ) ) ) + "." );
 
+        add( "clima", "diz como está o clima",
+             List.of( "como está o clima", "como tá o clima", "como está o tempo", "previsão do tempo", "vai chover hoje", "vai chover", "clima" ),
+             args ->
+             {
+                 final Weather.Report report = weather.now( );
+                 return report.title( ) + "\n" + report.message( );
+             } );
+
         add( "agenda", "diz seus compromissos de hoje (Outlook)",
              List.of( "o que eu tenho hoje", "qual é a minha agenda", "minha agenda", "agenda de hoje", "agenda" ),
              args -> agenda.today( ) );
@@ -919,7 +947,7 @@ public final class Assistant
             final String from = args.from( ) == null ? "Alguém" : args.from( );
             sayFrom( "mensagem", from + " está te chamando!", args.text( ) );
             final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
-            if( mascot != null )
+            if( mascot != null && !mascot.hasGesture( "megafone" ) )
             {
                 mascot.chaseMouse( );
             }
@@ -988,7 +1016,8 @@ public final class Assistant
 
         add( "aviso", "mostra um aviso do servidor (builds)", List.of( ), args ->
         {
-            sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ) );
+            sayFrom( "servidor", args.title( ) == null ? "Aviso do servidor" : args.title( ), args.text( ),
+                     Companion.gestureOf( "servidor", args.mood( ) ) );
             Companion.react( args.mood( ) );
             return "Ok.";
         } );
@@ -1081,7 +1110,7 @@ public final class Assistant
         final String where = peers.isEmpty( ) ? "em casa" : peers.get( 0 ).mainSpoken( );
         final String to = peers.isEmpty( ) ? "pro trabalho" : peers.get( 0 ).spoken( ).stream( ).filter( form -> form.startsWith( "pro " ) ).findFirst( ).orElse( where );
         final StringBuilder text = new StringBuilder( "Fale (me chame de Aizen) ou digite. Por exemplo:" );
-        text.append( "\n• Seu dia: que horas são, o que eu tenho hoje, me lembra em 20 minutos, modo foco" );
+        text.append( "\n• Seu dia: que horas são, como está o clima, o que eu tenho hoje, me lembra em 20 minutos, modo foco" );
         text.append( "\n• Arquivos: manda um arquivo " ).append( to ).append( ", manda um print pro celular, manda o último arquivo, abre os arquivos recebidos" );
         text.append( "\n• Outro computador: mostra a tela " ).append( where ).append( ", manda mensagem " ).append( to )
             .append( ", liga o computador " ).append( where ).append( ", trava o computador " ).append( where );
@@ -1195,21 +1224,31 @@ public final class Assistant
         if( peer == null )
         {
             log.log( Level.INFO, "Running \"{0}\" asked on this computer", action.id( ) );
+            final String gesture = GESTURES.get( action.id( ) );
+            if( action.id( ).equals( "clima" ) )
+            {
+                if( !weather.hasCity( ) )
+                {
+                    return new Reply( Weather.ASK_CITY, weather::setCity );
+                }
+                CompletableFuture.supplyAsync( weather::now ).thenAccept( report -> say( report.title( ), report.message( ), report.gesture( ) ) );
+                return Reply.of( "" ); // the answer comes in a moment
+            }
             if( SLOW.contains( action.id( ) ) )
             {
                 CompletableFuture.supplyAsync( ( ) -> action.run( ).apply( AssistantAction.Args.NONE ) )
-                                 .thenAccept( answer -> say( answer, null ) );
-                return Reply.of( "Deixa eu ver..." );
+                                 .thenAccept( answer -> say( answer, null, gesture ) );
+                return Reply.of( "Deixa eu ver...", "pensando" );
             }
-            return Reply.of( action.run( ).apply( AssistantAction.Args.NONE ) );
+            return Reply.of( action.run( ).apply( AssistantAction.Args.NONE ), gesture );
         }
         if( action.id( ).equals( "ligar" ) )
         {
             final RemotePeer target = peer;
             CompletableFuture.supplyAsync( ( ) -> link.wake( target.name( ) ) ).thenAccept( answer -> say( answer, null ) );
-            return Reply.of( "Pedindo pro servidor ligar o computador " + peer.name( ) + "..." );
+            return Reply.of( "Pedindo pro servidor ligar o computador " + peer.name( ) + "...", "ligar-pc" );
         }
-        return Reply.of( sendToPeer( peer, action.id( ), null ) );
+        return Reply.of( sendToPeer( peer, action.id( ), null ), "megafone" );
     }
 
     /** "responde o email: obrigado", "escreve um email para ana@exemplo.com: oi". */
@@ -1279,7 +1318,7 @@ public final class Assistant
                     minutes = (int)Math.round( amount * ( matcher.group( 2 ).startsWith( "hora" ) ? 60 : 1 ) );
                 }
             }
-            return Reply.of( Companion.startFocus( Math.max( 1, Math.min( 600, minutes ) ) ) );
+            return Reply.of( Companion.startFocus( Math.max( 1, Math.min( 600, minutes ) ) ), "ler" );
         }
         for( final RemotePeer peer : peers )
         {
@@ -1294,11 +1333,11 @@ public final class Assistant
                     {
                         return new Reply( "O que eu digo " + form + "?", answer -> sendToPeer( peer, "mensagem", answer ) );
                     }
-                    return Reply.of( sendToPeer( peer, "mensagem", message ) );
+                    return Reply.of( sendToPeer( peer, "mensagem", message ), "megafone" );
                 }
                 if( request.matches( "^(?:chama|chame|chamar) " + spoken + "$" ) )
                 {
-                    return Reply.of( sendToPeer( peer, "chamar", null ) );
+                    return Reply.of( sendToPeer( peer, "chamar", null ), "megafone" );
                 }
             }
         }
@@ -1311,7 +1350,7 @@ public final class Assistant
         {
             return new Reply( "De quê?", answer -> reminders.add( when, answer.strip( ) ) );
         }
-        return Reply.of( reminders.add( when, what ) );
+        return Reply.of( reminders.add( when, what ), "despertador" );
     }
 
     /**
@@ -1537,6 +1576,11 @@ public final class Assistant
         final Assistant assistant = get( );
         if( assistant != null )
         {
+            final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
+            if( mascot != null )
+            {
+                mascot.gesture( "luneta", false );
+            }
             RemoteViewer.open( computer, ( ) -> assistant.link.remotePage( computer ) );
         }
     }
@@ -1687,7 +1731,7 @@ public final class Assistant
             final Reply reply = assistant.request( text );
             if( reply == null )
             {
-                say( "Não consegui fazer isso.", null );
+                say( "Não consegui fazer isso.", null, "nao-entendi" );
             }
             else if( reply.options( ) != null || reply.followUp( ) != null )
             {
@@ -1695,9 +1739,32 @@ public final class Assistant
             }
             else if( !reply.text( ).isEmpty( ) )
             {
-                say( reply.text( ), null );
+                say( reply.text( ), null, reply.gesture( ) );
             }
         } );
+    }
+
+    /** "Clima" in the right-click menu. */
+    public static void tellWeather( )
+    {
+        runFromMenu( "clima" );
+    }
+
+    /** Asks the city of the weather in the bubble. Swing thread. @return false if the bubble is being used */
+    static boolean askWeatherCity( )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null || assistant.chat != null || LockService.isBusy( ) )
+        {
+            return false;
+        }
+        assistant.openChat( null, false );
+        if( assistant.chat == null )
+        {
+            return false;
+        }
+        assistant.answerTyped( new Reply( Weather.ASK_CITY, assistant.weather::setCity ) );
+        return true;
     }
 
     /** A menu item that needs a text (a message, a reminder): the bubble asks it first. */
@@ -1761,6 +1828,7 @@ public final class Assistant
         }
         final Mascot talking = mascot;
         talking.setTalking( true );
+        talking.gesture( "ouvindo", false );
         chatMascot = talking;
         chat = new ChatWindow( ( ) -> com.group_finity.mascot.notify.Messenger.where( talking ) );
         chat.setOnCancel( this::closeChat );
@@ -1807,6 +1875,10 @@ public final class Assistant
         if( chat == null )
         {
             return;
+        }
+        if( chatMascot != null )
+        {
+            chatMascot.gesture( reply == null ? "nao-entendi" : reply.gesture( ) == null ? "falando" : reply.gesture( ), false );
         }
         if( reply != null && reply.options( ) != null )
         {
@@ -1924,13 +1996,13 @@ public final class Assistant
         {
             if( text.isEmpty( ) )
             {
-                say( "Oi! Tô ouvindo.", "Diga \"Aizen, ajuda\" para ver o que eu sei fazer." );
+                say( "Oi! Tô ouvindo.", "Diga \"Aizen, ajuda\" para ver o que eu sei fazer.", "ouvindo" );
                 return;
             }
             final Reply reply = request( text );
             if( reply == null )
             {
-                say( "Não entendi.", "Você disse: " + text );
+                say( "Não entendi.", "Você disse: " + text, "nao-entendi" );
             }
             else if( reply.options( ) != null )
             {
@@ -1938,7 +2010,7 @@ public final class Assistant
             }
             else if( reply.followUp( ) != null )
             {
-                say( reply.text( ), "Pode falar." );
+                say( reply.text( ), "Pode falar.", "ouvindo" );
                 final VoiceService listening = voice;
                 if( listening != null )
                 {
@@ -1946,7 +2018,7 @@ public final class Assistant
                     {
                         if( answer == null || answer.isBlank( ) )
                         {
-                            say( "Não ouvi nada.", "Tente de novo." );
+                            say( "Não ouvi nada.", "Tente de novo.", "nao-entendi" );
                         }
                         else
                         {
@@ -1957,7 +2029,7 @@ public final class Assistant
             }
             else if( !reply.text( ).isEmpty( ) )
             {
-                say( reply.text( ), "Você disse: " + text );
+                say( reply.text( ), "Você disse: " + text, reply.gesture( ) );
             }
         } );
     }
@@ -1970,8 +2042,19 @@ public final class Assistant
         sayFrom( "assistente", title, message );
     }
 
-    /** @param source "assistente", "lembrete" and "mensagem" go through focus mode; others wait */
+    /** @param gesture what it does while it says it ("email"); null = only talks; "" = goes on with what it was doing */
+    static void say( final String title, final String message, final String gesture )
+    {
+        sayFrom( "assistente", title, message, gesture );
+    }
+
     static void sayFrom( final String source, final String title, final String message )
+    {
+        sayFrom( source, title, message, null );
+    }
+
+    /** @param source "assistente", "lembrete" and "mensagem" go through focus mode; others wait */
+    static void sayFrom( final String source, final String title, final String message, final String gesture )
     {
         if( title == null || title.isEmpty( ) )
         {
@@ -1981,7 +2064,7 @@ public final class Assistant
         if( center != null )
         {
             final int length = title.length( ) + ( message == null ? 0 : message.length( ) );
-            center.post( new Notification( source, title, message, null, Math.max( 6, Math.min( 25, length / 10 ) ) ) );
+            center.post( new Notification( source, title, message, null, Math.max( 6, Math.min( 25, length / 10 ) ), gesture ) );
         }
         else
         {

@@ -18,6 +18,7 @@ Diga o nome antes ("Aizen, ...") ou digite em **Pedir algo...**:
 | Pedido | O que acontece |
 | --- | --- |
 | que horas são / que dia é hoje | Diz a hora ou a data |
+| como está o clima / vai chover hoje | O clima agora e a previsão (veja abaixo) |
 | o que eu tenho hoje | Lista seus compromissos de hoje no Outlook |
 | qual é a minha próxima reunião | Diz a próxima reunião e em quanto tempo ela começa |
 | me lembra em 20 minutos de ligar pro cliente | Cria um lembrete. Por voz, diga só "me lembra em vinte minutos" e ele pergunta "De quê?" |
@@ -33,6 +34,8 @@ Diga o nome antes ("Aizen, ...") ou digite em **Pedir algo...**:
 | ajuda | Lista os comandos |
 | para de escutar | Desliga o microfone |
 | abre o *nome* | Programas e sites que você cadastrar (veja abaixo) |
+
+**Clima:** ele fala sozinho quando abre, às 11h e às 17h (às 17h, conta também o de amanhã). Se você não estiver no computador, espera você voltar por até 3 horas. Na primeira vez, pergunta a cidade. Os dados são do [Open-Meteo](https://open-meteo.com), grátis e sem cadastro; só a cidade é enviada. Os horários ficam em `clima.horarios`, no `notify.properties`.
 
 **Para o outro computador fazer**, diga o nome dele no fim:
 

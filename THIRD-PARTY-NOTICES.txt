@@ -90,3 +90,6 @@ img/Shimeji, img/KuroShimeji: original Shimeji images by Yuki Yamada of Group Fi
 
 img/Aizen: Sousuke Aizen Shimeji by Kyuna (http://kyuyoukai.deviantart.com/).
   The author asks to keep the readme (img/Aizen/LeiaMe.rtf) and the credits.
+  img/Aizen/gestos: based on that character, generated with Gemini for this project.
+
+Weather data by Open-Meteo.com (https://open-meteo.com), CC BY 4.0. Free for non-commercial use.

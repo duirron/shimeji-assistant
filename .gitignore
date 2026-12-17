@@ -11,3 +11,6 @@ target/
 Thumbs.db
 node_modules/
 conf/servidor.properties
+# As imagens grandes do Gemini ficam so no PC; no projeto vao os quadros cortados (img/Aizen/gestos)
+/arte/novas/*
+!/arte/novas/.gitkeep

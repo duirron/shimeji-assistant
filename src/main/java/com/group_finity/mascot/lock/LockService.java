@@ -481,6 +481,7 @@ public final class LockService
         if( talking != null )
         {
             talking.setTalking( true );
+            talking.gesture( "guarda", false );
             messenger = talking;
         }
         chat = new ChatWindow( ( ) -> Messenger.where( talking ) );

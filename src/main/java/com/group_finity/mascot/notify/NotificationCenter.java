@@ -112,6 +112,7 @@ public final class NotificationCenter
                 return;
             }
             speaker.setTalking( true );
+            speaker.gesture( next.gesture( ), false );
             final Mascot talking = speaker;
             new SpeechBubble( next, waiting.size( ), ( ) -> Messenger.where( talking ), this::showNext ).showBubble( );
         }

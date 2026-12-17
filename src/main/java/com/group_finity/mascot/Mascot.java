@@ -587,6 +587,18 @@ public class Mascot
         popup.add( new JSeparator( ) );
         if( submenu.getMenuComponentCount( ) > 0 )
             popup.add( submenu );
+        // Gestures: the same ones it does when it talks, to see whenever you want
+        final JLongMenu gestureMenu = new JLongMenu( languageBundle.containsKey( "Gestures" ) ? languageBundle.getString( "Gestures" ) : "Gestures", 40 );
+        config.getBehaviorNames( ).stream( ).filter( name -> name.startsWith( GESTURE ) )
+              .map( name -> new String[ ] { languageBundle.containsKey( name ) ? languageBundle.getString( name ) : name.substring( GESTURE.length( ) ), name } )
+              .sorted( java.util.Comparator.comparing( ( String[ ] entry ) -> entry[ 0 ], java.text.Collator.getInstance( ) ) ).forEach( entry ->
+        {
+            final JMenuItem gestureItem = new JMenuItem( entry[ 0 ] );
+            gestureItem.addActionListener( event -> gesture( entry[ 1 ].substring( GESTURE.length( ) ), false ) );
+            gestureMenu.add( gestureItem );
+        } );
+        if( gestureMenu.getMenuComponentCount( ) > 0 )
+            popup.add( gestureMenu );
         popup.add( allowedSubmenu );
         popup.add( new JSeparator( ) );
         popup.add( pauseMenu );
@@ -606,6 +618,10 @@ public class Mascot
             popup.add( lockEnabledMenu );
             popup.add( new JSeparator( ) );
         }
+
+        final JMenuItem weatherMenu = new JMenuItem( "Clima" );
+        weatherMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.tellWeather( ) );
+        popup.add( weatherMenu );
 
         // Assistant: everything the voice commands do, as a submenu
         popup.add( com.group_finity.mascot.assistant.AssistantMenu.build( Mascot.this ) );
@@ -658,6 +674,111 @@ public class Mascot
     public void setTalking( final boolean talking )
     {
         this.talking = talking;
+        if( !talking )
+        {
+            talkGesture = null;
+            pendingGesture = null;
+        }
+    }
+
+    // ---------------------------------------------------------------- gestures
+
+    /** Behaviours of the image set for gestures: this, then the name ("gesture-email"). */
+    public static final String GESTURE = "gesture-";
+
+    /** The gesture of what is being said, done again if it falls meanwhile. */
+    private volatile String talkGesture;
+    /** Waiting for the shimeji to be on the ground. */
+    private volatile String pendingGesture;
+    private volatile boolean pendingHold;
+    /** The gesture being done, or null. */
+    private volatile Behavior gesturing;
+    private volatile boolean holdGesture;
+
+    /**
+     * Does a gesture ("email", "pensando"); from a wall, the ceiling or the air it comes down
+     * first. While it talks, the gesture lasts until it stops talking.
+     *
+     * @param hold goes on until something else happens to it (sleeping, reading)
+     * @return false if the image set has no such gesture
+     */
+    public boolean gesture( final String name, final boolean hold )
+    {
+        if( name == null || !hasGesture( name ) )
+        {
+            return false;
+        }
+        if( talking )
+        {
+            talkGesture = name;
+        }
+        pendingHold = hold;
+        pendingGesture = name;
+        return true;
+    }
+
+    public boolean hasGesture( final String name )
+    {
+        final com.group_finity.mascot.config.Configuration config = Main.getInstance( ).getConfiguration( getImageSet( ) );
+        return config != null && config.getBehaviorNames( ).contains( GESTURE + name );
+    }
+
+    /** The gesture goes on and on (used by its Duration in actions.xml). */
+    public boolean isPosing( )
+    {
+        return gesturing != null && gesturing == behavior && ( talking || holdGesture );
+    }
+
+    private boolean isGesturing( )
+    {
+        return pendingGesture != null || ( gesturing != null && gesturing == behavior );
+    }
+
+    /** Starts the gesture that is waiting, or brings the shimeji down to do it. */
+    private void startGesture( )
+    {
+        final String name = pendingGesture;
+        if( name == null || isDragging( ) )
+        {
+            return;
+        }
+        final Point at = getAnchor( );
+        final Area window = getEnvironment( ).getActiveIE( );
+        final Area screen = getEnvironment( ).getWorkArea( );
+        if( getEnvironment( ).getFloor( ).isOn( at ) || window.getTopBorder( ).isOn( at ) )
+        {
+            pendingGesture = null;
+            final com.group_finity.mascot.config.Configuration config = Main.getInstance( ).getConfiguration( getImageSet( ) );
+            try
+            {
+                final Behavior next = config.buildBehavior( GESTURE + name, this );
+                // Set before it starts: how long it lasts depends on isPosing
+                holdGesture = pendingHold;
+                gesturing = next;
+                setBehavior( next );
+            }
+            catch( final Exception e )
+            {
+                log.log( Level.WARNING, "Gesture " + name + " not started", e );
+            }
+        }
+        else if( isFallingOrHeld( ) )
+        {
+            return;
+        }
+        else if( getEnvironment( ).getCeiling( ).isOn( at ) || window.getBottomBorder( ).isOn( at ) )
+        {
+            tryBehaviors( "FallFromCeiling", "Fall" );
+        }
+        else if( screen.getLeftBorder( ).isOn( at ) || screen.getRightBorder( ).isOn( at )
+                 || window.getLeftBorder( ).isOn( at ) || window.getRightBorder( ).isOn( at ) )
+        {
+            tryBehaviors( "FallFromWall", "Fall" );
+        }
+        else
+        {
+            tryBehaviors( "Fall" );
+        }
     }
 
     public boolean isTalking( )
@@ -818,12 +939,17 @@ public class Mascot
             renderFrom = new Point( getAnchor( ) );
             if( getBehavior( ) != null )
             {
+                startGesture( );
                 final boolean landing = talking && isFallingOrHeld( );
                 standingUp = Math.max( 0, standingUp - 1 );
                 try
                 {
                     getBehavior( ).next( );
-                    if( landing && !isFallingOrHeld( ) )
+                    if( landing && !isFallingOrHeld( ) && talkGesture != null )
+                    {
+                        pendingGesture = talkGesture;
+                    }
+                    else if( landing && !isFallingOrHeld( ) )
                     {
                         tryBehaviors( "StandUp", "SitDown" );
                         standingUp = 4;
@@ -1103,7 +1229,7 @@ public class Mascot
 
     private boolean isAnimating( )
     {
-        return animating && !paused && ( !talking || !seenOnScreen || standingUp > 0 || isFallingOrHeld( ) );
+        return animating && !paused && ( !talking || !seenOnScreen || standingUp > 0 || isFallingOrHeld( ) || isGesturing( ) );
     }
 
     private void setAnimating( final boolean animating )

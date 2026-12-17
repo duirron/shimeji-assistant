@@ -142,7 +142,7 @@ final class Sharing
     private static Reply see( final String computer )
     {
         Assistant.openRemoteScreen( computer );
-        return Reply.of( "Abrindo a tela de " + computer + "..." );
+        return Reply.of( "Abrindo a tela de " + computer + "...", "luneta" );
     }
 
     private static Reply whichComputer( final List<RemotePeer> peers )
@@ -201,12 +201,12 @@ final class Sharing
     private static Reply sending( final List<File> files, final String to )
     {
         Assistant.sendFiles( to, files, tell( ) );
-        return Reply.of( "Mandando para " + ( to.equals( FileTransfer.PANEL ) ? "o painel" : to ) + "..." );
+        return Reply.of( "Mandando para " + ( to.equals( FileTransfer.PANEL ) ? "o painel" : to ) + "...", "enviar-arquivo" );
     }
 
     private static Consumer<String> tell( )
     {
-        return text -> Assistant.say( text, null );
+        return text -> Assistant.say( text, null, "enviar-arquivo" );
     }
 
     private Reply lastDownload( final String to, final List<RemotePeer> peers )

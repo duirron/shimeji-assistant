@@ -86,6 +86,15 @@ public final class Companion
             {
                 return;
             }
+            if( mascot.hasGesture( "falando" ) )
+            {
+                // While it talks it is already doing the gesture of what it says
+                if( !mascot.isTalking( ) )
+                {
+                    mascot.gesture( gestureOf( null, mood ), false );
+                }
+                return;
+            }
             switch( mood.toLowerCase( java.util.Locale.ROOT ) )
             {
                 case "feliz", "happy" -> mascot.tryBehaviors( HAPPY );
@@ -93,6 +102,17 @@ public final class Companion
                 default -> log.log( Level.FINE, "Unknown mood {0}", mood );
             }
         } );
+    }
+
+    /** The gesture of an announcement with a mood, or null for the usual one of its source. */
+    public static String gestureOf( final String source, final String mood )
+    {
+        return switch( mood == null ? "" : mood.toLowerCase( java.util.Locale.ROOT ) )
+        {
+            case "feliz", "happy" -> "comemorar";
+            case "triste", "sad" -> "servidor".equals( source ) ? "build-quebrou" : "triste";
+            default -> null;
+        };
     }
 
     private static Mascot mascot( )
@@ -132,9 +152,25 @@ public final class Companion
         if( !on )
         {
             mascot.setTalking( false );
+            if( mascot.isPosing( ) )
+            {
+                mascot.tryBehaviors( AWAKE );
+            }
             return;
         }
         mascot.setTalking( false );
+        if( mascot.gesture( "triste", true ) )
+        {
+            sulkTimer = new Timer( 5000, e ->
+            {
+                if( ConversationWindow.anyOpen( ) )
+                {
+                    keepDoing( "triste" ); // back to it after a message or after being dragged
+                }
+            } );
+            sulkTimer.start( );
+            return;
+        }
         mascot.tryBehaviors( SULK );
         // Once it has sat down (a few seconds), it stays like that; checked again now and then
         sulkTimer = new Timer( 6000, e ->
@@ -174,7 +210,7 @@ public final class Companion
         companion.focusUntil = System.currentTimeMillis( ) + minutes * 60_000L;
         center.setHolding( true );
         final Mascot mascot = mascot( );
-        if( mascot != null )
+        if( mascot != null && !mascot.gesture( "ler", true ) )
         {
             mascot.tryBehaviors( QUIET );
         }
@@ -198,7 +234,8 @@ public final class Companion
         final NotificationCenter center = NotifyService.center( );
         final int kept = center == null ? 0 : center.heldCount( );
         Assistant.say( timeUp ? "Fim do foco! Hora de uma pausa." : "Foco encerrado.",
-                       kept == 0 ? "Não chegou nenhum aviso." : kept == 1 ? "Chegou 1 aviso, vou te contar." : "Chegaram " + kept + " avisos, vou te contar." );
+                       kept == 0 ? "Não chegou nenhum aviso." : kept == 1 ? "Chegou 1 aviso, vou te contar." : "Chegaram " + kept + " avisos, vou te contar.",
+                       "alongar" );
         if( center != null )
         {
             center.setHolding( false );
@@ -216,11 +253,7 @@ public final class Companion
             for( final Reminders.Reminder reminder : reminders.takeDue( ) )
             {
                 Assistant.sayFrom( "lembrete", "Lembrete!", reminder.text( ) );
-                final Mascot mascot = mascot( );
-                if( mascot != null )
-                {
-                    mascot.tryBehaviors( HAPPY );
-                }
+                react( "feliz" );
             }
 
             if( focusUntil != 0 && now >= focusUntil )
@@ -232,13 +265,18 @@ public final class Companion
             {
                 return;
             }
+            // Reading in focus mode, sleeping while you are away: back to it after a message or after being dragged
+            if( ( focusUntil != 0 || napping ) && !ConversationWindow.anyOpen( ) )
+            {
+                keepDoing( focusUntil != 0 ? "ler" : "dormir" );
+            }
             final long idle = LockService.idleMillis( );
 
             // Dozes off when you leave, wakes up when you come back
             if( napMinutes > 0 && !napping && idle >= napMinutes * 60_000L && focusUntil == 0 )
             {
                 final Mascot mascot = mascot( );
-                if( mascot != null && mascot.tryBehaviors( SLEEP ) )
+                if( mascot != null && ( mascot.gesture( "dormir", true ) || mascot.tryBehaviors( SLEEP ) ) )
                 {
                     napping = true;
                 }
@@ -257,19 +295,28 @@ public final class Companion
             else if( breakMinutes > 0 && focusUntil == 0 && now - activeSince >= breakMinutes * 60_000L )
             {
                 activeSince = now;
-                Assistant.say( pick( BREAK_LINES ), "Você está no computador há " + PcStatus.duration( breakMinutes * 60_000L ) + " direto." );
+                Assistant.say( pick( BREAK_LINES ), "Você está no computador há " + PcStatus.duration( breakMinutes * 60_000L ) + " direto.", "alongar" );
             }
 
             // Mood of the day: the first greeting of the day
             if( greetings && idle < 60_000 && !LocalDate.now( ).equals( greetedOn ) )
             {
                 greetedOn = LocalDate.now( );
-                Assistant.say( greeting( ), dayLine( ) );
+                Assistant.say( greeting( ), dayLine( ), "acenar" );
             }
         }
         catch( final RuntimeException | LinkageError e )
         {
             log.log( Level.WARNING, "Companion error", e );
+        }
+    }
+
+    private static void keepDoing( final String gesture )
+    {
+        final Mascot mascot = mascot( );
+        if( mascot != null && !mascot.isTalking( ) && !mascot.isPosing( ) )
+        {
+            mascot.gesture( gesture, true );
         }
     }
 
@@ -282,7 +329,7 @@ public final class Companion
         }
         if( !LockService.isEnabled( ) )
         {
-            Assistant.say( pick( WAKE_LINES ), null );
+            Assistant.say( pick( WAKE_LINES ), null, "acordar" );
         }
     }
 

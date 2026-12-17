@@ -421,7 +421,7 @@ final class RemoteViewer extends JFrame
 
     private void sendFiles( final List<File> files )
     {
-        Assistant.sendFiles( computer, files, text -> Assistant.say( text, null ) );
+        Assistant.sendFiles( computer, files, text -> Assistant.say( text, null, "enviar-arquivo" ) );
     }
 
     // ---------------------------------------------------------------- connection
@@ -756,7 +756,7 @@ final class RemoteViewer extends JFrame
         shared = pastingSequence;
         if( !message.get( "colado" ).getAsBoolean( ) )
         {
-            Assistant.say( "Os arquivos chegaram em " + computer + ": é só colar lá com Ctrl+V.", null );
+            Assistant.say( "Os arquivos chegaram em " + computer + ": é só colar lá com Ctrl+V.", null, "copiar-colar" );
         }
     }
 

@@ -13,6 +13,8 @@ Existe um Shimeji só: ele é um companheiro, sem clones. Você interage com ele
 
 Sozinho, ele anda pelo chão, sobe nas paredes, anda pelo teto, senta, deita e sobe em cima das janelas abertas. Às vezes até arrasta uma janela pela tela (dá para desligar em "Jogar janelas").
 
+Enquanto fala, ele faz um gesto que combina com o assunto: abre uma carta no email, mexe no celular no WhatsApp, usa o notebook no aviso do Claude, quebra a engrenagem quando um build falha. Também dorme num futon quando você sai e lê um livro no modo foco. Os desenhos foram feitos com o [PROMPTS-ANIMACOES.md](../PROMPTS-ANIMACOES.md); depois de salvar uma imagem nova em `arte/novas`, `python integrations/arte/cortar.py` corta os quadros para `img/Aizen/gestos`.
+
 ### Menu do botão direito
 
 | Item | O que faz |
@@ -21,10 +23,12 @@ Sozinho, ele anda pelo chão, sobe nas paredes, anda pelo teto, senta, deita e s
 | Restaurar janelas | Devolve para a tela as janelas que ele jogou para fora |
 | Revelar Estatísticas | Abre uma janela de depuração com o comportamento atual, a posição e as variáveis dele |
 | Definir comportamento | Lista do que ele sabe fazer (Sentar, Deitar, Escalar a parede…); escolher um faz ele fazer agora |
+| Animações | Os gestos dele (tomar chá, meditar, ler, treinar com a espada...); escolher um faz ele fazer agora. Se estiver na parede ou no teto, ele desce antes |
 | Comportamentos permitidos | Liga e desliga, só para esse mascote: Transformação, Jogar janelas, Efeitos sonoros e Vários monitores. "Restaurar o padrão" volta tudo ao normal |
 | Pausar animações / Retomar animações | Congela ou descongela o Shimeji |
 | Configurar trava de senha... | Conversa no balão dele para definir nome, senha e tempos (veja Trava de senha) |
 | Trava de senha ligada | Liga e desliga a trava sem apagar a senha |
+| Clima | Diz o clima agora. Na primeira vez pergunta a cidade; para trocar: Assistente > Trocar a cidade do clima |
 | Assistente | Submenu com tudo o que a voz faz: hora, data, agenda, próxima reunião, lembretes, modo foco, abrir o AnyDesk, travar o computador, como está o computador e o servidor, vem aqui, programas cadastrados. Em **Outros computadores**, para cada Aizen conectado: mandar mensagem, chamar, ver como está, abrir o AnyDesk, travar e ligar. Também: pedir digitando, escutar comandos de voz e conectar ao servidor (veja [assistente.md](assistente.md)) |
 | Dispensar todos | Fecha o Shimeji |
 

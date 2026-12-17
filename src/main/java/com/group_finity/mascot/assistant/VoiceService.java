@@ -199,7 +199,7 @@ final class VoiceService
         log.log( Level.INFO, "Listening to the microphone (wake word \"{0}\")", wakeWord );
         if( announce )
         {
-            Assistant.say( "Tô ouvindo!", "Me chame pelo nome. Por exemplo: \"Aizen, que horas são?\"" );
+            Assistant.say( "Tô ouvindo!", "Me chame pelo nome. Por exemplo: \"Aizen, que horas são?\"", "ouvindo" );
         }
 
         final byte[ ] buffer = new byte[ 4096 ];

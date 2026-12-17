@@ -124,6 +124,16 @@ soneca.minutos=10
 # Greet you once a day, with the mood of the day.
 humor.saudacoes=true
 
+# --- Weather ------------------------------------------------------------------------
+# From Open-Meteo (https://open-meteo.com), free and without a key; only the city is sent.
+# Easiest: right-click the shimeji > Assistente > "Trocar a cidade do clima...".
+clima.cidade=
+clima.latitude=
+clima.longitude=
+# Tell it when it opens, and at these times (leave the times empty for none).
+clima.abrir=true
+clima.horarios=11:00,17:00
+
 # --- Password lock alarm ------------------------------------------------------------
 # Take a webcam picture when someone gets the password wrong. The pictures stay only
 # on this computer (fotos folder next to this file) and are deleted after some days.

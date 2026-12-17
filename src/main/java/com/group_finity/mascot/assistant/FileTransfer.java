@@ -97,7 +97,7 @@ final class FileTransfer
         dialog.setMultipleMode( true );
         dialog.setAlwaysOnTop( true );
         dialog.setVisible( true );
-        send( link, to, List.of( dialog.getFiles( ) ), text -> Assistant.say( text, null ) );
+        send( link, to, List.of( dialog.getFiles( ) ), text -> Assistant.say( text, null, "enviar-arquivo" ) );
     }
 
     /** @param tell gets what happened with each file, in the Swing thread */
@@ -516,7 +516,7 @@ final class FileTransfer
             {
                 log.log( Level.WARNING, "Could not open the folder", e );
             }
-        }, 20 ) );
+        }, 20, "receber-arquivo" ) );
         Companion.react( "feliz" );
     }
 

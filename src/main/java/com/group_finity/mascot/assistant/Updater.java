@@ -209,7 +209,7 @@ final class Updater
         {
             return; // somebody connected meanwhile: later
         }
-        Assistant.say( "Vou me atualizar, já volto!", version.notes( ) );
+        Assistant.say( "Vou me atualizar, já volto!", version.notes( ), "atualizar" );
         Thread.sleep( 5000 );
         new ProcessBuilder( "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
                             "-File", script.toString( ), "-AizenPid", String.valueOf( ProcessHandle.current( ).pid( ) ),

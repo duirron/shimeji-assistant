@@ -149,7 +149,8 @@ final class NotifyServer
             final int seconds = body.has( "seconds" ) ? body.get( "seconds" ).getAsInt( ) : defaultSeconds;
             final String source = string( body, "source" );
 
-            center.post( new Notification( source == null ? "api" : source, title, string( body, "message" ), onClick, seconds ) );
+            center.post( new Notification( source == null ? "api" : source, title, string( body, "message" ), onClick, seconds,
+                                              com.group_finity.mascot.assistant.Companion.gestureOf( source, string( body, "humor" ) ) ) );
             // "humor": "feliz" or "triste" makes the shimeji react (celebrate a build, mourn a failure)
             com.group_finity.mascot.assistant.Companion.react( string( body, "humor" ) );
             respond( exchange, 200, "{\"status\":\"shown\"}" );
