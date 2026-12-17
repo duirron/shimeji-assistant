@@ -40,6 +40,9 @@ static class Program
 
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Aizen");
     static readonly string Installed = Path.Combine(Folder, "AizenBloqueio.exe");
+    /** Windows' own setting to go straight to the password: no window can be put over the clock that comes before. */
+    const string Policy = @"SOFTWARE\Policies\Microsoft\Windows\Personalization";
+    const string NoClock = "NoLockScreen";
     const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AizenBloqueio";
 
     [STAThread]
@@ -113,6 +116,12 @@ static class Program
             key.SetValue("UninstallString", "\"" + Installed + "\" remover");
             key.SetValue("NoModify", 1);
             key.SetValue("NoRepair", 1);
+            using (RegistryKey policy = Registry.LocalMachine.CreateSubKey(Policy))
+                if (policy.GetValue(NoClock) == null)
+                {
+                    policy.SetValue(NoClock, 1);
+                    key.SetValue(NoClock, 1); // it was set here, so it is taken away when this is removed
+                }
         }
         Must(Sc("start " + Service));
         using (ServiceController service = new ServiceController(Service))
@@ -124,6 +133,10 @@ static class Program
     {
         StopService();
         if (Sc("query " + Service) == 0) Must(Sc("delete " + Service));
+        using (RegistryKey key = Registry.LocalMachine.OpenSubKey(Uninstall))
+            if (key != null && key.GetValue(NoClock) != null)
+                using (RegistryKey policy = Registry.LocalMachine.OpenSubKey(Policy, true))
+                    if (policy != null) policy.DeleteValue(NoClock, false);
         Registry.LocalMachine.DeleteSubKeyTree(Uninstall, false);
         if (string.Equals(Application.ExecutablePath, Installed, StringComparison.OrdinalIgnoreCase))
             // Started from Windows' list of programs: a program cannot delete itself while it runs
