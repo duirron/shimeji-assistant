@@ -1,9 +1,9 @@
 # Shimeji-ee notifications
 
-When Shimeji-ee is running, a mascot can peek in from the right edge of the screen,
-half way down and on top of every window, with a speech bubble. It does not take
-the keyboard focus. Click the bubble to open the item (e-mail, event, page),
-or wait and it slides away by itself.
+When Shimeji-ee is running, the mascot stops where it is and speaks in a bubble, on top
+of every window. If it is off the screen, it drops in to speak. It does not take the
+keyboard focus. Click the bubble to open the item (e-mail, event, page), or wait and it
+closes by itself.
 
 It announces:
 

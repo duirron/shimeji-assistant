@@ -73,9 +73,9 @@ Ele deixa o email escrito numa janela. Quem clica em **Enviar** é você.
 
 **Mensagens:**
 
-- "manda mensagem pro luiz" (ele pergunta o quê)
-- digitando: "manda mensagem pro luiz: tô saindo"
-- "chama o luiz"
+- "manda mensagem pro pedro" (ele pergunta o quê)
+- digitando: "manda mensagem pro pedro: tô saindo"
+- "chama o pedro"
 
 Digitando, dá para escrever do seu jeito: "abre o anydesk por favor", "anydesk em casa" e "hora" também funcionam.
 
@@ -85,7 +85,7 @@ Para ligar, clique com o botão direito no Shimeji e marque **Escutar comandos d
 
 - **Fale o nome primeiro.** O modelo escreve "Aizen" como "ai zen", então é isso que ele espera ouvir. Sem o nome, ele não reage, para conversa do escritório não disparar nada.
 - **Comandos curtos, da lista.** Para errar pouco, ele só conhece as frases dos comandos.
-- **Mensagens e lembretes são livres.** Depois de "manda mensagem pro luiz" ou "me lembra em dez minutos", ele escuta a próxima frase inteira (até 15 segundos), sem precisar do nome.
+- **Mensagens e lembretes são livres.** Depois de "manda mensagem pro pedro" ou "me lembra em dez minutos", ele escuta a próxima frase inteira (até 15 segundos), sem precisar do nome.
 - **"AnyDesk" não existe no vocabulário em português.** Diga "acesso remoto".
 - **Enquanto ele pede a senha** (trava de senha), ele não obedece a nenhum comando.
 - **Se ele não abrir o microfone:** em Configurações do Windows > Privacidade e segurança > Microfone, ligue "Permitir que aplicativos da área de trabalho acessem o microfone".
@@ -102,7 +102,7 @@ Ajustes em `%USERPROFILE%\.shimeji-notify\notify.properties` (reinicie o Shimeji
 
 | O quê | Quando | Ajuste em notify.properties |
 | --- | --- | --- |
-| **Humor do dia** | Na primeira vez que você usa o PC no dia: "Bom dia, Luiz! Sextou!" | `humor.saudacoes=false` desliga |
+| **Humor do dia** | Na primeira vez que você usa o PC no dia: "Bom dia, Pedro! Sextou!" | `humor.saudacoes=false` desliga |
 | **Pausas** | Depois de 50 minutos de uso sem parar 5 minutos: "Levanta um pouco, bebe uma água!" | `pausa.minutos` (0 = nunca) |
 | **Cochilo** | Depois de 10 minutos sem mouse e teclado, ele deita para dormir. Quando você volta, acorda assustado | `soneca.minutos` (0 = nunca) |
 | **Reações** | Comemora (corre até você) quando um build sobe, fica emburrado quando falha | Avisos com `"humor": "feliz"` ou `"triste"` |
@@ -116,7 +116,7 @@ Em `notify.properties`:
 ```properties
 abrir.youtube=https://www.youtube.com
 abrir.youtube.fala=abre o youtube|abre os vídeos
-abrir.planilha=C:\Users\luiz\Documents\gastos.xlsx
+abrir.planilha=C:\Users\pedro\Documents\gastos.xlsx
 abrir.planilha.fala=abre a planilha
 ```
 

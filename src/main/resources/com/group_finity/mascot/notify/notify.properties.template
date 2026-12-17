@@ -89,7 +89,7 @@ anydesk.caminho=
 
 # --- Assistant: your server (Aizen hub) ------------------------------------------
 # The Aizens of your computers talk through the hub on your server (integrations/hub in
-# Coolify): messages ("manda mensagem pro luiz"), commands ("abre o acesso remoto em casa"),
+# Coolify): messages ("manda mensagem pro pedro"), commands ("abre o acesso remoto em casa"),
 # waking a computer that is off, builds. This computer connects to it by itself, only
 # outgoing (HTTPS): nothing to install or open. Easiest: right-click the shimeji >
 # "Conectar ao servidor...".

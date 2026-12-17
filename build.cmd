@@ -1,8 +1,9 @@
 @echo off
 rem Builds Shimeji-ee: the jar, Shimeji-ee.exe and a ready-to-run folder and zip in target\.
 rem Needs JDK 21 or newer. It is found by itself: JAVA_HOME if it is 21+, else a JDK in
-rem jabba (%USERPROFILE%\.jabba\jdk), else the one inside Android Studio. Set SHIMEJI_JAVA_HOME
-rem to force one. Your JAVA_HOME is only changed inside this build, never for the system.
+rem jabba (%USERPROFILE%\.jabba\jdk) or in Program Files (Temurin, Oracle, Microsoft, Zulu), else
+rem the one inside Android Studio. Set SHIMEJI_JAVA_HOME to force one. Your JAVA_HOME is only changed
+rem inside this build, never for the system.
 setlocal
 cd /d "%~dp0"
 call :findjava
@@ -98,6 +99,10 @@ set "JAVA21="
 if defined SHIMEJI_JAVA_HOME call :check "%SHIMEJI_JAVA_HOME%"
 if not defined JAVA21 if defined JAVA_HOME call :check "%JAVA_HOME%"
 if not defined JAVA21 for /d %%J in ("%USERPROFILE%\.jabba\jdk\*") do if not defined JAVA21 call :check "%%~fJ"
+if not defined JAVA21 for /d %%J in ("%ProgramFiles%\Eclipse Adoptium\jdk-*") do if not defined JAVA21 call :check "%%~fJ"
+if not defined JAVA21 for /d %%J in ("%ProgramFiles%\Java\jdk-*") do if not defined JAVA21 call :check "%%~fJ"
+if not defined JAVA21 for /d %%J in ("%ProgramFiles%\Microsoft\jdk-*") do if not defined JAVA21 call :check "%%~fJ"
+if not defined JAVA21 for /d %%J in ("%ProgramFiles%\Zulu\jdk-*") do if not defined JAVA21 call :check "%%~fJ"
 if not defined JAVA21 call :check "%ProgramFiles%\Android\Android Studio\jbr"
 exit /b 0
 

@@ -7,7 +7,7 @@ Instalar
 2. Dê dois cliques em Instalar.cmd.
 3. Depois de uns segundos, o Aizen pergunta no balão qual nome usar para este
    computador. Responda com o seu nome, por exemplo "ana".
-4. Depois ele pede a senha do servidor (pergunte ao Luiz). Ela é digitada uma
+4. Depois ele pede a senha do servidor (peça a quem instalou o servidor). Ela é digitada uma
    vez só: depois ele se conecta sozinho.
 
 Pronto: o Aizen aparece na tela, abre sozinho quando o Windows liga e fica no Menu
@@ -19,10 +19,10 @@ Usar
 - Arraste o Aizen com o mouse, jogue ele longe, clique com o botão direito para ver
   o menu dele.
 - Botão direito > "Pedir algo...": digite um pedido, como "que horas são" ou
-  "manda mensagem pro luiz: tô saindo".
+  "manda mensagem pro pedro: tô saindo".
 - Botão direito > "Escutar comandos de voz": fale "Aizen, ..." no microfone.
-  Exemplos: "Aizen, manda mensagem pro luiz" (e depois fale a mensagem),
-  "Aizen, chama o luiz", "Aizen, que horas são?".
+  Exemplos: "Aizen, manda mensagem pro pedro" (e depois fale a mensagem),
+  "Aizen, chama o pedro", "Aizen, que horas são?".
 
 Os Aizens dos outros computadores são encontrados sozinhos, pela internet.
 Se precisar refazer a ligação: botão direito > "Conectar ao servidor...".

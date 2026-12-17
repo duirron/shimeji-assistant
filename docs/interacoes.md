@@ -72,11 +72,11 @@ Depois de mudar, feche e abra o Shimeji. O idioma fica no mesmo arquivo: `Langua
 
 ## Trava de senha
 
-Depois de um tempo com o computador parado (30 minutos por padrão), na primeira vez que você mexer no mouse ou no teclado o mascote para onde está e pergunta, no balão dele: "Você não parece o Luiz. Me fala a senha aí!". Você responde no campo dentro do balão e aperta Enter.
+Depois de um tempo com o computador parado (30 minutos por padrão), na primeira vez que você mexer no mouse ou no teclado o mascote para onde está e pergunta, no balão dele: "Você não parece o Pedro. Me fala a senha aí!". Você responde no campo dentro do balão e aperta Enter.
 
 Enquanto ele pergunta, o computador fica bloqueado: o mouse não mexe nem clica, e o teclado só escreve no balão dele. Tecla Windows, Alt+Tab, Alt+F4, Alt+Esc e Ctrl+Esc não funcionam, e se outra janela tentar aparecer, o balão pega o foco de volta.
 
-- **Senha certa:** "Ah, é você, Luiz! Pode passar." e ele volta ao normal.
+- **Senha certa:** "Ah, é você, Pedro! Pode passar." e ele volta ao normal.
 - **Senha errada:** na hora, mouse e teclado param de funcionar. Ele corre até a sua seta, agarra com a mão e segura pelo tempo configurado (30 segundos por padrão), com contagem regressiva no balão. Depois devolve e pergunta de novo.
 
 **Para configurar**, clique com o botão direito no mascote e escolha "Configurar trava de senha...". A configuração é uma conversa no balão dele:
@@ -112,6 +112,6 @@ O `Shimeji-ee.bat`, na pasta do projeto, faz tudo:
 3. cria atalhos no menu Iniciar e na Inicialização do Windows, para abrir sozinho quando o PC liga;
 4. abre a pasta com o `Shimeji-ee.exe` selecionado.
 
-Se o Shimeji estiver aberto, ele pede para fechar antes.
+Se o Shimeji estiver aberto, ele é fechado e aberto de novo no fim.
 
 Personagens ficam em `img\<nome>\`. As imagens (`shime*.png`) vão em `img\<nome>\`, os movimentos (`actions.xml` e `behaviors.xml`) em `img\<nome>\conf\`, e o ícone da bandeja é o `img\<nome>\icon.png`. Personagens no formato original japonês também funcionam. O Aizen (arte de Kyuna) está em `img\Aizen\` e é o personagem ativo (`ActiveShimeji=Aizen`). Para trocar, use "Escolher Shimeji..." no menu do ícone da bandeja.

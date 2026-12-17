@@ -49,6 +49,7 @@ Um duplo clique no `build.cmd` gera tudo: o programa, o `Shimeji-ee.exe` e um zi
    - `SHIMEJI_JAVA_HOME`;
    - `JAVA_HOME`, se for 21 ou mais;
    - os JDKs do jabba (`%USERPROFILE%\.jabba\jdk`);
+   - os JDKs em `Arquivos de Programas` (Temurin, Oracle, Microsoft, Zulu);
    - o Java que vem com o Android Studio.
 
    O `JAVA_HOME` do sistema nunca é alterado, então projetos que usam o JDK 17 continuam iguais.
@@ -114,7 +115,7 @@ O script sai sem erro mesmo com o Shimeji fechado, então nunca atrapalha quem c
 
 ## Privacidade e segurança
 
-Nada sai do computador, exceto as consultas à própria intranet.
+Os avisos são lidos e mostrados no próprio computador. O que pode sair dele, e quando, está no [README](../README.md#privacidade).
 
 - **Outlook:** o Shimeji só lê o Outlook que já está aberto, sem senha. Ele lê remetente, assunto, horário e local, mas não o corpo dos emails.
 - **Intranet:** usa uma senha de app, que você pode revogar a qualquer momento no Nextcloud sem mexer na sua senha normal. Ela fica em texto puro no `notify.properties`, por isso o arquivo mora no seu perfil, fora da pasta do Shimeji e do repositório.

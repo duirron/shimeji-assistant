@@ -1,61 +1,123 @@
-# Shimeji-ee: um companheiro na área de trabalho
+# Aizen: um mascote assistente para o Windows
 
-Este fork do [Shimeji-ee](http://code.google.com/p/shimeji-ee/) é atualizado para o Java 21. Ele transforma o mascote num companheiro e assistente: existe **um Shimeji só** (o Aizen, por padrão). Ele anda pela tela, avisa das suas coisas, cuida do seu computador quando você sai e obedece a comandos curtos, por voz ou digitados.
+**Português** | [English](README.en.md)
+
+Um Shimeji que mora na sua área de trabalho e trabalha para você: avisa dos seus e-mails, obedece a comandos de voz em português, mostra a tela dos seus outros computadores e acompanha os deploys do seu servidor [Coolify](https://coolify.io).
+
+![O Aizen com uma carta, no celular, no notebook, vendo a hora, treinando com a espada e tomando chá](docs/imagens/aizen.gif)
+
+O programa do Windows funciona sozinho. O servidor é opcional e seu: você instala no seu Coolify, e nada passa por um servidor do autor.
 
 ## O que ele faz
 
-- **Vive na tela.** Anda, escala janelas e paredes, senta e pode ser arrastado e arremessado. Se você jogar ele para fora da tela, ele volta depois de 20 minutos. A animação roda a 75 quadros por segundo, e ele não fica mais escondido atrás da barra de tarefas. → [docs/interacoes.md](docs/interacoes.md)
-- **Companheiro.** Dá bom dia com o humor do dia, lembra você de fazer pausas, cochila quando você sai e acorda assustado quando você volta. Comemora quando um build sobe e fica emburrado quando falha. → [docs/assistente.md](docs/assistente.md#companheiro)
-- **Avisa.** Ele para onde está e fala num balão sobre emails e reuniões do Outlook, notificações do Nextcloud (intranet) e mensagens de outros programas, por exemplo quando o Claude Code termina uma tarefa. → [docs/notificacoes.md](docs/notificacoes.md)
-- **Assistente.** Comandos curtos falados ("Aizen, que horas são?") ou digitados: agenda do Outlook, próxima reunião, lembretes, modo foco, abrir o AnyDesk, travar o computador, abrir programas e sites. O reconhecimento de voz é offline, em português. → [docs/assistente.md](docs/assistente.md)
-- **Claude pede pelo Aizen.** Quando o Claude Code precisa de permissão e você não está no VS Code, o Aizen pergunta no balão, com os botões Permitir e Negar. → [docs/assistente.md](docs/assistente.md#claude-pedindo-coisas-pelo-aizen)
-- **Trava de senha.** Depois de um tempo sem uso, quando você volta, ele pede a senha no balão, e o computador fica bloqueado: só dá para digitar a senha. Se errar, ele agarra a seta do mouse, tira uma foto pela webcam e avisa o seu celular. → [docs/interacoes.md](docs/interacoes.md#trava-de-senha)
-- **Vários computadores.** Um Aizen em cada PC (o seu, o de casa, o da sua esposa), conversando pelo seu servidor, sem instalar mais nada: "manda mensagem pro luiz", "abre o acesso remoto em casa", "como está o computador em casa". Para outro PC, um instalador com o Java dentro. → [docs/outro-computador.md](docs/outro-computador.md)
-- **Servidor (Coolify).** Um hub no seu servidor acompanha os builds ("Subiu o build do loja-web!"), liga o PC de casa por Wake-on-LAN, diz como está o servidor e atende a Alexa. → [docs/servidor.md](docs/servidor.md)
-- **Em português do Brasil.** Menus, configurações e o que ele fala.
+**Só com o programa do Windows**
 
-## Instalar e atualizar (Windows)
+- **Vive na tela.** Anda, escala janelas e paredes, senta, cochila, e pode ser arrastado e arremessado. [Interações](docs/interacoes.md)
+- **Avisa num balão.** E-mails (IMAP ou Outlook clássico), reuniões, WhatsApp, Nextcloud, clima e mensagens de qualquer programa seu. [Notificações](docs/notificacoes.md)
+- **Obedece.** Falando ("Aizen, que horas são?") ou digitando: lembretes, modo foco, agenda, abrir programas e sites. A voz é reconhecida no próprio computador. [Assistente](docs/assistente.md)
+- **Ajuda com o Claude Code.** Avisa quando uma tarefa termina e pergunta no balão quando ele precisa de uma permissão. [Como ligar](docs/assistente.md#claude-pedindo-coisas-pelo-aizen)
+- **Guarda o computador.** Depois de um tempo parado, pede a senha. Se errarem, ele pode tirar uma foto e avisar o seu celular. [Trava de senha](docs/interacoes.md#trava-de-senha)
 
-Precisa do **Java 21 ou mais novo**. Serve o JBR do Android Studio, que é encontrado sozinho.
+**Com o seu servidor (opcional)**
 
-Dê dois cliques em **`Shimeji-ee.bat`**. Ele:
+- **Liga os seus computadores.** Mensagens, arquivos e pedidos de um para o outro: "manda mensagem pro pedro", "como está o computador em casa". [Vários computadores](docs/outro-computador.md)
+- **Acesso remoto.** Veja e controle a tela de outro computador, pelo Aizen ou por um navegador, também no celular. [Acesso remoto](docs/acesso-remoto.md)
+- **Painel na web**, com verificação em 2 etapas. [Painel](docs/servidor.md#painel-dos-aizens)
+- **Acompanha o Coolify.** "Subiu o build do loja-web!", ou fica emburrado quando falha.
+- **Liga o PC pela rede** (Wake-on-LAN) e **atende a Alexa**. [Servidor](docs/servidor.md)
 
-1. Fecha o Shimeji, se estiver aberto.
-2. Compila.
-3. Instala em `%LOCALAPPDATA%\Shimeji-ee`, mantendo suas configurações.
-4. Cria atalhos no Menu Iniciar e na Inicialização do Windows.
-5. Abre o Shimeji de novo.
+## Instalar no Windows
 
-Para atualizar depois de mudar o código, rode o `.bat` de novo.
+Precisa do Windows 10 ou 11 de 64 bits e do **JDK 21 ou mais novo**. Se não tiver, baixe o [Eclipse Temurin](https://adoptium.net/) (escolha o JDK, não o JRE).
 
-Instalador para **outro computador** (com o Java dentro, sem instalar nada lá): `build.cmd instalador`. Ele gera `target\Shimeji-ee-instalador.zip`. Veja [docs/outro-computador.md](docs/outro-computador.md).
+1. Baixe o projeto: botão verde **Code > Download ZIP** e extraia, ou:
+   ```
+   git clone https://github.com/duirron/shimeji-ee.git
+   ```
+2. Dê dois cliques em **`Shimeji-ee.bat`**. Ele compila, instala em `%LOCALAPPDATA%\Shimeji-ee` e cria os atalhos. A primeira vez demora mais, porque baixa as ferramentas.
+3. No fim, abre a pasta com o `Shimeji-ee.exe` selecionado. Dê dois cliques nele.
 
-Só compilar, sem instalar: `build.cmd`. O resultado sai em `target\Shimeji-ee.exe` e `target\Shimeji-ee.jar`.
+Daí em diante ele abre junto com o Windows. Para atualizar, baixe a versão nova do projeto e rode o `Shimeji-ee.bat` de novo: suas configurações ficam.
+
+O programa não tem assinatura digital, então o Windows pode mostrar "O Windows protegeu o computador". Se você mesmo compilou, clique em **Mais informações > Executar assim mesmo**.
+
+## Primeiros passos
+
+1. **Clique com o botão direito no Aizen.** Quase tudo está nesse menu.
+2. **Pedir algo...** abre um campo para digitar. Comece com `ajuda`.
+3. **Escutar comandos de voz** liga o microfone. Na primeira vez, ele baixa o modelo de voz. Depois diga "Aizen, que horas são?".
+4. **Assistente > Configurar e-mail...** para ele avisar dos e-mails.
+5. Jogou ele para fora da tela? Ele volta depois de um tempo, ou chame pelo ícone perto do relógio.
+
+## Instalar o servidor no Coolify
+
+É o que liga os computadores entre si. Em resumo:
+
+1. No Coolify: **+ New > Public Repository**, com o endereço deste repositório.
+2. Build **Docker Compose**, base directory `/integrations/hub`.
+3. Um domínio com HTTPS para o serviço **hub**, porta `3000`, e **Deploy**.
+4. Copie do log a senha dos Aizens. No Aizen: botão direito > **Conectar ao servidor...**.
+
+**[Guia completo, passo a passo](docs/instalar-no-coolify.md)**, com todas as variáveis, deploy automático, backup, problemas comuns e como usar sem o Coolify.
+
+## Instalar em outro computador
+
+Rode `build.cmd instalador` e mande o arquivo `target\Aizen.exe`. Ele leva o Java e o endereço do seu servidor, mas nunca a senha. [Passo a passo](docs/outro-computador.md)
 
 ## Configurações
 
 | Onde | O quê |
 | --- | --- |
-| Botão direito no Shimeji | Comportamentos, trava de senha, "Pedir algo...", "Escutar comandos de voz" |
-| Ícone na bandeja | Configurações gerais, idioma, chamar o Shimeji de volta, sair |
-| `conf\settings.properties` (na instalação) | Opções do Shimeji, trava de senha (a senha é guardada só como hash) |
-| `%USERPROFILE%\.shimeji-notify\notify.properties` | Notificações, voz, ações e controle entre computadores. Fica fora da pasta do Shimeji porque guarda tokens |
+| Botão direito no Aizen | Pedidos, voz, e-mail, WhatsApp, clima, servidor, animações |
+| Ícone perto do relógio | Idioma, personagem, chamar de volta, sair |
+| `%USERPROFILE%\.shimeji-notify\notify.properties` | Todas as opções do assistente, com comentários. Guarda senhas: não compartilhe |
+| `conf\settings.properties`, na pasta instalada | Opções do Shimeji e da trava de senha |
 
-## Para quem mexe no código
+Para usar **outro personagem**, veja [trocar de personagem](docs/interacoes.md#instalar-abrir-com-o-windows-e-trocar-de-personagem). Para desenhar animações novas, veja [PROMPTS-ANIMACOES.md](PROMPTS-ANIMACOES.md).
 
-- Java 21 e Maven (`mvnw.cmd`, não precisa instalar o Maven).
-- Pacotes principais em `src/main/java/com/group_finity/mascot`:
-  - `notify` (notificações e API local)
-  - `lock` (trava de senha)
-  - `assistant` (voz, pedidos e controle remoto)
-  - `win` (Windows via JNA)
-- Notas de desenvolvimento em [devnotes.txt](devnotes.txt). Histórico de mudanças em [changelog.txt](changelog.txt).
-- Para integrar outro programa, use a API local: `POST http://127.0.0.1:47321/notify` e `/command`. → [integrations/README.md](integrations/README.md)
+## Privacidade
+
+Não há telemetria, conta nem servidor do autor. O que sai do seu computador:
+
+| Para onde | O quê | Quando |
+| --- | --- | --- |
+| O seu servidor (hub) | Mensagens, arquivos, estado do computador e a tela, se você permitir | Só se você conectar |
+| Open-Meteo | A cidade | Só para o clima |
+| O seu provedor de e-mail, Nextcloud ou ntfy | O login que você configurou, o que você enviar e os avisos | Só se você configurar |
+| alphacephei.com | Nada seu: baixa o modelo de voz | Na primeira vez que ligar a voz |
+
+O som do microfone não sai do computador. O acesso remoto vem **desligado**, e o Aizen sempre diz quem está vendo a tela. Quem controla o hub conseguiria ver o que passa por ele: use o seu. Mais em [SECURITY.md](SECURITY.md).
+
+## Se algo não funcionar
+
+| Problema | O que fazer |
+| --- | --- |
+| "No JDK 21 or newer found" | Instale o [JDK](https://adoptium.net/). Se já tem, aponte `SHIMEJI_JAVA_HOME` para a pasta dele |
+| O antivírus acusa o programa | Programas novos sem assinatura digital às vezes causam alarme falso. O código está aqui para você conferir e compilar |
+| Não ouve a voz | Veja se "Escutar comandos de voz" está marcado e se o Windows deixa programas usarem o microfone |
+| Não avisa dos e-mails | O "novo Outlook" não é lido. Use **Configurar e-mail...** (IMAP) |
+| Não conecta ao servidor | Abra `https://SEU-ENDERECO/health` no navegador. Se não aparecer `"ok":true`, veja os [problemas comuns do servidor](docs/instalar-no-coolify.md#problemas-comuns) |
+| Outra coisa | O arquivo `ShimejieeLog0.log`, na pasta instalada, mostra o erro. Ele guarda títulos de avisos: revise antes de publicar |
+
+## Toda a documentação
+
+| Documento | Sobre |
+| --- | --- |
+| [Instalar no Coolify](docs/instalar-no-coolify.md) | Subir o servidor do zero |
+| [Servidor](docs/servidor.md) | Painel, arquivos, Wake-on-LAN, celular e Alexa |
+| [Vários computadores](docs/outro-computador.md) | Instalar em outros PCs e conversar entre eles |
+| [Acesso remoto](docs/acesso-remoto.md) | Ver a tela, copiar e colar, atualização automática, e-mail e WhatsApp |
+| [Assistente](docs/assistente.md) | Todos os pedidos, voz, clima, Claude Code |
+| [Interações](docs/interacoes.md) | Mouse, menus, trava de senha, personagens |
+| [Notificações](docs/notificacoes.md) | De onde vêm os avisos |
+| [Integrações](integrations/README.md) | API local para os seus programas (em inglês) |
+| [Contribuir](CONTRIBUTING.md) | Compilar, testar e mandar mudanças |
 
 ## Créditos e licença
 
-- O Shimeji original é de Yuki Yamada (Group Finity), sob a licença zlib/libpng ([originallicense.txt](originallicense.txt)).
-- O Shimeji-ee é do Shimeji-ee Group, sob a licença New BSD ([LICENSE](LICENSE)).
-- Bibliotecas e artes de terceiros estão em [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
-- A imagem do Aizen é de Kyuna.
-- O reconhecimento de voz usa o [Vosk](https://alphacephei.com/vosk) (Apache 2.0).
+- Shimeji original: Yuki Yamada, Group Finity ([licença zlib/libpng](originallicense.txt)).
+- Shimeji-ee: Shimeji-ee Group ([licença New BSD](LICENSE)). Este projeto parte do [fork de dinosu](https://github.com/dinosu/shimeji-ee) e usa a mesma licença.
+- Voz: [Vosk](https://alphacephei.com/vosk). Clima: [Open-Meteo](https://open-meteo.com), grátis para uso não comercial.
+- Demais bibliotecas: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+**Sobre o personagem:** este é um projeto de fã, sem fins lucrativos e sem ligação com os donos de *Bleach*. Sosuke Aizen é criação de Tite Kubo. Os desenhos são fan art de Kyuna, com poses novas feitas por IA a partir deles. A licença New BSD vale para o código, **não para as imagens de `img/Aizen` e `arte`**. Para uso comercial, troque o personagem.

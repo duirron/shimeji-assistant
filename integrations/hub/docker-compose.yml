@@ -1,5 +1,6 @@
 # Aizen hub for Coolify: create a "Docker Compose" resource from this repository with
 # base directory /integrations/hub and give the hub service a domain with HTTPS.
+# Guide: docs/instalar-no-coolify.md. Variables: .env.example.
 # Every variable is optional. The password of your Aizens is made on the first start and
 # shown in the hub's log (or set SENHA yourself).
 services:
@@ -13,6 +14,8 @@ services:
       - ARQUIVO_MAX_MB=${ARQUIVO_MAX_MB:-2048}
       - ARQUIVOS_TOTAL_MB=${ARQUIVOS_TOTAL_MB:-4096}
       - TOKEN=${TOKEN:-}
+      - RELEASE_KEY=${RELEASE_KEY:-}
+      - PROXIES=${PROXIES:-1}
       - NOTIFY_PEERS=${NOTIFY_PEERS:-}
       - COOLIFY_URL=${COOLIFY_URL:-}
       - COOLIFY_TOKEN=${COOLIFY_TOKEN:-}

@@ -2,7 +2,7 @@
 //
 // Every Shimeji-ee connects to it by itself (HTTPS, only outgoing, like a browser): nothing
 // to install or open on the computers. Through the hub the Aizens talk to each other
-// ("manda mensagem pro luiz", "abre o acesso remoto em casa"), and the hub also:
+// ("manda mensagem pro pedro", "abre o acesso remoto em casa"), and the hub also:
 //  - watches Coolify deployments: "Começou o build do X", "Subiu o build do X!", "falhou";
 //  - wakes computers that are off (Wake-on-LAN, through the wol service next to it; each
 //    Shimeji tells the hub its network card's MAC, so there is nothing to set up);
@@ -23,7 +23,7 @@
 //   NOTIFY_PEERS   computers that hear about builds, "trabalho,casa" (default: all)
 //   COOLIFY_URL    for example http://host.docker.internal:8000
 //   COOLIFY_TOKEN  Coolify API token (Keys & Tokens > API tokens), read access is enough
-//   WATCH_PROJECTS only these Coolify projects, "byorder" (default: all)
+//   WATCH_PROJECTS only these Coolify projects, "minha-loja" (default: all)
 //   POLL_SECONDS   how often deployments are checked (default 15)
 //   BUILD_START    "false" to stay quiet when a build starts (default true)
 //   NTFY_URL       optional ntfy topic URL, to also send build results to your phone
@@ -33,6 +33,8 @@
 //   DEFAULT_PEER   computer for Alexa when none is said (default: casa)
 //   BACKUP_DIR     where a daily copy of DATA_DIR is kept, 14 days (empty: no backup)
 //   DATA_DIR       where the token and the known computers are kept (default /data)
+//   RELEASE_KEY    public key that signs the Aizen updates (default: release-key.pub)
+//   PROXIES        proxies in front of the hub, to read the visitors' addresses (default 1)
 //   PORT           default 3000
 
 const crypto = require('node:crypto');

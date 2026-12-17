@@ -222,7 +222,7 @@ public final class Assistant
     }
 
     /**
-     * The other computers, and how each is said: "em casa", "pro luiz", "o luiz"...
+     * The other computers, and how each is said: "em casa", "pro pedro", "o pedro"...
      * (computador.<name>.fala in the settings replaces the usual forms).
      */
     private void setPeers( final List<String> names )
@@ -233,7 +233,7 @@ public final class Assistant
             final String configured = config.get( "computador." + name + ".fala", "" );
             final List<String> spoken = new ArrayList<>( );
             final String forms = configured.isEmpty( ) ? "em %s|no %s|na %s|pro %s|pra %s|o %s|a %s|ao %s|à %s|do %s|da %s|de %s" : configured;
-            // "luiztrabalho" is also "trabalho": a word that people say, and that the voice knows
+            // "pedrotrabalho" is also "trabalho": a word that people say, and that the voice knows
             final String place = place( name, names );
             if( place != null && !place.equals( "casa" ) )
             {
@@ -265,7 +265,7 @@ public final class Assistant
         }
     }
 
-    /** The place in a computer's name ("luizcasa" -> "casa"), when no other computer has the same; or null. */
+    /** The place in a computer's name ("pedrocasa" -> "casa"), when no other computer has the same; or null. */
     static String place( final String name, final List<String> all )
     {
         for( final String place : List.of( "trabalho", "casa", "escritório", "notebook", "loja", "quarto", "sala" ) )
@@ -326,7 +326,7 @@ public final class Assistant
 
     // ---------------------------------------------------------------- connecting to the server
 
-    /** The user's name for the greetings ("Oi Luiz"), or empty. */
+    /** The user's name for the greetings ("Oi Pedro"), or empty. */
     private static String greetingName( )
     {
         final String name = LockService.userName( );
@@ -357,7 +357,7 @@ public final class Assistant
     }
 
     /**
-     * When Shimeji-ee opens: "Oi Luiz, digita sua senha para acessar o servidor". The token is
+     * When Shimeji-ee opens: "Oi Pedro, digita sua senha para acessar o servidor". The token is
      * kept encrypted with that password, so without it there is no connection to the server.
      * Waits while the password lock is asking its own password.
      */

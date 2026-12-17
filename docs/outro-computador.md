@@ -2,15 +2,15 @@
 
 Você pode ter um Aizen em cada computador: o do trabalho, o de casa e o da sua esposa. Eles conversam pelo **seu servidor**:
 
-- "manda mensagem pro luiz: tô saindo"
-- "chama o luiz"
+- "manda mensagem pro pedro: tô saindo"
+- "chama o pedro"
 - "abre o acesso remoto em casa"
 - "como está o computador em casa"
 - "liga o computador em casa"
 
 Cada Aizen se conecta sozinho ao servidor, só de saída (HTTPS), como um navegador. **Não precisa instalar mais nada**, nem abrir porta, nem configurar roteador.
 
-Antes, suba o hub no seu Coolify uma vez (veja [servidor.md](servidor.md)).
+Antes, suba o hub no seu Coolify uma vez (veja [instalar-no-coolify.md](instalar-no-coolify.md)).
 
 ## 1. Ligar o seu computador ao servidor
 
@@ -49,17 +49,17 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 
 Pronto: ele está conectado, e não pede a senha de novo. Ao abrir, ele só pergunta se deve ouvir o microfone.
 
-Se ninguém digitar a senha na primeira vez, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. Se a trava de senha do Aizen ("você não parece o Luiz") disparar nesse meio tempo, o balão do servidor fecha na hora, para a trava ficar sozinha com o teclado, e volta depois.
+Se ninguém digitar a senha na primeira vez, o Aizen não fica travado: depois de 1 minuto o balão fecha e ele volta a andar. A cada 5 minutos ele pede a senha de novo (`servidor.lembrar.minutos` no `notify.properties`), até conectar. Se a trava de senha do Aizen ("você não parece o Pedro") disparar nesse meio tempo, o balão do servidor fecha na hora, para a trava ficar sozinha com o teclado, e volta depois.
 
 ## Usar
 
-Os Aizens descobrem os outros computadores sozinhos, pelo servidor. Cada um é chamado pelo nome que recebeu: "pro luiz", "o luiz", "em casa", "no trabalho"...
+Os Aizens descobrem os outros computadores sozinhos, pelo servidor. Cada um é chamado pelo nome que recebeu: "pro pedro", "o pedro", "em casa", "no trabalho"...
 
 | Ela diz ou digita | No seu computador |
 | --- | --- |
-| "Aizen, manda mensagem pro luiz" e depois fala a mensagem | O seu Aizen para e mostra "Mensagem de ana: ..." |
-| "manda mensagem pro luiz: compra pão" (digitando) | Igual |
-| "Aizen, chama o luiz" | "ana está te chamando!" e o Aizen corre até a seta do mouse |
+| "Aizen, manda mensagem pro pedro" e depois fala a mensagem | O seu Aizen para e mostra "Mensagem de ana: ..." |
+| "manda mensagem pro pedro: compra pão" (digitando) | Igual |
+| "Aizen, chama o pedro" | "ana está te chamando!" e o Aizen corre até a seta do mouse |
 
 Mensagens passam mesmo no modo foco.
 
@@ -70,7 +70,7 @@ Por voz, a lista de nomes é atualizada sozinha quando um computador novo se con
 Botão direito no Aizen > **Outros computadores** > nome do computador:
 
 - **Conversar...** abre uma janelinha de chat com o outro computador. Quando chega mensagem, a janela abre sozinha do outro lado. Enquanto alguma conversa está aberta, o Aizen fica **sentado emburrado**.
-- **Vibrar (chamar atenção)**, também na janela da conversa, faz o Aizen do outro lado **tremer** com um bipe e dizer "luiz chamou sua atenção!". Se a conversa estiver aberta, a janela treme junto.
+- **Vibrar (chamar atenção)**, também na janela da conversa, faz o Aizen do outro lado **tremer** com um bipe e dizer "pedro chamou sua atenção!". Se a conversa estiver aberta, a janela treme junto.
 - **Mandar mensagem...**, **Chamar**, **Como está?**, **Abrir o AnyDesk lá**, **Travar lá** e **Ligar** continuam lá também.
 
 ## Ver e responder o Claude de outro computador

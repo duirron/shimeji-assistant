@@ -2,7 +2,7 @@
 
 O **hub** é a parte do Aizen que mora no seu servidor, com o Coolify. **Todos os Aizens se conectam a ele sozinhos**, só de saída (HTTPS), como um navegador. Nos computadores não precisa instalar nada nem abrir porta. Pelo hub:
 
-- **Os Aizens conversam entre si**: mensagens, "chama o luiz", "abre o acesso remoto em casa". Veja [outro-computador.md](outro-computador.md).
+- **Os Aizens conversam entre si**: mensagens, "chama o pedro", "abre o acesso remoto em casa". Veja [outro-computador.md](outro-computador.md).
 - **Os builds do Coolify são anunciados.** Quando um deploy começa, os Aizens avisam "Começou o build do loja-web". Quando termina, avisam "Subiu o build do loja-web!" e comemoram, ou "O build do loja-web falhou" e ficam emburrados.
 - **Computadores desligados são ligados** (Wake-on-LAN): "Aizen, liga o computador em casa". Cada Aizen conta ao hub o endereço MAC do seu PC, então não precisa configurar.
 - **Você sabe como está o servidor**: "Aizen, como está o servidor?" responde algo como "O servidor está no ar, mas 1 de 6 apps não está rodando: api (exited). Computadores conectados: casa, trabalho".
@@ -20,38 +20,9 @@ Cada Aizen fica "perguntando" ao hub se tem algo para ele, numa conexão que esp
 
 O código está em [integrations/hub](../integrations/hub).
 
-## 1. Subir o hub
+## Instalar
 
-1. No Coolify, crie um recurso **Docker Compose** a partir deste repositório, com base directory `/integrations/hub` (o arquivo é o [docker-compose.yml](../integrations/hub/docker-compose.yml)).
-2. Dê ao serviço **hub** um domínio com HTTPS, por exemplo `https://aizen.seudominio.com.br`, porta 3000.
-3. Faça o deploy. No **log do hub** aparece: `Password of your Aizens (type it in the Aizen): k7m2-p9xq-4tzr`. Essa é a senha que você digita nos Aizens. Ela fica salva no volume, então não muda no próximo deploy. Para escolher a sua, use a variável `SENHA`.
-4. Confira se `https://aizen.seudominio.com.br/health` responde com `"ok":true`.
-5. No seu computador: botão direito no Aizen > **Conectar ao servidor...** e responda endereço, nome do computador e senha.
-
-Para cada push subir o hub sozinho:
-
-- **Watch paths** da aplicação: `integrations/hub/**`. Assim, mudanças só no Aizen do Windows não refazem o hub. Com `*` no lugar de `**` as subpastas não contam.
-- Se a aplicação usa um **GitHub App** do Coolify que enxerga o repositório, não falta nada. Se usa a fonte **Public GitHub**, crie um webhook no repositório (Settings > Webhooks): endereço `https://SEU-COOLIFY/webhooks/source/github/events/manual`, tipo `application/json`, só o evento push, e o segredo que está na aba **Webhooks** da aplicação.
-
-Tudo o mais é opcional. Variáveis de ambiente no Coolify:
-
-| Variável | Exemplo | Para quê |
-| --- | --- | --- |
-| `COOLIFY_URL` | `http://host.docker.internal:8000` | Endereço do Coolify visto de dentro do container, para os builds |
-| `COOLIFY_TOKEN` | token de **Keys & Tokens > API tokens** (`read`; com `read:sensitive` ele também diz o motivo da falha) | Para ver builds e apps |
-| `WATCH_PROJECTS` | `byorder` | Só os builds e apps desses projetos do Coolify (padrão: todos) |
-| `NOTIFY_PEERS` | `trabalho,casa` | Quem ouve os avisos de build (padrão: todos os conectados) |
-| `BUILD_START` | `false` | Para não avisar quando um build começa |
-| `WOL_BROADCAST` | `192.168.0.255` | Broadcast da sua rede, se o padrão `255.255.255.255` não funcionar |
-| `NTFY_URL` | `https://ntfy.seudominio.com.br/aizen-x7k2` | Avisos de build também no celular |
-| `SKILL_ID` | `amzn1.ask.skill....` | Liga a Alexa (veja abaixo) |
-| `DEFAULT_PEER` | `casa` | Computador da Alexa quando você não diz qual |
-| `SENHA` | | Para escolher a senha dos Aizens, em vez da gerada |
-| `PAINEL_SENHA` | | Senha do painel (/painel), em vez da gerada |
-| `PAINEL_ZERAR` | `2fa` | Para quem ficou trancado fora do painel: `ips` libera os endereços bloqueados, `2fa` pede um celular novo, `ips 2fa` faz os dois. Age uma vez para cada valor diferente |
-| `TOKEN` | | Chave interna que os Aizens recebem ao entrar com a senha (gerada sozinha) |
-
-O serviço **wol** usa a rede do próprio servidor (`network_mode: host`), porque o "pacote mágico" do Wake-on-LAN é um broadcast na rede de casa, e de dentro de um container isso não chega lá. Ele escuta na porta 3009 e só obedece com o token.
+Siga o guia **[Instalar o servidor no Coolify](instalar-no-coolify.md)**: criar o recurso, domínio, senhas, deploy automático, [todas as variáveis](instalar-no-coolify.md#todas-as-variáveis) e problemas comuns. Ele também mostra como usar sem o Coolify.
 
 ## Backup
 

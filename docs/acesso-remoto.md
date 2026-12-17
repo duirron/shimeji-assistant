@@ -56,12 +56,14 @@ Para desligar em um computador: `atualizar.sozinho=false` no `notify.properties`
 
 ### Para usar o seu próprio hub (fork)
 
-Crie a sua chave antes de compilar a versão definitiva:
+Crie a sua chave uma vez, antes de instalar nos computadores:
 
 ```
 build.cmd
 java -cp target\Shimeji-ee.jar com.group_finity.mascot.assistant.Publisher chave src\main\resources\com\group_finity\mascot\assistant\release-key.pub integrations\hub\release-key.pub
 ```
+
+Faça o commit dos dois arquivos `release-key.pub` no seu fork, refaça o deploy do hub e rode o `Shimeji-ee.bat`. A chave privada não vai para o projeto: ela fica em `%USERPROFILE%\.shimeji-notify`.
 
 ## E-mail e WhatsApp
 
