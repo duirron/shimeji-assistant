@@ -261,19 +261,19 @@
 		<!-- Dragging -->
 
 		<Action Name="Pinched" Type="Embedded" Class="com.group_finity.mascot.action.Dragged">
-			<Animation Condition="#{footX &lt; mascot.environment.cursor.x-50}">
+			<Animation Condition="#{FootX &lt; mascot.environment.cursor.x-50}">
 				<Pose Image="/shime9.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
 			</Animation>
-			<Animation Condition="#{footX &lt; mascot.environment.cursor.x-30}">
+			<Animation Condition="#{FootX &lt; mascot.environment.cursor.x-30}">
 				<Pose Image="/shime7.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
 			</Animation>
-			<Animation Condition="#{footX &lt; mascot.environment.cursor.x+30}">
+			<Animation Condition="#{FootX &lt; mascot.environment.cursor.x+30}">
 				<Pose Image="/shime5a.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
 			</Animation>
-			<Animation Condition="#{footX &lt; mascot.environment.cursor.x+50}">
+			<Animation Condition="#{FootX &lt; mascot.environment.cursor.x+50}">
 				<Pose Image="/shime8.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
 			</Animation>
-			<Animation Condition="#{footX &gt;= mascot.environment.cursor.x+30}">
+			<Animation Condition="#{FootX &gt;= mascot.environment.cursor.x+30}">
 				<Pose Image="/shime10.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
 			</Animation>
 		</Action>

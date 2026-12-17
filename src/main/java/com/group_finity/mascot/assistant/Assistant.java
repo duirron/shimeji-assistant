@@ -858,7 +858,10 @@ public final class Assistant
                  List.of( "trava o computador", "bloqueia o computador", "bloqueia a tela", "travar" ),
                  args -> com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation( ).booleanValue( )
                          ? "Computador travado." : "Não consegui travar o computador." );
+        }
 
+        if( Platform.isWindows( ) && LockScreen.isAvailable( ) )
+        {
             // Only asked here: Windows asks for the administrator, and somebody has to be in front of it
             add( "bloqueio_ficar", "fica na tela de bloqueio do Windows",
                  List.of( "fica na tela de bloqueio", "aparece na tela de bloqueio", "quero você na tela de bloqueio" ),

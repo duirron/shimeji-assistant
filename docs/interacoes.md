@@ -93,7 +93,9 @@ Diga ou escreva **"fica na tela de bloqueio"**. O Windows pede a permissão de a
 
 Nessa tela só entra programa do sistema, então isso é feito por um serviço separado (`integrations/bloqueio`), e não pelo Aizen, que tem internet, microfone e acesso remoto:
 
-- Ele só desenha. Não usa internet, não lê teclado nem mouse (o clique passa por ele) e não mostra avisos lá.
+- Ele só desenha e pode ser pego com o mouse: arraste, jogue ou clique para ele pular. Não usa internet nem teclado (o campo da senha continua com o foco) e não mostra avisos lá.
+- Aparece na tela da senha. Na do relógio, que vem antes, o Windows não deixa.
+- Só vai no pacote montado com `AIZEN_BLOQUEIO=1`, porque não tem assinatura digital e o antivírus pode acusar um alarme falso.
 - Fica em `C:\Program Files\Aizen`, onde só um administrador altera. As atualizações automáticas não mexem nele: para trocar pela versão nova, peça de novo "fica na tela de bloqueio".
 - Se algo der errado, o motivo está em `C:\Program Files\Aizen\bloqueio.log`.
 

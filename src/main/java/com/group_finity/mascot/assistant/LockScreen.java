@@ -20,6 +20,17 @@ final class LockScreen
     {
     }
 
+    /** Whether this package came with the service (see build.cmd). */
+    static boolean isAvailable( )
+    {
+        return Files.isRegularFile( program( ) );
+    }
+
+    private static Path program( )
+    {
+        return Path.of( "bloqueio", "AizenBloqueio.exe" ).toAbsolutePath( );
+    }
+
     static String install( )
     {
         return switch( run( "instalar" ) )
@@ -46,7 +57,7 @@ final class LockScreen
 
     private static int run( final String mode )
     {
-        final Path program = Path.of( "bloqueio", "AizenBloqueio.exe" ).toAbsolutePath( );
+        final Path program = program( );
         if( !Files.isRegularFile( program ) )
         {
             log.log( Level.WARNING, "{0} is missing", program );

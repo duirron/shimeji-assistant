@@ -3,8 +3,9 @@
 // Windows draws the password screen on a desktop of its own ("Winlogon"), where only the system can
 // put windows. So this is a service, kept apart from the Aizen and as small as possible, because it
 // runs with the powers of the system:
-//   - it only draws. No network, no keyboard, no mouse (clicks go through it), no file of the user is
-//     read: the pictures are inside this program;
+//   - it only draws and can be picked up with the mouse. No network and no keyboard (it never takes
+//     the focus from the password field), and the only clicks it gets are the ones on himself. No file
+//     of the user is read: the pictures are inside this program;
 //   - it lives in Program Files, where only an administrator can write. The Aizen's own updates do
 //     not touch it: a new version of this is only installed when the person allows it again;
 //   - the process that draws has its privileges taken away.
@@ -100,7 +101,7 @@ static class Program
         if (Sc("query " + Service) != 0)
             Must(Sc("create " + Service + " binPath= \"" + command + "\" start= auto DisplayName= \"Aizen na tela de bloqueio\""));
         else Must(Sc("config " + Service + " binPath= \"" + command + "\" start= auto"));
-        Sc("description " + Service + " \"Mostra o Aizen na tela de bloqueio. So desenha: nao usa internet, teclado nem mouse.\"");
+        Sc("description " + Service + " \"Mostra o Aizen na tela de bloqueio. So desenha: nao usa internet nem teclado.\"");
         // Only what is needed to open the drawing process on the lock screen; the rest is dropped
         Must(Sc("privs " + Service + " SeTcbPrivilege/SeAssignPrimaryTokenPrivilege/SeIncreaseQuotaPrivilege/SeChangeNotifyPrivilege"));
         Sc("failure " + Service + " reset= 3600 actions= restart/5000/restart/30000//");
@@ -319,7 +320,7 @@ static class Session
 
 // -------------------------------------------------------------------- the drawing
 
-/** One picture at a time, at the bottom of the main screen: he falls in, walks, sits, has coffee, sleeps. */
+/** One picture at a time, at the bottom of the main screen: he falls in, walks, sits, has coffee, sleeps, can be thrown. */
 class Drawing : Form
 {
     const int Step = 40;
@@ -332,7 +333,12 @@ class Drawing : Form
     readonly float scale;
     readonly int side;
 
-    double x, y, speed;
+    double x, y, speed, push; // push: sideways, when thrown
+    Point grabbed; // where on the picture the mouse holds him
+    Point hand; // where the mouse is
+    Point handBefore;
+    double feet; // they come a little after the hand
+    bool moved;
     bool right;
     string doing = "cair";
     int left; // steps until he does something else
@@ -371,8 +377,9 @@ class Drawing : Form
         get
         {
             CreateParams p = base.CreateParams;
-            // layered, click-through, topmost, never active, not in Alt+Tab: the password field is never disturbed
-            p.ExStyle |= 0x80000 | 0x20 | 0x8 | 0x8000000 | 0x80;
+            // layered (the clear part lets clicks through), topmost, never active, not in Alt+Tab:
+            // the password field is never disturbed
+            p.ExStyle |= 0x80000 | 0x8 | 0x8000000 | 0x80;
             return p;
         }
     }
@@ -381,6 +388,54 @@ class Drawing : Form
     {
         base.OnShown(e);
         clock.Start();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // a click does not make this window active
+        base.WndProc(ref m);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        grabbed = e.Location;
+        hand = handBefore = new Point((int)x + e.X, (int)y + e.Y);
+        feet = hand.X;
+        push = speed = 0;
+        moved = false;
+        Begin("preso", int.MaxValue);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (doing != "preso") return;
+        hand = new Point((int)x + e.X, (int)y + e.Y);
+        if (Math.Abs(e.X - grabbed.X) + Math.Abs(e.Y - grabbed.Y) > 4) moved = true;
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (doing == "preso" && e.Button == MouseButtons.Left) Drop();
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (doing == "preso" && !Capture) Drop(); // Windows took the mouse away
+    }
+
+    /** Thrown with the speed of the hand; a click without moving makes him jump. */
+    void Drop()
+    {
+        double most = 60 * scale;
+        if (!moved) speed = -13 * scale;
+        else
+        {
+            push = Math.Max(-most, Math.Min(most, push));
+            speed = Math.Max(-most, Math.Min(most, speed));
+        }
+        Begin(moved ? "cair" : "pular", 1);
     }
 
     void Tick()
@@ -400,11 +455,27 @@ class Drawing : Form
         string picture = "shime1";
         switch (doing)
         {
+            case "preso":
+                // half of the old speed, so that the last still moment before letting go does not stop him
+                push = (push + hand.X - handBefore.X) / 2;
+                speed = (speed + hand.Y - handBefore.Y) / 2;
+                handBefore = hand;
+                feet += (hand.X - feet) * 0.25;
+                x = hand.X - grabbed.X;
+                y = hand.Y - grabbed.Y;
+                double late = (hand.X - feet) / scale;
+                picture = late > 50 ? "shime9" : late > 20 ? "shime7" : late < -50 ? "shime10" : late < -20 ? "shime8" : "shime5a";
+                right = false;
+                break;
             case "cair":
-                speed = Math.Min(speed + 1.2 * scale, 22 * scale);
+            case "pular":
+                speed = Math.Min(speed + (doing == "pular" ? 1.6 : 1.2) * scale, 22 * scale);
                 y += speed;
-                picture = "shime4";
-                if (y >= ground) { y = ground; Begin("cansado", 25); }
+                x += push;
+                push *= 0.97;
+                if (x < floor.Left || x > floor.Right - side) push = -push * 0.4;
+                picture = doing == "pular" ? "shime22" : "shime4";
+                if (y >= ground) { y = ground; push = 0; Begin(doing == "pular" ? "parado" : "cansado", 25); }
                 break;
             case "cansado": picture = step % 50 < 40 ? "shime18" : "shime19"; break;
             case "andar":
@@ -417,10 +488,10 @@ class Drawing : Form
             case "cafe": picture = left > 60 ? "shime11b" : "shime11c"; break;
             case "dormir": picture = step / 40 % 2 == 0 ? "shime20" : "shime21"; break;
         }
-        if (doing != "cair")
+        if (doing != "preso") x = Math.Max(floor.Left, Math.Min(floor.Right - side, x));
+        if (doing != "preso" && doing != "cair" && doing != "pular")
         {
             y = ground; // the resolution may change while it is locked
-            x = Math.Max(floor.Left, Math.Min(floor.Right - side, x));
             if (--left <= 0) Next(floor);
         }
         Show(picture);
