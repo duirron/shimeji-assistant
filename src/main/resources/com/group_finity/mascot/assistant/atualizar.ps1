@@ -11,6 +11,10 @@ function Copy-Files($source, $target) {
     robocopy $source $target /E /NFL /NDL /NJH /NP /R:10 /W:1 /XF settings.properties servidor.properties *.log *.lck
     if ($LASTEXITCODE -ge 8) { throw "robocopy: $LASTEXITCODE" }
 }
+function Test-Aizen {
+    [bool](Get-CimInstance Win32_Process -Filter "Name='javaw.exe' OR Name='java.exe'" |
+        Where-Object { $_.CommandLine -like "*$To\Shimeji-ee.jar*" })
+}
 function Stop-Aizen {
     Get-CimInstance Win32_Process -Filter "Name='javaw.exe' OR Name='java.exe'" |
         Where-Object { $_.CommandLine -like "*$To\Shimeji-ee.jar*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -29,6 +33,8 @@ try {
     Start-Process $program -WorkingDirectory $To
     # The new version deletes the marker when it opens
     for ($i = 0; $i -lt 120 -and -not $ok; $i++) { Start-Sleep -Seconds 1; $ok = -not (Test-Path $marker) }
+    # Still running, but waiting for somebody (the choice of character, for example): it did open
+    if (-not $ok) { $ok = Test-Aizen }
 } catch { Write-Output $_ }
 
 if (-not $ok) {

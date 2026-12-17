@@ -69,6 +69,9 @@ const ONLINE_MS = 45000;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const backups = require('./backup');
+
+// A request that fails in an unexpected place is written in the log, and the hub goes on
+process.on('unhandledRejection', (error) => console.error('Unhandled error:', error));
 backups.restore(DATA_DIR, BACKUP_DIR);
 const TOKEN = loadToken();
 const PASSWORD = loadPassword();
@@ -188,7 +191,7 @@ function codesAreOff() {
   return wrongCodes.length >= 10;
 }
 
-let lastRequestNews = 0;
+const requestNews = new Map(); // name -> when the others last heard that it wants to come in
 
 function requireToken(req, res, next) {
   const given = keyOf(req.get('authorization'));
@@ -224,16 +227,48 @@ const devices = new Map();
 const pendingReplies = new Map(); // command id -> resolve(reply)
 const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
 
+/** Written whole or not at all: a restart in the middle never leaves half a file. */
+function writeJson(file, data) {
+  try {
+    fs.writeFileSync(`${file}.parte`, JSON.stringify(data, null, 2), { mode: 0o600 });
+    fs.renameSync(`${file}.parte`, file);
+  } catch (error) {
+    console.error(`Could not save ${path.basename(file)}: ${error.message}`);
+  }
+}
+
+/** The list of computers; a damaged one is kept aside and the newest good copy of the backup is used. */
+function readDevices() {
+  if (!fs.existsSync(DEVICES_FILE)) return {}; // first start
+  try {
+    return JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8'));
+  } catch (error) {
+    const aside = `${DEVICES_FILE}.estragado-${Date.now()}`;
+    fs.renameSync(DEVICES_FILE, aside);
+    console.error(`devices.json is damaged (${error.message}): kept as ${path.basename(aside)}`);
+  }
+  for (const day of BACKUP_DIR && fs.existsSync(BACKUP_DIR) ? fs.readdirSync(BACKUP_DIR).filter((name) => /^\d{4}-\d{2}-\d{2}$/.test(name)).sort().reverse() : []) {
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, day, 'devices.json'), 'utf8'));
+      console.error(`Using the computers of the backup of ${day}`);
+      return data;
+    } catch {
+      // not in this copy, or damaged too
+    }
+  }
+  return {};
+}
+
 function loadDevices() {
   try {
-    for (const [name, info] of Object.entries(JSON.parse(fs.readFileSync(DEVICES_FILE, 'utf8')))) {
+    for (const [name, info] of Object.entries(readDevices())) {
       devices.set(name, {
         lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', keyHash: info.keyHash || '', pending: info.pending || null, disabled: Boolean(info.disabled),
         createdAt: info.createdAt || Date.now(), queue: [], waiting: null, wakeWatchers: [],
       });
     }
-  } catch {
-    // first start
+  } catch (error) {
+    console.error(`Could not read the computers: ${error.message}`);
   }
 }
 
@@ -242,7 +277,7 @@ function saveDevices() {
   for (const [name, known] of devices) {
     data[name] = { version: known.version, mac: known.mac, keyHash: known.keyHash, pending: known.pending || undefined, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
   }
-  fs.writeFile(DEVICES_FILE, JSON.stringify(data, null, 2), () => {});
+  writeJson(DEVICES_FILE, data);
 }
 
 function device(name) {
@@ -310,6 +345,9 @@ function command(name, body, timeoutMs = 12000) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingReplies.delete(id);
+      // Not to be run hours later, when the computer comes back
+      const known = devices.get(name);
+      if (known) known.queue = known.queue.filter((item) => item.id !== id);
       resolve(null);
     }, timeoutMs);
     pendingReplies.set(id, (reply) => {
@@ -419,7 +457,7 @@ function rememberBuild(id, change) {
     builds.splice(60);
   }
   Object.assign(build, change);
-  fs.writeFile(BUILDS_FILE, JSON.stringify(builds), () => {});
+  writeJson(BUILDS_FILE, builds);
 }
 
 /** The last error line of a deployment's log (needs a Coolify token that can read logs), or ''. */
@@ -449,7 +487,19 @@ function deploymentResult(status, name, reason) {
   return [`O build do ${name} terminou.`, `Situação: ${status}.`, ''];
 }
 
+let watchingNow = false;
+/** One round at a time: a slow Coolify would otherwise tell about the same build twice. */
 async function watchDeployments() {
+  if (watchingNow) return;
+  watchingNow = true;
+  try {
+    await watchRound();
+  } finally {
+    watchingNow = false;
+  }
+}
+
+async function watchRound() {
   try {
     const running = await coolify('/deployments');
     const apps = await watchedApps();
@@ -507,6 +557,7 @@ async function serverStatus() {
 
 async function wake(name, requester) {
   name = cleanName(name);
+  if (devices.get(name)?.disabled) return `O computador ${name} está desativado no painel.`;
   if (isOnline(name)) return `O computador ${name} já está ligado.`;
   const mac = devices.get(name)?.mac;
   if (!mac) return `Ainda não sei o endereço do computador ${name}: abra o Shimeji nele uma vez com ele ligado.`;
@@ -522,7 +573,9 @@ async function wake(name, requester) {
     console.error(`Wake-on-LAN failed: ${error.message}`);
     return 'Não consegui mandar o sinal para ligar (o serviço wol está rodando?).';
   }
-  if (requester) device(name).wakeWatchers.push({ requester: cleanName(requester), until: Date.now() + 15 * 60 * 1000 });
+  const known = device(name);
+  known.wakeWatchers = known.wakeWatchers.filter((watcher) => watcher.until > Date.now()).slice(-9);
+  if (requester) known.wakeWatchers.push({ requester: cleanName(requester), until: Date.now() + 15 * 60 * 1000 });
   return `Mandei o sinal para ligar o computador ${name}. Leva uns 2 minutos; o AnyDesk já funciona na tela de login.`;
 }
 
@@ -600,8 +653,10 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   saveDevices();
   console.log(`${name} waits for approval in the panel (${address})`);
   res.json({ ok: true, token: key, aguardando: true, resposta: WAITING });
-  if (Date.now() - lastRequestNews < 60 * 1000) return;
-  lastRequestNews = Date.now();
+  // Once a minute for each name (at most 10 wait): a second computer asking is always told
+  if (Date.now() - (requestNews.get(name) || 0) < 60 * 1000) return;
+  for (const [old, when] of requestNews) if (Date.now() - when > 60 * 1000) requestNews.delete(old);
+  requestNews.set(name, Date.now());
   announce(`O computador ${name} quer entrar no servidor.`, 'Se é você, aprove no painel. Se não, recuse e troque a senha dos Aizens.', '');
 });
 

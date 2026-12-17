@@ -73,6 +73,7 @@ final class ServerLink
     } );
 
     private volatile boolean running;
+    private volatile Thread poller;
     private boolean deactivated;
     /** Joined with the password, but nobody approved it in the panel yet. */
     private boolean waiting;
@@ -112,12 +113,20 @@ final class ServerLink
         running = true;
         final Thread thread = new Thread( this::pollLoop, "Shimeji server link" );
         thread.setDaemon( true );
+        poller = thread;
         thread.start( );
     }
 
+    /** Ends at once, also a request or a wait under way: a new link takes its place. */
     void stop( )
     {
         running = false;
+        final Thread thread = poller;
+        if( thread != null )
+        {
+            thread.interrupt( );
+        }
+        runner.shutdown( ); // a command under way still answers
     }
 
     // ---------------------------------------------------------------- receiving

@@ -47,8 +47,12 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
   }
 
   function save() {
-    fs.writeFileSync(`${indexFile}.parte`, JSON.stringify([...files.values()]), { mode: 0o600 });
-    fs.renameSync(`${indexFile}.parte`, indexFile);
+    try {
+      fs.writeFileSync(`${indexFile}.parte`, JSON.stringify([...files.values()]), { mode: 0o600 });
+      fs.renameSync(`${indexFile}.parte`, indexFile);
+    } catch (error) {
+      console.error(`Could not save the list of files: ${error.message}`); // a full disk does not stop the hub
+    }
   }
 
   function remove(file) {

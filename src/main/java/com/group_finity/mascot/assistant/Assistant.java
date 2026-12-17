@@ -78,10 +78,14 @@ public final class Assistant
             Map.entry( "seguranca", "guarda" ), Map.entry( "status", "notebook" ), Map.entry( "anydesk", "luneta" ), Map.entry( "versao", "atualizar" ),
             Map.entry( "recebidos", "receber-arquivo" ), Map.entry( "obrigado", "reverencia" ), Map.entry( "vem", "" ) );
 
+    // "em 20 min", "daqui a 1h", "em uma hora e meia", "em 2 horas e 30 minutos"
     private static final Pattern REMIND_IN = Pattern.compile(
-            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
+            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) ?(minutos|minuto|mins|min|horas|hora|h)"
+            + "(?: e (meia|.+? ?(?:minutos|minuto|mins|min)))?(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
+    // "as 17", "as 17h30" ("17:30" is "17 30" once normalized), "as 5 da tarde"
     private static final Pattern REMIND_AT = Pattern.compile(
-            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:as|a) (\\d{1,2})(?: (\\d{2}))?(?: horas?)?(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
+            "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:as|a) (\\d{1,2})(?:h? ?(\\d{2})|h)?(?: horas?)?(?: (?:da|de) (manha|tarde|noite|madrugada))?"
+            + "(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
     private static final Pattern FOCUS = Pattern.compile(
             "^(?:modo foco|foco|ativa o modo foco|liga o modo foco)(?: (?:de |por )?(.+?) (minuto|minutos|hora|horas))?$" );
 
@@ -1348,25 +1352,51 @@ public final class Assistant
             {
                 return Reply.of( "Não entendi em quanto tempo." );
             }
-            final boolean hours = matcher.group( 2 ).startsWith( "hora" );
-            final LocalDateTime when = LocalDateTime.now( ).plusSeconds( Math.round( amount * ( hours ? 3600 : 60 ) ) );
-            return remind( when, tail( original, request, matcher.start( 3 ) ) );
+            final boolean hours = matcher.group( 2 ).startsWith( "h" );
+            double seconds = amount * ( hours ? 3600 : 60 );
+            if( matcher.group( 3 ) != null )
+            {
+                final String more = matcher.group( 3 );
+                final double minutes = more.equals( "meia" ) ? 30 : PortugueseNumbers.parse( more.replaceAll( " ?(minutos|minuto|mins|min)$", "" ) );
+                if( minutes <= 0 )
+                {
+                    return Reply.of( "Não entendi em quanto tempo." );
+                }
+                seconds += minutes * 60;
+            }
+            final LocalDateTime when = LocalDateTime.now( ).plusSeconds( Math.round( seconds ) );
+            return remind( when, tail( original, request, matcher.start( 4 ) ) );
         }
         matcher = REMIND_AT.matcher( request );
         if( matcher.matches( ) )
         {
-            final int hour = Integer.parseInt( matcher.group( 1 ) );
+            int hour = Integer.parseInt( matcher.group( 1 ) );
             final int minute = matcher.group( 2 ) == null ? 0 : Integer.parseInt( matcher.group( 2 ) );
-            if( hour > 23 || minute > 59 )
+            final String period = matcher.group( 3 );
+            if( hour > 23 || minute > 59 || period != null && hour > 12 )
             {
                 return Reply.of( "Esse horário não existe." );
             }
+            if( period != null )
+            {
+                // "12 da noite" is midnight, "12 da tarde" is noon, "5 da tarde" is 17:00
+                hour = hour % 12 + ( period.equals( "tarde" ) || period.equals( "noite" ) ? 12 : 0 );
+                if( hour == 12 && period.equals( "noite" ) )
+                {
+                    hour = 0;
+                }
+            }
+            final LocalDateTime now = LocalDateTime.now( );
             LocalDateTime when = LocalDate.now( ).atTime( hour, minute );
-            if( when.isBefore( LocalDateTime.now( ) ) )
+            if( period == null && hour >= 1 && hour <= 11 && when.isBefore( now ) && when.plusHours( 12 ).isAfter( now ) )
+            {
+                when = when.plusHours( 12 ); // "as 3", said at 14:00, is 15:00
+            }
+            if( when.isBefore( now ) )
             {
                 when = when.plusDays( 1 );
             }
-            return remind( when, tail( original, request, matcher.start( 3 ) ) );
+            return remind( when, tail( original, request, matcher.start( 4 ) ) );
         }
         matcher = FOCUS.matcher( request );
         if( matcher.matches( ) )
@@ -1462,7 +1492,12 @@ public final class Assistant
                 }
             }
         }
-        // Typed requests can say a bit more ("abre o anydesk por favor")
+        // Typed requests can say a bit more ("abre o anydesk por favor"), but not a reminder
+        // that was not understood: its text could have the words of another command
+        if( request.matches( "^(?:me )?lembr.*" ) )
+        {
+            return null;
+        }
         for( final AssistantAction action : actions.values( ) )
         {
             for( final String phrase : action.phrases( ) )
@@ -1820,12 +1855,16 @@ public final class Assistant
         {
             return false;
         }
-        assistant.openChat( null, false );
+        // Without taking the keyboard: whoever is typing goes on, and answers with a click
+        assistant.openChat( null, false, false );
         if( assistant.chat == null )
         {
             return false;
         }
-        assistant.answerTyped( new Reply( Weather.ASK_CITY, assistant.weather::setCity ) );
+        assistant.answerTyped( Reply.choose( "Quer que eu fale o clima três vezes por dia? Só preciso saber a cidade.",
+                                             List.of( "Dizer a cidade", "Agora não" ),
+                                             choice -> choice == 0 ? new Reply( Weather.ASK_CITY, assistant.weather::setCity )
+                                                                   : Reply.of( "Tudo bem. Quando quiser, é só pedir \"clima\"." ) ) );
         return true;
     }
 
@@ -1879,6 +1918,11 @@ public final class Assistant
     /** @param askRequest ask "O que você quer?" right away */
     private void openChat( final Mascot preferred, final boolean askRequest )
     {
+        openChat( preferred, askRequest, true );
+    }
+
+    private void openChat( final Mascot preferred, final boolean askRequest, final boolean focus )
+    {
         Mascot mascot = preferred;
         if( mascot == null || mascot.isAway( ) || mascot.getScreenBounds( ) == null )
         {
@@ -1894,7 +1938,14 @@ public final class Assistant
         chatMascot = talking;
         chat = new ChatWindow( ( ) -> com.group_finity.mascot.notify.Messenger.where( talking ) );
         chat.setOnCancel( this::closeChat );
-        chat.open( );
+        if( focus )
+        {
+            chat.open( );
+        }
+        else
+        {
+            chat.openWithoutFocus( );
+        }
         if( !askRequest )
         {
             return;
@@ -1967,7 +2018,26 @@ public final class Assistant
         }
         if( reply != null && reply.followUp( ) != null )
         {
-            chat.ask( reply.text( ), false, "", answer -> answerTyped( Reply.of( reply.followUp( ).apply( answer ) ) ) );
+            final int seq = ++promptSeq;
+            final ChatWindow asked = chat;
+            chat.takeFocus( );
+            chat.ask( reply.text( ), false, "", answer ->
+            {
+                if( chat == asked && promptSeq == seq )
+                {
+                    promptSeq++;
+                    answerTyped( Reply.of( reply.followUp( ).apply( answer ) ) );
+                }
+            } );
+            final Timer noAnswer = new Timer( 60_000, e ->
+            {
+                if( chat == asked && promptSeq == seq )
+                {
+                    closeChat( ); // nobody is here: the shimeji walks again
+                }
+            } );
+            noAnswer.setRepeats( false );
+            noAnswer.start( );
             return;
         }
         final String text = reply == null ? "Não sei fazer isso. Digite \"ajuda\" para ver o que eu sei."
@@ -1978,7 +2048,14 @@ public final class Assistant
 
     private void closeChatLater( final int millis )
     {
-        final Timer timer = new Timer( millis, e -> closeChat( ) );
+        final ChatWindow mine = chat;
+        final Timer timer = new Timer( millis, e ->
+        {
+            if( chat == mine )
+            {
+                closeChat( );
+            }
+        } );
         timer.setRepeats( false );
         timer.start( );
     }

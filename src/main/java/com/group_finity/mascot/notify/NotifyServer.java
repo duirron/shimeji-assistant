@@ -70,7 +70,7 @@ final class NotifyServer
         this.defaultSeconds = defaultSeconds;
         this.server = HttpServer.create( new InetSocketAddress( InetAddress.getLoopbackAddress( ), port ), 0 );
         // Several threads: /ask waits for the user while other requests go on
-        this.server.setExecutor( Executors.newFixedThreadPool( 4, r ->
+        this.server.setExecutor( Executors.newFixedThreadPool( 16, r ->
         {
             final Thread thread = new Thread( r, "Shimeji notify API" );
             thread.setDaemon( true );

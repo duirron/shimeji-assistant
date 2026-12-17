@@ -48,8 +48,18 @@ final class Reminders
         reminders.add( new Reminder( when.atZone( ZoneId.systemDefault( ) ).toInstant( ).toEpochMilli( ), text ) );
         reminders.sort( Comparator.comparingLong( Reminder::when ) );
         save( );
-        final String day = when.toLocalDate( ).equals( LocalDate.now( ) ) ? "" : " de amanhã";
-        return "Combinado! Às " + when.format( HOUR ) + day + " eu te lembro: " + text;
+        return "Combinado! Às " + when.format( HOUR ) + day( when ) + " eu te lembro: " + text;
+    }
+
+    /** "", " de amanhã" or " de 19/12". */
+    private static String day( final LocalDateTime when )
+    {
+        final LocalDate date = when.toLocalDate( );
+        if( date.equals( LocalDate.now( ) ) )
+        {
+            return "";
+        }
+        return date.equals( LocalDate.now( ).plusDays( 1 ) ) ? " de amanhã" : " de " + date.format( java.time.format.DateTimeFormatter.ofPattern( "dd/MM" ) );
     }
 
     /** Removes and returns the reminders whose time has come. */
@@ -83,7 +93,7 @@ final class Reminders
         for( final Reminder reminder : reminders )
         {
             final LocalDateTime when = LocalDateTime.ofInstant( Instant.ofEpochMilli( reminder.when( ) ), ZoneId.systemDefault( ) );
-            text.append( "\n• " ).append( when.format( HOUR ) ).append( " — " ).append( reminder.text( ) );
+            text.append( "\n• " ).append( when.format( HOUR ) ).append( day( when ) ).append( " — " ).append( reminder.text( ) );
         }
         return text.toString( );
     }

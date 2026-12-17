@@ -54,8 +54,12 @@ exports.create = (dataDir, { now = Date.now } = {}) => {
   }
 
   function save() {
-    fs.writeFileSync(`${file}.parte`, JSON.stringify(state), { mode: 0o600 });
-    fs.renameSync(`${file}.parte`, file);
+    try {
+      fs.writeFileSync(`${file}.parte`, JSON.stringify(state), { mode: 0o600 });
+      fs.renameSync(`${file}.parte`, file);
+    } catch (error) {
+      console.error(`Could not save the 2-step settings: ${error.message}`); // a full disk does not stop the hub
+    }
   }
 
   return {

@@ -131,6 +131,7 @@ final class RemoteHost
     static void open( final ServerLink link, final String by, final String url, final String token, final String session, final Runnable ended ) throws IOException
     {
         final RemoteHost host = new RemoteHost( link, by, ended );
+        OPEN.add( host ); // already now: switching the access off while it connects also stops it
         try
         {
             HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) )
@@ -148,11 +149,14 @@ final class RemoteHost
             host.close( );
             throw new IOException( "Could not open the remote session", e );
         }
-        OPEN.add( host );
         if( !host.open )
         {
-            OPEN.remove( host ); // it was closed while opening
-            return;
+            final WebSocket late = host.socket;
+            if( late != null )
+            {
+                late.abort( );
+            }
+            throw new IOException( "The remote session was closed while it opened" );
         }
         final Thread screen = new Thread( host::screenLoop, "Shimeji remote screen" );
         screen.setDaemon( true );

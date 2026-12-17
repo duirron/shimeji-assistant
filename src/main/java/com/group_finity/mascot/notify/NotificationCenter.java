@@ -42,6 +42,10 @@ public final class NotificationCenter
         {
             waiting.addAll( held );
             held.clear( );
+            while( waiting.size( ) > MAX_WAITING ) // after a long focus, only the newest ones
+            {
+                waiting.removeFirst( );
+            }
             if( !showing )
             {
                 showNext( );

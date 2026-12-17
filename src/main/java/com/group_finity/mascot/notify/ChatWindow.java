@@ -160,6 +160,18 @@ public final class ChatWindow extends JDialog
         followTimer.start( );
     }
 
+    /** A bubble opened without the keyboard takes it, after the user clicked one of its buttons. */
+    public void takeFocus( )
+    {
+        if( getFocusableWindowState( ) )
+        {
+            return;
+        }
+        setFocusableWindowState( true );
+        ForegroundApp.forceForeground( this );
+        focusField( );
+    }
+
     @Override
     public void dispose( )
     {

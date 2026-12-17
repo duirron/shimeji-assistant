@@ -88,14 +88,33 @@ final class Agenda
             {
                 Files.copy( in, script, StandardCopyOption.REPLACE_EXISTING );
             }
+            // The answer goes to a file: if Outlook hangs (a dialog box), the wait still ends
+            final Path output = Files.createTempFile( "aizen-agenda", ".txt" );
             final Process process = new ProcessBuilder( "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                                                        "-File", script.toString( ) ).redirectErrorStream( true ).start( );
-            try( BufferedReader reader = new BufferedReader( new InputStreamReader( process.getInputStream( ), StandardCharsets.UTF_8 ) ) )
+                                                        "-File", script.toString( ) ).redirectErrorStream( true ).redirectOutput( output.toFile( ) ).start( );
+            final boolean ended = process.waitFor( 20, TimeUnit.SECONDS );
+            if( !ended )
             {
-                String line;
-                while( ( line = reader.readLine( ) ) != null )
+                process.destroyForcibly( );
+            }
+            final List<String> lines;
+            try
+            {
+                lines = Files.readAllLines( output, StandardCharsets.UTF_8 );
+            }
+            finally
+            {
+                Files.deleteIfExists( output );
+            }
+            if( !ended || process.exitValue( ) != 0 || lines.stream( ).anyMatch( line -> !line.isBlank( ) && !line.startsWith( "{" ) ) )
+            {
+                log.log( Level.WARNING, "Could not read the Outlook calendar: {0}", String.join( " ", lines ) );
+                return "Não consegui ler sua agenda.";
+            }
+            {
+                for( final String line : lines )
                 {
-                    if( !line.startsWith( "{" ) )
+                    if( line.isBlank( ) )
                     {
                         continue;
                     }
@@ -107,10 +126,6 @@ final class Agenda
                     events.add( new Event( string( json, "start" ), string( json, "end" ), json.get( "minutes" ).getAsInt( ),
                                            string( json, "subject" ), string( json, "location" ), json.get( "allDay" ).getAsBoolean( ) ) );
                 }
-            }
-            if( !process.waitFor( 20, TimeUnit.SECONDS ) )
-            {
-                process.destroyForcibly( );
             }
             return null;
         }

@@ -17,10 +17,10 @@ class MacTranslucentWindow implements TranslucentWindow {
 		delegate = factory.newTransparentWindow();
     JRootPane rootPane = ( (JWindow)delegate.asComponent( ) ).getRootPane();
 
-    // ウィンドウの影がずれるので、影を描画しないようにする
+    // the shadow of the window is drawn in the wrong place, so it is not drawn
     rootPane.putClientProperty("Window.shadow", Boolean.FALSE);
 
-    // 実行時の warning を消す
+    // no warning when it runs
     rootPane.putClientProperty("apple.awt.draggableWindowBackground", Boolean.TRUE);
 	}
 

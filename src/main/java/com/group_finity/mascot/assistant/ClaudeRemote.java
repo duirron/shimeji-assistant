@@ -104,6 +104,11 @@ final class ClaudeRemote
         }
         if( com.group_finity.mascot.win.jna.User32.INSTANCE.IsIconic( window.getPointer( ) ) != 0 )
         {
+            // Opened again only when nobody is using this computer: whoever is here can keep it minimized
+            if( com.group_finity.mascot.lock.LockService.idleMillis( ) < 60_000 )
+            {
+                return "O VS Code está minimizado, e tem alguém usando este computador.";
+            }
             User32.INSTANCE.ShowWindow( window, WinUser.SW_RESTORE );
         }
         final BufferedImage image = capture( window );
@@ -161,6 +166,7 @@ final class ClaudeRemote
         }
         finally
         {
+            GDI32.INSTANCE.SelectObject( memory, old ); // a selected bitmap cannot be deleted
             GDI32.INSTANCE.DeleteObject( bitmap );
             GDI32.INSTANCE.DeleteDC( memory );
             User32.INSTANCE.ReleaseDC( null, screen );

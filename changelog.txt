@@ -1,5 +1,14 @@
 === Unreleased ===
 
+- Fixed: reminders understand "às 5 da tarde", "às 17h30", "em 20 min", "em 1h", "em uma hora e meia"; "às 3" said at 14:00 is 15:00; a reminder that is not understood no longer runs another command; reminders of other days show the day.
+- Fixed: the question about the city of the weather no longer takes the keyboard from what you are typing (it asks with buttons), and every question in the bubble closes by itself after a minute.
+- Fixed: a late close could shut a newer bubble or conversation window; the lock set-up left open no longer keeps the lock from working (it ends after 5 minutes).
+- Fixed: the calendar no longer hangs when Outlook is stuck, and says it could not read it instead of "free".
+- Fixed: after a long focus mode only the newest 20 messages are said; the local API has more room for questions waiting for an answer.
+- Fixed: remote access switched off while a session was opening; pasting files no longer stays blocked after the connection falls; VS Code minimized by somebody using the other computer stays minimized; a Windows memory leak when the VS Code window could not be captured.
+- Fixed: an update waiting for an answer on the screen (the choice of character) was taken for a failure and undone.
+- Fixed (server): the list of computers is written whole (a restart in the middle could empty it) and a damaged one is taken from the backup; a command that got no answer is not run hours later; builds are no longer told twice; a full disk no longer stops the server; the screens opened by a panel session end with it; the Alexa answers in time; the backup also keeps the panel's blocks.
+- Removed: the old Japanese files (txt_japanese, ConvertingShimeji.u8) and pictures nothing used (banners, FixPngImage.jar, shime1b-3b); the Mac code has its comments in English.
 - New: two steps to join the server. Besides the password, the Aizen asks for the code of the authenticator app (the same of the panel); without it, the computer waits until somebody approves it in the panel, and until then it can do nothing. Computers that were already in stay in.
 - Security: many sign ins sent at the same time could go past the limit of 5 wrong passwords on the server. Not any more, and a whole IPv6 home counts as one address.
 - Security: the Aizens tell when a computer joins the server, or joins again.

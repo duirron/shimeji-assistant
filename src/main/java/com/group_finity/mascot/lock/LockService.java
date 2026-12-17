@@ -388,6 +388,15 @@ public final class LockService
                 chat.say( "Tudo bem, deixei como estava." );
                 later( 1800, LockService::finish );
             } );
+            // Left open, it would keep the lock from ever asking for the password
+            final ChatWindow mine = chat;
+            later( 5 * 60 * 1000, ( ) ->
+            {
+                if( chat == mine && chat != null )
+                {
+                    finish( );
+                }
+            } );
             askName( );
         } );
     }

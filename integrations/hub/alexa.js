@@ -38,7 +38,7 @@ exports.handler = ({ skillId, defaultPeer, command, wake, serverStatus }) => {
       if (action === 'ligar') reply = await wake(peer, null);
       else if (action === 'servidor') reply = await serverStatus();
       else {
-        reply = await command(peer, { acao: action, de: 'Alexa' });
+        reply = await command(peer, { acao: action, de: 'Alexa' }, 6500); // the Alexa waits 8 seconds at most
         if (reply === null) reply = `O computador ${peer} não respondeu. Deve estar desligado; peça para eu ligar ele.`;
       }
       return input.responseBuilder.speak(reply).getResponse();

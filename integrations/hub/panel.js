@@ -85,6 +85,15 @@ exports.mount = (app, {
     console.log(`PAINEL_ZERAR: ${asked}`);
   }
 
+  /** A panel session ends, and with it the screens it opened. */
+  function endSession(id) {
+    sessions.delete(id);
+    remote.closeOpenedBy(id);
+  }
+  setInterval(() => {
+    for (const [id, one] of [...sessions]) if (one.expires < Date.now()) endSession(id);
+  }, 60 * 1000).unref();
+
   function session(req) {
     const id = cookies(req).aizen_painel;
     const found = id && sessions.get(id);
@@ -104,7 +113,7 @@ exports.mount = (app, {
     secure(res);
     let current = session(req);
     if (current?.segredo && totp.isOn()) { // set up meanwhile in another window
-      sessions.delete(cookies(req).aizen_painel);
+      endSession(cookies(req).aizen_painel);
       current = null;
     }
     if (current?.segredo) return setupPage(res, current);
@@ -145,7 +154,7 @@ exports.mount = (app, {
       return signInPage(req, res.status(401), guard.failed(address));
     }
     guard.succeeded(address);
-    for (const [old, one] of sessions) if (one.expires < Date.now()) sessions.delete(old);
+    for (const [old, one] of [...sessions]) if (one.expires < Date.now()) endSession(old);
     const id = crypto.randomBytes(32).toString('hex');
     sessions.set(id, { csrf: crypto.randomBytes(24).toString('hex'), expires: Date.now() + SESSION_MS, segredo: totp.isOn() ? '' : totp.newSecret() });
     res.set('Set-Cookie', `aizen_painel=${id}; Path=/painel; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_MS / 1000}`);
@@ -161,7 +170,7 @@ exports.mount = (app, {
     const spare = totp.turnOn(current.segredo, req.body?.codigo || '');
     if (!spare) return setupPage(res, current, 'Esse código não confere. Veja se a hora do celular está automática e digite o código que aparece agora.');
     const id = cookies(req).aizen_painel;
-    for (const other of [...sessions.keys()]) if (other !== id) sessions.delete(other);
+    for (const other of [...sessions.keys()]) if (other !== id) endSession(other);
     current.segredo = '';
     announce('Verificação em 2 etapas ligada no painel.', 'Se não foi você, troque a senha do painel agora.', 'feliz');
     res.send(page('reservas.html', { CODIGOS: spare.map((one) => `<li>${one}</li>`).join('') }));
@@ -179,7 +188,7 @@ exports.mount = (app, {
     if (!totp.check(req.body?.codigo)) return res.json({ ok: false, resposta: guard.failed(req.ip) });
     guard.succeeded(req.ip);
     totp.turnOff();
-    sessions.clear(); // the next sign in asks for the new phone
+    for (const id of [...sessions.keys()]) endSession(id); // the next sign in asks for the new phone
     res.json({ ok: true });
   });
 
@@ -203,8 +212,7 @@ exports.mount = (app, {
 
   app.post('/painel/sair', requirePanel, (req, res) => {
     const id = cookies(req).aizen_painel;
-    sessions.delete(id);
-    remote.closeOpenedBy(id); // the screens left open in other tabs
+    endSession(id); // also the screens left open in other tabs
     res.json({ ok: true });
   });
 

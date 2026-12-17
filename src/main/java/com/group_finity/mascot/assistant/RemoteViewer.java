@@ -430,6 +430,7 @@ final class RemoteViewer extends JFrame
     void startOver( )
     {
         ended = false;
+        pastingUntil = System.nanoTime( );
         retries = 0;
         picture.notice( "Chamando " + computer + "...", false );
         CompletableFuture.supplyAsync( newPage ).thenAccept( page ->
@@ -486,6 +487,7 @@ final class RemoteViewer extends JFrame
         }
         socket = null;
         keyboard.forget( );
+        pastingUntil = System.nanoTime( ); // the answer of a paste will not come any more
         if( ++retries > 5 )
         {
             ended = true;
@@ -614,11 +616,13 @@ final class RemoteViewer extends JFrame
                 case "caiu" ->
                 {
                     ended = true;
+                    pastingUntil = System.nanoTime( );
                     picture.notice( words.getAsString( ), true );
                 }
                 case "erro" ->
                 {
                     ended = message.has( "fim" ) && message.get( "fim" ).getAsBoolean( );
+                    pastingUntil = System.nanoTime( );
                     picture.notice( words.getAsString( ), true );
                 }
                 default -> log.log( Level.FINE, "Unknown remote message: {0}", message.get( "t" ) );
@@ -722,6 +726,7 @@ final class RemoteViewer extends JFrame
         final long now = System.nanoTime( );
         if( now - pastingUntil < 0 )
         {
+            picture.notice( "Ainda estou colando os arquivos de antes.", false );
             return; // Ctrl+V again while they go
         }
         pastingUntil = now + TimeUnit.MINUTES.toNanos( 30 );

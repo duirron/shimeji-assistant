@@ -143,7 +143,7 @@ final class ConversationWindow extends JFrame
             @Override
             public void windowClosed( final WindowEvent e )
             {
-                OPEN.remove( computer );
+                OPEN.remove( computer, ConversationWindow.this ); // a newer window of the same computer stays
                 if( !anyOpen( ) )
                 {
                     Companion.sulk( false );

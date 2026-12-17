@@ -72,7 +72,7 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     const reason = reply === null ? `O computador ${session.target} não respondeu.`
       : reply === 'Não conheço essa ação.' ? `O Aizen de ${session.target} é antigo: instale a versão nova nele uma vez.`
         : reply;
-    send(session.viewer, { t: 'erro', s: reason, fim: true });
+    close(session, reason); // tells the viewer, and nothing is left open
   }
 
   function viewerJoined(socket, session) {
