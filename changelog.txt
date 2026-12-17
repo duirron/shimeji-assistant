@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- New: "fica na tela de bloqueio" puts the Aizen on the Windows lock screen, and "sai da tela de bloqueio" takes it out. It is a small separate service that only draws; Windows asks for the administrator once.
 - New: on the phone, the remote screen zooms with two fingers or the Zoom button, one finger moves around it, and holding is the right button. The panel has larger letters and buttons there.
 - Changed: everything is said by the shimeji's own bubble, where it is. If it is off the screen or was dismissed, it falls in from the top already talking. The mascot that peeked in from the edge of the screen is gone (and peek.image with it).
 - Changed: the tray icon and the windows use the character's img/<name>/icon.png. The Aizen's files are in English (actions.xml, behaviors.xml), no longer in Japanese.

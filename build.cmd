@@ -13,7 +13,9 @@ if not defined JAVA21 (
 )
 echo Using Java in %JAVA21%
 set "JAVA_HOME=%JAVA21%"
-call "%~dp0mvnw.cmd" -B clean package
+call "%~dp0mvnw.cmd" -B clean
+if not errorlevel 1 call "%~dp0integrations\bloqueio\compilar.cmd" "%~dp0target\bloqueio"
+if not errorlevel 1 call "%~dp0mvnw.cmd" -B package
 if errorlevel 1 (
   echo.
   echo Build failed.

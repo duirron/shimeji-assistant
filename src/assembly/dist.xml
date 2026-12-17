@@ -23,6 +23,13 @@
 
     <fileSets>
         <fileSet>
+            <directory>${project.build.directory}/bloqueio</directory>
+            <outputDirectory>/bloqueio</outputDirectory>
+            <includes>
+                <include>AizenBloqueio.exe</include>
+            </includes>
+        </fileSet>
+        <fileSet>
             <directory>${project.basedir}</directory>
             <outputDirectory>/</outputDirectory>
             <includes>

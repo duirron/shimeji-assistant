@@ -68,7 +68,7 @@ public final class Assistant
             "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+    private static final Set<String> SLOW = Set.of( "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "bloqueio_ficar", "bloqueio_sair", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     private static final Pattern REMIND_IN = Pattern.compile(
             "^(?:me )?lembr(?:a|e|ar)(?: me)? (?:em|daqui a|daqui|dentro de) (.+?) (minuto|minutos|hora|horas)(?: (?:(?:de|que|pra|para|do|da) )?(.+))?$" );
@@ -858,6 +858,15 @@ public final class Assistant
                  List.of( "trava o computador", "bloqueia o computador", "bloqueia a tela", "travar" ),
                  args -> com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation( ).booleanValue( )
                          ? "Computador travado." : "Não consegui travar o computador." );
+
+            // Only asked here: Windows asks for the administrator, and somebody has to be in front of it
+            add( "bloqueio_ficar", "fica na tela de bloqueio do Windows",
+                 List.of( "fica na tela de bloqueio", "aparece na tela de bloqueio", "quero você na tela de bloqueio" ),
+                 args -> args.from( ) == null ? LockScreen.install( ) : "Isso só pedindo no próprio computador." );
+
+            add( "bloqueio_sair", "sai da tela de bloqueio do Windows",
+                 List.of( "sai da tela de bloqueio", "não aparece mais na tela de bloqueio" ),
+                 args -> args.from( ) == null ? LockScreen.remove( ) : "Isso só pedindo no próprio computador." );
         }
 
         add( "status", "diz se o computador está ligado, em uso ou travado",
