@@ -1,0 +1,7 @@
+# Windows scripts need CRLF, also in GitHub's "Download ZIP"
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sed.template text eol=crlf
+integrations/instalador/LEIA-ME.txt text eol=crlf
+*.sh text eol=lf
+mvnw text eol=lf
