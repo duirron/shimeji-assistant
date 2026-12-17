@@ -56,6 +56,11 @@ final class ClaudeViewer extends JFrame
     private final JTextField input = new JTextField( );
     private final Screen screen = new Screen( );
     private volatile boolean open = true;
+    /** Turns of the wheel not sent yet: they go together, a little after the wheel stops. */
+    private int wheel;
+    private final javax.swing.Timer wheelTimer = new javax.swing.Timer( 150, e -> sendWheel( ) );
+    /** Actions waiting their turn: the picture is taken only after the last one. */
+    private final java.util.concurrent.atomic.AtomicInteger queued = new java.util.concurrent.atomic.AtomicInteger( );
     private volatile BufferedImage image;
 
     /** Opens (or brings to the front) the viewer of a computer's Claude. Swing thread. */
@@ -85,7 +90,8 @@ final class ClaudeViewer extends JFrame
             public void windowClosed( final WindowEvent e )
             {
                 open = false;
-                OPEN.remove( computer );
+                wheelTimer.stop( );
+                OPEN.remove( computer, ClaudeViewer.this ); // a newer window of the same computer stays
                 worker.shutdownNow( );
             }
         } );
@@ -105,7 +111,12 @@ final class ClaudeViewer extends JFrame
                 }
             }
         } );
-        screen.addMouseWheelListener( ( MouseWheelEvent e ) -> send( "claude_clique", "rolar," + ( -e.getWheelRotation( ) * 3 ) ) );
+        wheelTimer.setRepeats( false );
+        screen.addMouseWheelListener( ( MouseWheelEvent e ) ->
+        {
+            wheel -= e.getWheelRotation( );
+            wheelTimer.restart( );
+        } );
 
         input.setFont( new Font( "Segoe UI", Font.PLAIN, 14 ) );
         input.addActionListener( e -> sendText( ) );
@@ -150,13 +161,28 @@ final class ClaudeViewer extends JFrame
         send( "claude_tecla", "enter" );
     }
 
-    /** Sends an action to the other computer, then refreshes the picture. */
+    /** All the turns of the wheel in one action (at most a long page each way). Swing thread. */
+    private void sendWheel( )
+    {
+        final int lines = Math.max( -30, Math.min( 30, wheel * 3 ) );
+        wheel = 0;
+        if( lines != 0 )
+        {
+            send( "claude_clique", "rolar," + lines );
+        }
+    }
+
+    /** Sends an action to the other computer, then refreshes the picture after the last one waiting. */
     private void send( final String action, final String text )
     {
+        queued.incrementAndGet( );
         worker.execute( ( ) ->
         {
             final String reply = link.send( computer, action, text );
-            refreshOnce( );
+            if( queued.decrementAndGet( ) == 0 )
+            {
+                refreshOnce( );
+            }
             if( !"ok".equals( reply ) )
             {
                 setStatus( reply ); // after the picture, whose own status would hide it

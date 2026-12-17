@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- Fixed: on the screen of Claude, the turns of the mouse wheel go together in one action, and the picture is taken only after the last action: turning the wheel fast no longer delays clicks and typing by seconds.
 - Fixed: reminders understand "às 5 da tarde", "às 17h30", "em 20 min", "em 1h", "em uma hora e meia"; "às 3" said at 14:00 is 15:00; a reminder that is not understood no longer runs another command; reminders of other days show the day.
 - Fixed: the question about the city of the weather no longer takes the keyboard from what you are typing (it asks with buttons), and every question in the bubble closes by itself after a minute.
 - Fixed: a late close could shut a newer bubble or conversation window; the lock set-up left open no longer keeps the lock from working (it ends after 5 minutes).
