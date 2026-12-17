@@ -29,7 +29,7 @@ A Shimeji that lives on your desktop and works for you: it announces your e-mail
 
 You need 64-bit Windows 10 or 11 and **JDK 21 or newer** ([Eclipse Temurin](https://adoptium.net/) works).
 
-1. `git clone https://github.com/duirron/shimeji-ee.git`, or download the ZIP.
+1. `git clone https://github.com/duirron/shimeji-assistant.git`, or download the ZIP.
 2. Double-click `Shimeji-ee.bat`. It builds, installs to `%LOCALAPPDATA%\Shimeji-ee` and creates the shortcuts.
 3. Open the `Shimeji-ee.exe` that it shows. From then on it starts with Windows.
 

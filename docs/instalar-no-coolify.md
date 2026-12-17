@@ -17,7 +17,7 @@ Vai mudar o código ou publicar atualizações suas? Então faça antes um **for
 
 1. No Coolify, abra um projeto e clique em **+ New**.
 2. Escolha **Public Repository** e o servidor.
-3. Cole `https://github.com/duirron/shimeji-ee` e clique em **Check Repository**.
+3. Cole `https://github.com/duirron/shimeji-assistant` e clique em **Check Repository**.
 4. Preencha:
 
 | Campo | Valor |
@@ -179,8 +179,8 @@ O hub é um Docker Compose comum. Sem o Coolify, só não há os avisos de build
 1. Baixe e configure:
 
 ```bash
-git clone https://github.com/duirron/shimeji-ee.git
-cd shimeji-ee/integrations/hub
+git clone https://github.com/duirron/shimeji-assistant.git
+cd shimeji-assistant/integrations/hub
 cp .env.example .env
 ```
 

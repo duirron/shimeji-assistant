@@ -32,7 +32,7 @@ Precisa do Windows 10 ou 11 de 64 bits e do **JDK 21 ou mais novo**. Se não tiv
 
 1. Baixe o projeto: botão verde **Code > Download ZIP** e extraia, ou:
    ```
-   git clone https://github.com/duirron/shimeji-ee.git
+   git clone https://github.com/duirron/shimeji-assistant.git
    ```
 2. Dê dois cliques em **`Shimeji-ee.bat`**. Ele compila, instala em `%LOCALAPPDATA%\Shimeji-ee` e cria os atalhos. A primeira vez demora mais, porque baixa as ferramentas.
 3. No fim, abre a pasta com o `Shimeji-ee.exe` selecionado. Dê dois cliques nele.

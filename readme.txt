@@ -20,7 +20,7 @@ Shimeji-ee is a Windows desktop mascot that freely wanders and plays around the 
 ==== Homepage (with wiki) ==== 
 
 Original homepage: http://code.google.com/p/shimeji-ee/
-This fork: https://github.com/duirron/shimeji-ee
+This fork: https://github.com/duirron/shimeji-assistant
 
 ==== Requirements ====
 
