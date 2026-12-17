@@ -2020,7 +2020,7 @@ public final class Assistant
         {
             final int seq = ++promptSeq;
             final ChatWindow asked = chat;
-            chat.takeFocus( );
+            chat.allowKeyboard( );
             chat.ask( reply.text( ), false, "", answer ->
             {
                 if( chat == asked && promptSeq == seq )

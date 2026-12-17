@@ -161,7 +161,7 @@ public final class ChatWindow extends JDialog
     }
 
     /** A bubble opened without the keyboard takes it, after the user clicked one of its buttons. */
-    public void takeFocus( )
+    public void allowKeyboard( )
     {
         if( getFocusableWindowState( ) )
         {
