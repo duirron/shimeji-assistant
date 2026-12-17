@@ -25,10 +25,10 @@
 
 		<Action Name="Run" Type="Move" BorderType="Floor">
 			<Animation>
-				<Pose Image="/gestos/correr1.png" ImageAnchor="81,135" Velocity="-5,0" Duration="3" />
-				<Pose Image="/gestos/correr2.png" ImageAnchor="81,135" Velocity="-5,0" Duration="3" />
-				<Pose Image="/gestos/correr3.png" ImageAnchor="81,135" Velocity="-5,0" Duration="3" />
-				<Pose Image="/gestos/correr4.png" ImageAnchor="81,135" Velocity="-5,0" Duration="3" />
+				<Pose Image="/gestos/correr1.png" ImageAnchor="77,128" Velocity="-5,0" Duration="3" />
+				<Pose Image="/gestos/correr2.png" ImageAnchor="77,128" Velocity="-5,0" Duration="3" />
+				<Pose Image="/gestos/correr3.png" ImageAnchor="77,128" Velocity="-5,0" Duration="3" />
+				<Pose Image="/gestos/correr4.png" ImageAnchor="77,128" Velocity="-5,0" Duration="3" />
 			</Animation>
 		</Action>
 
@@ -340,18 +340,18 @@
 		</Action>
 		<Action Name="gesture-alongar" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 124}">
 			<Animation>
-				<Pose Image="/gestos/alongar1.png" ImageAnchor="64,141" Velocity="0,0" Duration="14" />
-				<Pose Image="/gestos/alongar2.png" ImageAnchor="64,141" Velocity="0,0" Duration="16" />
-				<Pose Image="/gestos/alongar3.png" ImageAnchor="64,141" Velocity="0,0" Duration="16" />
-				<Pose Image="/gestos/alongar4.png" ImageAnchor="64,141" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/alongar1.png" ImageAnchor="64,136" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/alongar2.png" ImageAnchor="64,136" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/alongar3.png" ImageAnchor="64,136" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/alongar4.png" ImageAnchor="64,136" Velocity="0,0" Duration="16" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-atualizar" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 82}">
 			<Animation>
-				<Pose Image="/gestos/atualizar1.png" ImageAnchor="64,131" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/atualizar2.png" ImageAnchor="64,131" Velocity="0,0" Duration="5" />
-				<Pose Image="/gestos/atualizar3.png" ImageAnchor="64,131" Velocity="0,0" Duration="6" />
-				<Pose Image="/gestos/atualizar4.png" ImageAnchor="64,131" Velocity="0,0" Duration="20" />
+				<Pose Image="/gestos/atualizar1.png" ImageAnchor="64,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/atualizar2.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
+				<Pose Image="/gestos/atualizar3.png" ImageAnchor="64,128" Velocity="0,0" Duration="6" />
+				<Pose Image="/gestos/atualizar4.png" ImageAnchor="64,128" Velocity="0,0" Duration="20" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-build-quebrou" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 112}">
@@ -380,34 +380,34 @@
 		</Action>
 		<Action Name="gesture-comemorar" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 120}">
 			<Animation>
-				<Pose Image="/gestos/comemorar1.png" ImageAnchor="71,154" Velocity="0,0" Duration="7" />
-				<Pose Image="/gestos/comemorar2.png" ImageAnchor="71,154" Velocity="0,0" Duration="5" />
-				<Pose Image="/gestos/comemorar3.png" ImageAnchor="71,154" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/comemorar4.png" ImageAnchor="71,154" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/comemorar1.png" ImageAnchor="70,152" Velocity="0,0" Duration="7" />
+				<Pose Image="/gestos/comemorar2.png" ImageAnchor="70,152" Velocity="0,0" Duration="5" />
+				<Pose Image="/gestos/comemorar3.png" ImageAnchor="70,152" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/comemorar4.png" ImageAnchor="70,152" Velocity="0,0" Duration="10" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-copiar-colar" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 104}">
 			<Animation>
-				<Pose Image="/gestos/copiar-colar1.png" ImageAnchor="74,128" Velocity="0,0" Duration="14" />
-				<Pose Image="/gestos/copiar-colar2.png" ImageAnchor="74,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/copiar-colar3.png" ImageAnchor="74,128" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/copiar-colar4.png" ImageAnchor="74,128" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/copiar-colar1.png" ImageAnchor="71,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/copiar-colar2.png" ImageAnchor="71,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/copiar-colar3.png" ImageAnchor="71,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/copiar-colar4.png" ImageAnchor="71,128" Velocity="0,0" Duration="16" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-despertador" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 104}">
 			<Animation>
-				<Pose Image="/gestos/despertador1.png" ImageAnchor="69,134" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/despertador2.png" ImageAnchor="69,134" Velocity="0,0" Duration="5" />
-				<Pose Image="/gestos/despertador3.png" ImageAnchor="69,134" Velocity="0,0" Duration="5" />
-				<Pose Image="/gestos/despertador4.png" ImageAnchor="69,134" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/despertador1.png" ImageAnchor="64,128" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/despertador2.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
+				<Pose Image="/gestos/despertador3.png" ImageAnchor="64,128" Velocity="0,0" Duration="5" />
+				<Pose Image="/gestos/despertador4.png" ImageAnchor="64,128" Velocity="0,0" Duration="8" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-dormir" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 304}">
 			<Animation>
-				<Pose Image="/gestos/dormir1.png" ImageAnchor="118,128" Velocity="0,0" Duration="18" />
-				<Pose Image="/gestos/dormir2.png" ImageAnchor="118,128" Velocity="0,0" Duration="18" />
-				<Pose Image="/gestos/dormir3.png" ImageAnchor="118,128" Velocity="0,0" Duration="22" />
-				<Pose Image="/gestos/dormir4.png" ImageAnchor="118,128" Velocity="0,0" Duration="18" />
+				<Pose Image="/gestos/dormir1.png" ImageAnchor="114,128" Velocity="0,0" Duration="18" />
+				<Pose Image="/gestos/dormir2.png" ImageAnchor="114,128" Velocity="0,0" Duration="18" />
+				<Pose Image="/gestos/dormir3.png" ImageAnchor="114,128" Velocity="0,0" Duration="22" />
+				<Pose Image="/gestos/dormir4.png" ImageAnchor="114,128" Velocity="0,0" Duration="18" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-email" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 120}">
@@ -420,10 +420,10 @@
 		</Action>
 		<Action Name="gesture-enviar-arquivo" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 88}">
 			<Animation>
-				<Pose Image="/gestos/enviar-arquivo1.png" ImageAnchor="87,128" Velocity="0,0" Duration="14" />
-				<Pose Image="/gestos/enviar-arquivo2.png" ImageAnchor="87,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/enviar-arquivo3.png" ImageAnchor="87,128" Velocity="0,0" Duration="6" />
-				<Pose Image="/gestos/enviar-arquivo4.png" ImageAnchor="87,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/enviar-arquivo1.png" ImageAnchor="85,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/enviar-arquivo2.png" ImageAnchor="85,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/enviar-arquivo3.png" ImageAnchor="85,128" Velocity="0,0" Duration="6" />
+				<Pose Image="/gestos/enviar-arquivo4.png" ImageAnchor="85,128" Velocity="0,0" Duration="14" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-falando" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 87}">
@@ -444,10 +444,10 @@
 		</Action>
 		<Action Name="gesture-guarda" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 96}">
 			<Animation>
-				<Pose Image="/gestos/guarda1.png" ImageAnchor="71,132" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/guarda2.png" ImageAnchor="71,132" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/guarda3.png" ImageAnchor="71,132" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/guarda4.png" ImageAnchor="71,132" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/guarda1.png" ImageAnchor="67,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/guarda2.png" ImageAnchor="67,128" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/guarda3.png" ImageAnchor="67,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/guarda4.png" ImageAnchor="67,128" Velocity="0,0" Duration="16" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-hora" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 108}">
@@ -460,10 +460,10 @@
 		</Action>
 		<Action Name="gesture-leque" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 126}">
 			<Animation>
-				<Pose Image="/gestos/leque1.png" ImageAnchor="65,128" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/leque2.png" ImageAnchor="65,128" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/leque3.png" ImageAnchor="65,128" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/leque4.png" ImageAnchor="65,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/leque1.png" ImageAnchor="64,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/leque2.png" ImageAnchor="64,128" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/leque3.png" ImageAnchor="64,128" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/leque4.png" ImageAnchor="64,128" Velocity="0,0" Duration="14" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-ler" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 282}">
@@ -476,18 +476,18 @@
 		</Action>
 		<Action Name="gesture-ligar-pc" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 100}">
 			<Animation>
-				<Pose Image="/gestos/ligar-pc1.png" ImageAnchor="77,128" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/ligar-pc2.png" ImageAnchor="77,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/ligar-pc3.png" ImageAnchor="77,128" Velocity="0,0" Duration="8" />
-				<Pose Image="/gestos/ligar-pc4.png" ImageAnchor="77,128" Velocity="0,0" Duration="20" />
+				<Pose Image="/gestos/ligar-pc1.png" ImageAnchor="75,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/ligar-pc2.png" ImageAnchor="75,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/ligar-pc3.png" ImageAnchor="75,128" Velocity="0,0" Duration="8" />
+				<Pose Image="/gestos/ligar-pc4.png" ImageAnchor="75,128" Velocity="0,0" Duration="20" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-luneta" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 124}">
 			<Animation>
-				<Pose Image="/gestos/luneta1.png" ImageAnchor="66,128" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/luneta2.png" ImageAnchor="66,128" Velocity="0,0" Duration="18" />
-				<Pose Image="/gestos/luneta3.png" ImageAnchor="66,128" Velocity="0,0" Duration="20" />
-				<Pose Image="/gestos/luneta4.png" ImageAnchor="66,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/luneta1.png" ImageAnchor="68,128" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/luneta2.png" ImageAnchor="68,128" Velocity="0,0" Duration="18" />
+				<Pose Image="/gestos/luneta3.png" ImageAnchor="68,128" Velocity="0,0" Duration="20" />
+				<Pose Image="/gestos/luneta4.png" ImageAnchor="68,128" Velocity="0,0" Duration="12" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-meditar" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 240}">
@@ -500,10 +500,10 @@
 		</Action>
 		<Action Name="gesture-megafone" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 100}">
 			<Animation>
-				<Pose Image="/gestos/megafone1.png" ImageAnchor="73,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/megafone2.png" ImageAnchor="73,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/megafone3.png" ImageAnchor="73,128" Velocity="0,0" Duration="16" />
-				<Pose Image="/gestos/megafone4.png" ImageAnchor="73,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/megafone1.png" ImageAnchor="71,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/megafone2.png" ImageAnchor="71,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/megafone3.png" ImageAnchor="71,128" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/megafone4.png" ImageAnchor="71,128" Velocity="0,0" Duration="14" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-nao-entendi" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 104}">
@@ -540,10 +540,10 @@
 		</Action>
 		<Action Name="gesture-receber-arquivo" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 98}">
 			<Animation>
-				<Pose Image="/gestos/receber-arquivo1.png" ImageAnchor="64,153" Velocity="0,0" Duration="7" />
-				<Pose Image="/gestos/receber-arquivo2.png" ImageAnchor="64,153" Velocity="0,0" Duration="6" />
-				<Pose Image="/gestos/receber-arquivo3.png" ImageAnchor="64,153" Velocity="0,0" Duration="12" />
-				<Pose Image="/gestos/receber-arquivo4.png" ImageAnchor="64,153" Velocity="0,0" Duration="24" />
+				<Pose Image="/gestos/receber-arquivo1.png" ImageAnchor="64,149" Velocity="0,0" Duration="7" />
+				<Pose Image="/gestos/receber-arquivo2.png" ImageAnchor="64,149" Velocity="0,0" Duration="6" />
+				<Pose Image="/gestos/receber-arquivo3.png" ImageAnchor="64,149" Velocity="0,0" Duration="12" />
+				<Pose Image="/gestos/receber-arquivo4.png" ImageAnchor="64,149" Velocity="0,0" Duration="24" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-reverencia" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 50}">
@@ -556,10 +556,10 @@
 		</Action>
 		<Action Name="gesture-servidor" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 108}">
 			<Animation>
-				<Pose Image="/gestos/servidor1.png" ImageAnchor="83,128" Velocity="0,0" Duration="14" />
-				<Pose Image="/gestos/servidor2.png" ImageAnchor="83,128" Velocity="0,0" Duration="14" />
-				<Pose Image="/gestos/servidor3.png" ImageAnchor="83,128" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/servidor4.png" ImageAnchor="83,128" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/servidor1.png" ImageAnchor="81,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/servidor2.png" ImageAnchor="81,128" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/servidor3.png" ImageAnchor="81,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/servidor4.png" ImageAnchor="81,128" Velocity="0,0" Duration="16" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-travar-pc" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 108}">
@@ -572,10 +572,10 @@
 		</Action>
 		<Action Name="gesture-treinar-espada" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 180}">
 			<Animation>
-				<Pose Image="/gestos/treinar-espada1.png" ImageAnchor="78,131" Velocity="0,0" Duration="16" />
-				<Pose Image="/gestos/treinar-espada2.png" ImageAnchor="78,131" Velocity="0,0" Duration="5" />
-				<Pose Image="/gestos/treinar-espada3.png" ImageAnchor="78,131" Velocity="0,0" Duration="10" />
-				<Pose Image="/gestos/treinar-espada4.png" ImageAnchor="78,131" Velocity="0,0" Duration="14" />
+				<Pose Image="/gestos/treinar-espada1.png" ImageAnchor="74,128" Velocity="0,0" Duration="16" />
+				<Pose Image="/gestos/treinar-espada2.png" ImageAnchor="74,128" Velocity="0,0" Duration="5" />
+				<Pose Image="/gestos/treinar-espada3.png" ImageAnchor="74,128" Velocity="0,0" Duration="10" />
+				<Pose Image="/gestos/treinar-espada4.png" ImageAnchor="74,128" Velocity="0,0" Duration="14" />
 			</Animation>
 		</Action>
 		<Action Name="gesture-triste" Type="Stay" BorderType="Floor" Duration="#{mascot.posing ? 2000000000 : 210}">

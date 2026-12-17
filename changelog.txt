@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- Fixed: the new gestures were up to 10% larger than the original pictures; now they are the same size.
 - New: 34 gestures and a new run, with new pictures (img/Aizen/gestos). He does the one that matches what he is saying, and comes down from the wall or ceiling for it; he sleeps while you are away and reads in focus mode. All in the right-click menu, in "Animações".
 - New: the weather (Open-Meteo, no key): when he opens, at 11:00 and 17:00, and in "Clima" in the right-click menu or "como está o clima". He asks the city once.
 - Fixed: dragging the Aizen showed an error ("footX is not defined"), a name left over from the change of his files from Japanese.

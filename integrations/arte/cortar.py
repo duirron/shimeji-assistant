@@ -7,7 +7,11 @@ import glob, os, sys
 import numpy as np
 from PIL import Image
 
-HAIR = 55          # width of the hair; 60 in shime1.png, but these have a longer body
+# Size in the original pictures (shime1.png standing, shime11.png sitting): the new ones have to match
+HAIR = 53
+STANDING, SITTING = 117, 104      # from the top of the hair to the feet
+SITS = {"acordar", "cha", "ler", "meditar", "notebook"}
+ONLY_HAIR = {"comemorar", "dormir", "receber-arquivo", "servidor", "triste"}  # poses the originals do not have
 AIR = {"comemorar", "correr"}  # frames with the feet off the ground: keep the height of the sheet
 
 
@@ -73,7 +77,11 @@ def main():
         half = sheet.shape[0] // 2
         cells = [clean(sheet[y:y + half, x:x + half]) for y in (0, half) for x in (0, half)]
         widths = [h[1] - h[0] for h in map(hair, cells) if h]
-        scale = HAIR / float(sorted(widths)[1])  # the widest ones may be touching something golden or brown
+        # The narrowest: in the others something golden or brown may be touching the hair
+        scale = HAIR / float(min(widths))
+        if name not in ONLY_HAIR:
+            tall = feet(cells[0]) - hair(cells[0])[2]
+            scale = (scale * (SITTING if name in SITS else STANDING) / tall) ** .5
         small = [shrink(c, scale) for c in cells]
         found = hair(cells[0])
         center = (found[0] + found[1]) / 2 * scale
