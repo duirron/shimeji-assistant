@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
 <title>Acesso remoto</title>
 <link rel="icon" href="/estatico/icone.png">
@@ -35,6 +35,7 @@
       <button id="colar">Colar daqui para lá</button>
       <button id="copiar">Copiar de lá para cá</button>
       <button id="teclado">Abrir o teclado (celular)</button>
+      <button id="mostrarteclas">Barra de teclas especiais</button>
       <hr>
       <button data-acao="travar" class="perigo">Travar o computador</button>
     </div>
@@ -46,6 +47,40 @@
   <canvas id="tela" width="1280" height="720"></canvas>
   <div id="aviso" role="status"><p>Conectando...</p><button id="denovo" hidden>Conectar de novo</button></div>
 </main>
+<nav id="teclas" aria-label="Teclas especiais">
+  <button id="abrirteclado" aria-pressed="false" title="Abrir ou fechar o teclado do celular">Teclado</button>
+  <button data-mod="ControlLeft" aria-pressed="false" title="Fica apertado até a próxima tecla">Ctrl</button>
+  <button data-mod="AltLeft" aria-pressed="false" title="Fica apertado até a próxima tecla">Alt</button>
+  <button data-mod="ShiftLeft" aria-pressed="false" title="Fica apertado até a próxima tecla">Shift</button>
+  <button data-mod="MetaLeft" aria-pressed="false" title="Fica apertado até a próxima tecla; sozinho, abre o Iniciar">Win</button>
+  <button data-k="Escape">Esc</button>
+  <button data-k="Tab">Tab</button>
+  <button data-k="Enter">Enter</button>
+  <button data-k="Backspace" title="Apagar" aria-label="Apagar">⌫</button>
+  <button data-k="Delete">Del</button>
+  <button data-k="ArrowLeft" title="Seta para a esquerda" aria-label="Seta para a esquerda">←</button>
+  <button data-k="ArrowUp" title="Seta para cima" aria-label="Seta para cima">↑</button>
+  <button data-k="ArrowDown" title="Seta para baixo" aria-label="Seta para baixo">↓</button>
+  <button data-k="ArrowRight" title="Seta para a direita" aria-label="Seta para a direita">→</button>
+  <button data-k="Home">Home</button>
+  <button data-k="End">End</button>
+  <button data-k="PageUp">PgUp</button>
+  <button data-k="PageDown">PgDn</button>
+  <button data-rolar="360" title="Rolar para cima" aria-label="Rolar para cima">Rolar ↑</button>
+  <button data-rolar="-360" title="Rolar para baixo" aria-label="Rolar para baixo">Rolar ↓</button>
+  <button data-k="F1">F1</button>
+  <button data-k="F2">F2</button>
+  <button data-k="F3">F3</button>
+  <button data-k="F4">F4</button>
+  <button data-k="F5">F5</button>
+  <button data-k="F6">F6</button>
+  <button data-k="F7">F7</button>
+  <button data-k="F8">F8</button>
+  <button data-k="F9">F9</button>
+  <button data-k="F10">F10</button>
+  <button data-k="F11">F11</button>
+  <button data-k="F12">F12</button>
+</nav>
 <textarea id="digitar" aria-label="Digitar no outro computador" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
 <script src="/estatico/tela.js"></script>
 </body>

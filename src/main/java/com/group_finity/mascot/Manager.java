@@ -123,7 +123,12 @@ public class Manager {
 								log.log(Level.WARNING, "Error in a frame of the animation", e);
 							}
 						}
-						Thread.sleep(1, 0);
+						// Until the next frame or step (it used to wake up every millisecond: 3% of a core for nothing)
+						final long nextFrame = framesDrawn < FRAMES_PER_TICK
+								? prev + (long) TICK_INTERVAL * framesDrawn / FRAMES_PER_TICK
+								: prev + TICK_INTERVAL;
+						final long wait = nextFrame - System.nanoTime() / 1000000;
+						Thread.sleep(Math.max(1, Math.min(wait, TICK_INTERVAL)));
 					}
 				} catch (final InterruptedException e) {
 				}

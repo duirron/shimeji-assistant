@@ -16,6 +16,7 @@ O Aizen do computador acessado sempre diz quem está vendo. Desmarcar a opção 
 - **Dois dedos:** aproximam, afastam e andam pela imagem. O botão **Zoom** faz o mesmo com um toque.
 - **Um toque:** clica. **Segurar e soltar:** botão direito.
 - **Arrastar um dedo:** com zoom, anda pela imagem; sem zoom, arrasta o mouse. **Segurar e depois arrastar** sempre arrasta o mouse.
+- **Barra de teclas**, embaixo da tela: **Teclado** abre o teclado do celular, e ela fica em cima dele. **Ctrl**, **Alt**, **Shift** e **Win** ficam apertados até a próxima tecla, como no AnyDesk: toque em Ctrl e depois digite C para Ctrl+C. Win duas vezes abre o Iniciar. Também tem Esc, Tab, Enter, apagar, setas, Home, End, PgUp, PgDn, rolar e F1 a F12. No computador, ela aparece em **Teclas e ações > Barra de teclas especiais**.
 
 ### Copiar e colar entre os computadores
 

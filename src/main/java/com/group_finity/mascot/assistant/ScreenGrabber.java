@@ -42,8 +42,11 @@ final class ScreenGrabber implements AutoCloseable
 
     private static final int SRCCOPY = 0x00CC0020;
     private static final int HALFTONE = 4;
+    /** Takes every other pixel instead of mixing them: rougher, but as fast as no scaling (19 ms against 33 here). */
+    private static final int COLORONCOLOR = 3;
 
     private final Monitor monitor;
+    private final boolean fast;
     private final int width;
     private final int height;
     private final HDC memory;
@@ -74,7 +77,17 @@ final class ScreenGrabber implements AutoCloseable
     /** @param maxWidth wider monitors are made smaller, to this width */
     ScreenGrabber( final Monitor monitor, final int maxWidth )
     {
+        this( monitor, maxWidth, false );
+    }
+
+    /**
+     * @param maxWidth wider monitors are made smaller, to this width
+     * @param fast when made smaller, quickly rather than smoothly
+     */
+    ScreenGrabber( final Monitor monitor, final int maxWidth, final boolean fast )
+    {
         this.monitor = monitor;
+        this.fast = fast;
         width = Math.min( monitor.width( ), maxWidth );
         height = (int)( (long)monitor.height( ) * width / monitor.width( ) );
 
@@ -97,12 +110,17 @@ final class ScreenGrabber implements AutoCloseable
             }
             pixels = bits.getValue( );
             previous = GDI32.INSTANCE.SelectObject( memory, bitmap );
-            Gdi.INSTANCE.SetStretchBltMode( memory, HALFTONE );
+            Gdi.INSTANCE.SetStretchBltMode( memory, fast ? COLORONCOLOR : HALFTONE );
         }
         finally
         {
             User32.INSTANCE.ReleaseDC( null, screen );
         }
+    }
+
+    boolean fast( )
+    {
+        return fast;
     }
 
     Monitor monitor( )

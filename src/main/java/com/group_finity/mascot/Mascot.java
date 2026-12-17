@@ -581,12 +581,6 @@ public class Mascot
         allowedSubmenu.add( resetMenu );
 
         // Only one Shimeji: no "call another" nor "dismiss the others"
-        popup.add( gatherMenu );
-        popup.add( restoreMenu );
-        popup.add( debugMenu );
-        popup.add( new JSeparator( ) );
-        if( submenu.getMenuComponentCount( ) > 0 )
-            popup.add( submenu );
         // Gestures: the same ones it does when it talks, to see whenever you want
         final JLongMenu gestureMenu = new JLongMenu( languageBundle.containsKey( "Gestures" ) ? languageBundle.getString( "Gestures" ) : "Gestures", 40 );
         config.getBehaviorNames( ).stream( ).filter( name -> name.startsWith( GESTURE ) )
@@ -597,38 +591,24 @@ public class Mascot
             gestureItem.addActionListener( event -> gesture( entry[ 1 ].substring( GESTURE.length( ) ), false ) );
             gestureMenu.add( gestureItem );
         } );
-        if( gestureMenu.getMenuComponentCount( ) > 0 )
-            popup.add( gestureMenu );
-        popup.add( allowedSubmenu );
-        popup.add( new JSeparator( ) );
-        popup.add( pauseMenu );
-        popup.add( new JSeparator( ) );
-
         // Password lock: set up by talking to the shimeji, and switched on or off
+        JMenuItem lockSetupMenu = null;
+        JCheckBoxMenuItem lockEnabledMenu = null;
         if( com.group_finity.mascot.lock.LockService.isSupported( ) )
         {
-            final JMenuItem lockSetupMenu = new JMenuItem( languageBundle.getString( "LockSetup" ) );
+            lockSetupMenu = new JMenuItem( languageBundle.getString( "LockSetup" ) );
             lockSetupMenu.addActionListener( event -> com.group_finity.mascot.lock.LockService.setup( Mascot.this ) );
-            popup.add( lockSetupMenu );
-
-            final JCheckBoxMenuItem lockEnabledMenu = new JCheckBoxMenuItem( languageBundle.getString( "LockEnabled" ),
-                                                                              com.group_finity.mascot.lock.LockService.isEnabled( ) );
-            lockEnabledMenu.setEnabled( com.group_finity.mascot.lock.LockService.hasPassword( ) );
-            lockEnabledMenu.addItemListener( event -> com.group_finity.mascot.lock.LockService.setEnabled( lockEnabledMenu.isSelected( ) ) );
-            popup.add( lockEnabledMenu );
-            popup.add( new JSeparator( ) );
+            final JCheckBoxMenuItem lockOn = new JCheckBoxMenuItem( languageBundle.getString( "LockEnabled" ),
+                                                                     com.group_finity.mascot.lock.LockService.isEnabled( ) );
+            lockOn.setEnabled( com.group_finity.mascot.lock.LockService.hasPassword( ) );
+            lockOn.addItemListener( event -> com.group_finity.mascot.lock.LockService.setEnabled( lockOn.isSelected( ) ) );
+            lockEnabledMenu = lockOn;
         }
+        closeMenu.setIcon( new com.group_finity.mascot.menu.MenuIcon( 0x2715, Float.parseFloat( Main.getInstance( ).getProperties( ).getProperty( "MenuDPI", "96" ) ) / 96 ) );
 
-        final JMenuItem weatherMenu = new JMenuItem( "Clima" );
-        weatherMenu.addActionListener( event -> com.group_finity.mascot.assistant.Assistant.tellWeather( ) );
-        popup.add( weatherMenu );
-
-        // Assistant: everything the voice commands do, as a submenu
-        popup.add( com.group_finity.mascot.assistant.AssistantMenu.build( Mascot.this ) );
-        // The other computers right below: messages, conversation, nudge, Claude...
-        popup.add( com.group_finity.mascot.assistant.AssistantMenu.buildOthers( Mascot.this ) );
-        popup.add( new JSeparator( ) );
-        popup.add( closeMenu );
+        // What is used most first, the shimeji's own things in a submenu (see AssistantMenu)
+        com.group_finity.mascot.assistant.AssistantMenu.fill( popup, Mascot.this, new com.group_finity.mascot.assistant.AssistantMenu.ShimejiItems(
+                gatherMenu, gestureMenu, submenu, pauseMenu, allowedSubmenu, restoreMenu, debugMenu, lockSetupMenu, lockEnabledMenu, closeMenu ) );
 
         getWindow( ).asComponent( ).requestFocus( );
                 

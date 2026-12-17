@@ -405,11 +405,63 @@ async function copied(message) {
 }
 
 function typed() {
-  if (hidden.value) send({ t: 'x', s: hidden.value });
+  const text = hidden.value;
   hidden.value = '';
+  if (!text) return;
+  // Ctrl, Alt or Win held by the bar of keys, and a letter typed: that is a shortcut (Ctrl+C, Win+E...)
+  const code = /^[a-z]$/i.test(text) ? `Key${text.toUpperCase()}` : /^\d$/.test(text) ? `Digit${text}` : text === ' ' ? 'Space' : '';
+  if (latched.size && code) return pressKey(code);
+  if (latched.size) letGo();
+  send({ t: 'x', s: text });
 }
 hidden.addEventListener('input', (event) => { if (!event.isComposing) typed(); });
 hidden.addEventListener('compositionend', typed);
+
+// ---------------------------------------------------------------- the bar of special keys
+// Ctrl, Alt, Shift and Win stay pressed until the next key, as in AnyDesk: Ctrl, then C, is Ctrl+C.
+
+const latched = new Set();
+const bar = $('teclas');
+
+function letGo() {
+  latched.clear();
+  for (const one of bar.querySelectorAll('[data-mod]')) one.setAttribute('aria-pressed', 'false');
+}
+
+function pressKey(code) {
+  if (!controlling) return flash('Ligue "Controlando" para mandar teclas');
+  const keys = [...latched, code];
+  letGo();
+  send({ t: 'c', k: keys });
+  if ((code === 'KeyC' || code === 'KeyX') && keys.includes('ControlLeft')) send({ t: 'copiou' });
+}
+
+// The finger on the bar does not take the keyboard away from the phone
+bar.addEventListener('pointerdown', (event) => event.preventDefault());
+bar.addEventListener('click', (event) => {
+  const target = event.target.closest('button');
+  if (!target) return;
+  if (target.dataset.mod) {
+    const code = target.dataset.mod;
+    if (latched.has(code)) {
+      latched.delete(code);
+      target.setAttribute('aria-pressed', 'false');
+      if (code === 'MetaLeft' && !latched.size) pressKey(code); // Win twice: the Start menu
+    } else {
+      latched.add(code);
+      target.setAttribute('aria-pressed', 'true');
+    }
+  } else if (target.dataset.k) pressKey(target.dataset.k);
+  else if (target.dataset.rolar && controlling) send({ t: 'w', x: 0, y: Number(target.dataset.rolar) });
+});
+$('abrirteclado').onclick = () => (document.activeElement === hidden ? hidden.blur() : hidden.focus());
+hidden.addEventListener('focus', () => $('abrirteclado').setAttribute('aria-pressed', 'true'));
+hidden.addEventListener('blur', () => $('abrirteclado').setAttribute('aria-pressed', 'false'));
+$('mostrarteclas').onclick = () => {
+  const shown = getComputedStyle(bar).display !== 'none';
+  bar.classList.toggle('desligada', shown);
+  bar.classList.toggle('ligada', !shown);
+};
 
 // ---------------------------------------------------------------- toolbar
 
@@ -444,7 +496,7 @@ $('acoes').addEventListener('click', (event) => {
   const target = event.target.closest('.menu button');
   if (!target) return;
   $('acoes').open = false;
-  if (target.id !== 'teclado') stage.focus();
+  if (target.id !== 'teclado' && target.id !== 'mostrarteclas') stage.focus();
   if (target.dataset.teclas) send({ t: 'c', k: target.dataset.teclas.split(' ') });
   if (target.dataset.acao === 'travar' && confirm('Travar o computador? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.')) {
     send({ t: 'travar' });

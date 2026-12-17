@@ -28,7 +28,14 @@ button[aria-pressed="true"] { background: var(--ativo); border-color: var(--ativ
 #digitar { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; }
 :fullscreen #barra { position: fixed; left: 50%; top: 0; transform: translate(-50%, calc(-100% + 6px)); border: 1px solid var(--linha); border-top: 0; border-radius: 0 0 8px 8px; flex-wrap: nowrap; white-space: nowrap; transition: transform .12s; }
 :fullscreen #barra:hover, :fullscreen #barra:focus-within { transform: translate(-50%, 0); }
+/* the special keys, under the screen: on the phone, and on the computer when asked from the menu */
+#teclas { display: none; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--barra); border-top: 1px solid var(--linha); overflow-x: auto; scrollbar-width: none; flex: none; }
+#teclas.ligada { display: flex; }
+#teclas button { flex: none; min-width: 46px; padding: 9px 10px; font-variant-numeric: tabular-nums; touch-action: manipulation; }
+#teclas button[data-mod] { font-weight: 600; }
 @media (pointer: coarse) {
+  #teclas { display: flex; }
+  #teclas.desligada { display: none; }
   body { font-size: 16px; }
   button, select, summary { padding: 8px 12px; }
   .menu { width: 270px; }

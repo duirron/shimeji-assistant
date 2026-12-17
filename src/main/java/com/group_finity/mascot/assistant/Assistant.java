@@ -1868,6 +1868,24 @@ public final class Assistant
         return true;
     }
 
+    /** The menu's "Trocar a cidade do clima": asks it now, with the keyboard. */
+    static void askWeatherCityNow( )
+    {
+        final Assistant assistant = get( );
+        if( assistant == null || LockService.isBusy( ) )
+        {
+            return;
+        }
+        if( assistant.chat == null )
+        {
+            assistant.openChat( null, false );
+        }
+        if( assistant.chat != null )
+        {
+            assistant.answerTyped( new Reply( Weather.ASK_CITY, assistant.weather::setCity ) );
+        }
+    }
+
     /** A menu item that needs a text (a message, a reminder): the bubble asks it first. */
     static void askFromMenu( final Mascot mascot, final String question, final String prefix )
     {

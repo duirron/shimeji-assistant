@@ -203,11 +203,15 @@ final class VoiceService
         }
 
         final byte[ ] buffer = new byte[ 4096 ];
+        final SilenceGate gate = new SilenceGate( );
         try
         {
             while( running )
             {
-                final int read = line.read( buffer, 0, buffer.length );
+                final int got = line.read( buffer, 0, buffer.length );
+                // Silence is not given to the recognizer: most of its work (4% of a core) was on nothing
+                final byte[ ] sound = gate.pass( buffer, got );
+                final int read = sound.length;
                 final java.util.function.Consumer<String> waiting = dictation;
                 if( waiting != null )
                 {
@@ -218,7 +222,7 @@ final class VoiceService
                         free.reset( );
                         waiting.accept( null );
                     }
-                    else if( read > 0 && free.acceptWaveForm( buffer, read ) )
+                    else if( read > 0 && free.acceptWaveForm( sound, read ) )
                     {
                         final String said = text( free.getResult( ) );
                         if( !said.isEmpty( ) )
@@ -231,7 +235,7 @@ final class VoiceService
                     }
                     continue;
                 }
-                if( read > 0 && recognizer.acceptWaveForm( buffer, read ) )
+                if( read > 0 && recognizer.acceptWaveForm( sound, read ) )
                 {
                     understood( recognizer.getResult( ) );
                 }
@@ -242,6 +246,73 @@ final class VoiceService
             line.close( );
             line = null;
             log.info( "Stopped listening to the microphone" );
+        }
+    }
+
+    /**
+     * Lets through what may be speech: louder than the room (the level of the room is learnt
+     * all the time), with the moment before it and 1.5 seconds after it, so the recognizer still
+     * hears the beginning of the words and the silence that ends a sentence.
+     */
+    static final class SilenceGate
+    {
+        private static final int BEFORE = 2;
+        /** 1.5 seconds of 16-bit sound at 16 kHz. */
+        private static final int AFTER_BYTES = 48_000;
+
+        private final java.util.ArrayDeque<byte[ ]> before = new java.util.ArrayDeque<>( );
+        private double room = -1;
+        private int openFor;
+
+        /** @return the sound to give to the recognizer now, maybe nothing */
+        byte[ ] pass( final byte[ ] buffer, final int read )
+        {
+            if( read <= 0 )
+            {
+                return new byte[ 0 ];
+            }
+            final byte[ ] chunk = java.util.Arrays.copyOf( buffer, read );
+            final double level = level( chunk );
+            if( room < 0 )
+            {
+                room = level;
+            }
+            final boolean loud = level > Math.max( room * 2.5, 150 );
+            // The room's level falls at once and rises slowly: a voice does not become the room
+            room = level < room ? room * 0.7 + level * 0.3 : room * 0.995 + level * 0.005;
+            final boolean wasOpen = openFor > 0;
+            openFor = loud ? AFTER_BYTES : openFor - read;
+            if( !loud && !wasOpen )
+            {
+                before.addLast( chunk );
+                if( before.size( ) > BEFORE )
+                {
+                    before.removeFirst( );
+                }
+                return new byte[ 0 ];
+            }
+            if( before.isEmpty( ) )
+            {
+                return chunk;
+            }
+            final java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream( );
+            before.forEach( one -> all.write( one, 0, one.length ) );
+            before.clear( );
+            all.write( chunk, 0, chunk.length );
+            return all.toByteArray( );
+        }
+
+        /** Root mean square of 16-bit little-endian samples. */
+        private static double level( final byte[ ] chunk )
+        {
+            double sum = 0;
+            final int samples = chunk.length / 2;
+            for( int i = 0; i < samples; i++ )
+            {
+                final int sample = (short)( ( chunk[ 2 * i ] & 0xFF ) | ( chunk[ 2 * i + 1 ] << 8 ) );
+                sum += (double)sample * sample;
+            }
+            return samples == 0 ? 0 : Math.sqrt( sum / samples );
         }
     }
 

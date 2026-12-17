@@ -58,7 +58,7 @@ final class RemoteHost
     private static final int TILE = 64;
     private static final int MAX_PIECE_HEIGHT = 256;
     private static final int MAX_WAITING = 3;
-    private static final long FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos( 33 );
+    private static final long FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos( 16 );
     /** Files copied here go to the other side by themselves up to this size; bigger ones have to be asked for. */
     private static final long BY_ITSELF_BYTES = 100_000_000L;
     private static final long PASTE_BY_ITSELF_NANOS = TimeUnit.SECONDS.toNanos( 15 );
@@ -569,6 +569,8 @@ final class RemoteHost
     private void screenLoop( )
     {
         ScreenGrabber grabber = null;
+        // Pixels being made into JPEG, by the memory they are in
+        final Map<int[ ], CompletableFuture<Void>> encoding = new java.util.IdentityHashMap<>( );
         int[ ] now = null;
         int[ ] before = null;
         boolean[ ] rough = null; // tiles sent quickly, to be sent again with quality
@@ -618,14 +620,16 @@ final class RemoteHost
                         default -> 1920;
                     };
                     final ScreenGrabber.Monitor chosen = all.get( index );
-                    if( grabber == null || !grabber.monitor( ).equals( chosen ) || grabber.width( ) != Math.min( maxWidth, chosen.width( ) ) )
+                    final boolean fast = quality.equals( "rapido" );
+                    if( grabber == null || !grabber.monitor( ).equals( chosen ) || grabber.width( ) != Math.min( maxWidth, chosen.width( ) ) || grabber.fast( ) != fast )
                     {
                         if( grabber != null )
                         {
                             grabber.close( );
                         }
                         grabber = null;
-                        grabber = new ScreenGrabber( chosen, maxWidth );
+                        grabber = new ScreenGrabber( chosen, maxWidth, fast );
+                        encoding.clear( );
                         now = new int[ grabber.width( ) * grabber.height( ) ];
                         before = new int[ now.length ];
                         rough = new boolean[ tiles( grabber.width( ) ) * tiles( grabber.height( ) ) ];
@@ -648,6 +652,12 @@ final class RemoteHost
                     send( change );
                 }
 
+                // A picture still being made into JPEG reads this memory: the next one waits for it
+                final CompletableFuture<Void> using = encoding.remove( now );
+                if( using != null )
+                {
+                    using.join( );
+                }
                 if( !grabber.grab( now ) )
                 {
                     // The lock screen and the administrator questions belong to Windows alone
@@ -677,7 +687,7 @@ final class RemoteHost
                         rough[ i ] |= changed[ i ];
                     }
                     number++;
-                    sendPieces( number, now, width, height, pieces( changed, width, height ), roughQuality( ) );
+                    encoding.put( now, sendPieces( number, now, width, height, pieces( changed, width, height ), roughQuality( ) ) );
                     final int[ ] swap = before;
                     before = now;
                     now = swap;
@@ -697,7 +707,7 @@ final class RemoteHost
                         }
                     }
                     number++;
-                    sendPieces( number, now, width, height, pieces( some, width, height ), FINE );
+                    encoding.put( now, sendPieces( number, now, width, height, pieces( some, width, height ), FINE ) );
                 }
 
                 final long idle = System.nanoTime( ) - lastChange;
@@ -830,7 +840,13 @@ final class RemoteHost
         return pieces;
     }
 
-    private void sendPieces( final int number, final int[ ] pixels, final int width, final int height, final List<Piece> pieces, final float quality )
+    /**
+     * The JPEGs are made by several threads while the next picture is taken; the sender puts
+     * them together in order.
+     *
+     * @return done when the pixels are not read any more
+     */
+    private CompletableFuture<Void> sendPieces( final int number, final int[ ] pixels, final int width, final int height, final List<Piece> pieces, final float quality )
     {
         final DirectColorModel colors = new DirectColorModel( 24, 0xFF0000, 0xFF00, 0xFF );
         final WritableRaster raster = Raster.createPackedRaster( new DataBufferInt( pixels, pixels.length ), width, height, width,
@@ -841,23 +857,27 @@ final class RemoteHost
         {
             pictures.add( CompletableFuture.supplyAsync( ( ) -> jpeg( image.getSubimage( piece.x, piece.y, piece.width, piece.height ), quality ), ENCODERS ) );
         }
-        int size = 10;
-        for( final CompletableFuture<byte[ ]> picture : pictures )
-        {
-            size += 12 + picture.join( ).length;
-        }
-        final ByteBuffer frame = ByteBuffer.allocate( size );
-        frame.putInt( number ).putShort( (short)width ).putShort( (short)height ).putShort( (short)pieces.size( ) );
-        for( int i = 0; i < pieces.size( ); i++ )
-        {
-            final Piece piece = pieces.get( i );
-            final byte[ ] picture = pictures.get( i ).join( );
-            frame.putShort( (short)piece.x ).putShort( (short)piece.y ).putShort( (short)piece.width ).putShort( (short)piece.height );
-            frame.putInt( picture.length ).put( picture );
-        }
-        frame.flip( );
         waiting.put( number, System.nanoTime( ) );
-        queue( current -> current.sendBinary( frame, true ).join( ) );
+        queue( current ->
+        {
+            int size = 10;
+            for( final CompletableFuture<byte[ ]> picture : pictures )
+            {
+                size += 12 + picture.join( ).length;
+            }
+            final ByteBuffer frame = ByteBuffer.allocate( size );
+            frame.putInt( number ).putShort( (short)width ).putShort( (short)height ).putShort( (short)pieces.size( ) );
+            for( int i = 0; i < pieces.size( ); i++ )
+            {
+                final Piece piece = pieces.get( i );
+                final byte[ ] picture = pictures.get( i ).join( );
+                frame.putShort( (short)piece.x ).putShort( (short)piece.y ).putShort( (short)piece.width ).putShort( (short)piece.height );
+                frame.putInt( picture.length ).put( picture );
+            }
+            frame.flip( );
+            current.sendBinary( frame, true ).join( );
+        } );
+        return CompletableFuture.allOf( pictures.toArray( CompletableFuture[ ]::new ) ).exceptionally( error -> null );
     }
 
     private static byte[ ] jpeg( final BufferedImage image, final float quality )
