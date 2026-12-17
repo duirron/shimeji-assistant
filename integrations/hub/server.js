@@ -47,6 +47,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
+const { normalize } = require('./guard');
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const BACKUP_DIR = process.env.BACKUP_DIR || '';
@@ -79,7 +80,10 @@ const PASSWORD = loadPassword();
  */
 function loadPassword() {
   const given = (process.env.SENHA || '').trim();
-  if (given) return given;
+  if (given) {
+    if (given.length < 10) console.log('SENHA is short: whoever guesses it can join, and see the computers that allow remote access. Use 10 characters or more.');
+    return given;
+  }
   const file = path.join(DATA_DIR, 'senha');
   if (!fs.existsSync(file)) {
     const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -93,11 +97,12 @@ function loadPassword() {
 
 /** Wrong passwords per address: after 5 in 15 minutes, that address waits. */
 const loginFailures = new Map();
+const LOGIN_WAIT_MS = 15 * 60 * 1000;
 
 function tooManyFailures(address) {
   const now = Date.now();
-  const recent = (loginFailures.get(address) || []).filter((time) => now - time < 15 * 60 * 1000);
-  loginFailures.set(address, recent);
+  for (const [other, times] of loginFailures) if (now - times.at(-1) >= LOGIN_WAIT_MS) loginFailures.delete(other);
+  const recent = (loginFailures.get(address) || []).filter((time) => now - time < LOGIN_WAIT_MS);
   return recent.length >= 5;
 }
 
@@ -495,21 +500,26 @@ app.disable('x-powered-by');
 // Behind one proxy (Coolify's): only the address it adds to X-Forwarded-For counts. Trusting the
 // whole header would let anybody invent addresses and keep guessing passwords.
 app.set('trust proxy', Number(process.env.PROXIES || 1));
+app.use((_req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Strict-Transport-Security': 'max-age=31536000' }); // browsers ignore the last one without HTTPS
+  next();
+});
 let backup = null;
 // Also says if the daily copy is working: only the day, nothing about the computers
 app.get('/health', (_req, res) => res.json({ ok: true, ...(backup && { backup: backup.state() }) }));
 
 // An Aizen joins with the password and gets the token (it keeps it encrypted with the password)
 app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
-  const address = req.ip || 'unknown';
-  if (tooManyFailures(address)) {
-    return res.status(429).json({ ok: false, resposta: 'Muitas senhas erradas. Espere 15 minutos.' });
-  }
+  const address = normalize(req.ip);
   const given = Buffer.from(String(req.body?.senha || ''));
   const expected = Buffer.from(PASSWORD);
   await new Promise((resolve) => setTimeout(resolve, 400)); // slows down guessing
+  // From here to the answer nothing waits: many requests at once cannot get extra tries
+  if (tooManyFailures(address)) {
+    return res.status(429).json({ ok: false, resposta: 'Muitas senhas erradas. Espere 15 minutos.' });
+  }
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
-    loginFailures.get(address).push(Date.now());
+    loginFailures.set(address, [...(loginFailures.get(address) || []), Date.now()].slice(-5));
     console.log(`Wrong password from ${address} (${cleanName(req.body?.nome) || 'no name'})`);
     return res.status(401).json({ ok: false, resposta: 'Senha errada.' });
   }
@@ -522,11 +532,16 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   }
   // A key only for this Aizen (a new one replaces the old: the old installation stops)
   const key = crypto.randomBytes(24).toString('hex');
+  const again = Boolean(known.keyHash);
+  remote.closeFor(name);
   kick(name, 401, { ok: false, removido: true, resposta: 'Este Aizen entrou de novo em outro lugar.' });
   known.keyHash = hash(key);
   saveDevices();
   console.log(`${name} joined with the password`);
   res.json({ ok: true, token: key });
+  // Whoever has the password gets in: the others always hear about it
+  announce(again ? `O computador ${name} entrou de novo no servidor.` : `Um computador novo entrou no servidor: ${name}.`,
+    'Se não foi você, remova ele no painel e troque a senha dos Aizens.', '');
 });
 
 // A computer waits here for commands
@@ -638,6 +653,13 @@ require('./panel').mount(app, {
   devices, isOnline, kick, saveDevices, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
   backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),
+});
+// After every route. Without this, Express answers a broken request with the inside of the program
+app.use((error, _req, res, _next) => {
+  const status = error.status >= 400 && error.status < 500 ? error.status : 500;
+  if (status === 500) console.error(error);
+  if (res.headersSent) return res.destroy();
+  res.status(status).json({ ok: false, resposta: status === 500 ? 'Deu um erro no servidor.' : 'Pedido inválido.' });
 });
 // Last, when every password and file already exists
 saveDevices();

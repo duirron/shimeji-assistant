@@ -172,8 +172,12 @@ final class MailWatcher
         return all.toString( );
     }
 
-    static String withoutTags( final String html )
+    /** More than anybody reads in a notice; a giant e-mail would keep the computer busy. */
+    private static final int MAX_HTML = 300_000;
+
+    static String withoutTags( final String whole )
     {
+        final String html = whole.length( ) > MAX_HTML ? whole.substring( 0, MAX_HTML ) : whole;
         return html.replaceAll( "(?is)<(script|style|head|title)\\b.*?</\\1>", "" )
                    .replaceAll( "\\s+", " " )
                    .replaceAll( "(?i)<br\\s*/?>|</(p|div|tr|li|h[1-6]|table)>", "\n" )

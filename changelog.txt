@@ -1,5 +1,10 @@
 === Unreleased ===
 
+- Security: many sign ins sent at the same time could go past the limit of 5 wrong passwords on the server. Not any more, and a whole IPv6 home counts as one address.
+- Security: the Aizens tell when a computer joins the server, or joins again.
+- Security: signing out of the panel also closes the remote screens it opened; broken requests no longer show the inside of the server; the server's libraries have fixed versions (package-lock.json).
+- Security: the Aizen only joins a server without HTTPS on the home network.
+- Security: Claude's permission is only asked in the bubble when the whole command fits in it; files are shown with the whole path.
 - New: documentation to use the project from scratch: README (also in English), a full guide for the server in Coolify, .env.example, CONTRIBUTING and SECURITY. The hub also takes RELEASE_KEY and PROXIES in docker-compose.yml.
 - Fixed: the build finds a JDK installed in Program Files (Temurin, Oracle, Microsoft, Zulu).
 - Fixed: the new gestures were up to 10% larger than the original pictures; now they are the same size.

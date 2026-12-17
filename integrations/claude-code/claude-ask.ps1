@@ -36,7 +36,7 @@ function Get-Description($data) {
     $toolInput = $data.tool_input
     switch -Regex ($tool) {
         '^Bash$|^PowerShell$' { return "rodar:`n" + [string]$toolInput.command }
-        '^(Edit|Write|MultiEdit|NotebookEdit)$' { return "alterar o arquivo:`n" + (Split-Path ([string]$toolInput.file_path) -Leaf) }
+        '^(Edit|Write|MultiEdit|NotebookEdit)$' { return "alterar o arquivo:`n" + [string]$(if ($toolInput.file_path) { $toolInput.file_path } else { $toolInput.notebook_path }) }
         '^Read$' { return "ler:`n" + [string]$toolInput.file_path }
         '^WebFetch$' { return "abrir:`n" + [string]$toolInput.url }
         '^WebSearch$' { return "pesquisar:`n" + [string]$toolInput.query }
@@ -63,7 +63,8 @@ try {
 
     $project = if ($data.cwd) { " ($(Split-Path $data.cwd -Leaf))" } else { '' }
     $what = Get-Description $data
-    if ($what.Length -gt 300) { $what = $what.Substring(0, 297) + '...' }
+    # Never ask to allow something that is not all in the bubble: Claude Code asks, showing it whole
+    if ($what.Length -gt 600) { exit 0 }
     $body = @{
         question           = "Claude$project quer $what"
         options            = @('Permitir', 'Negar')

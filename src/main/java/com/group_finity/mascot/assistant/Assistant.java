@@ -822,8 +822,38 @@ public final class Assistant
         } );
     }
 
+    /** Without HTTPS the password and the screens would go open through the internet: only on the home network. */
+    private static boolean isSafeAddress( final String address )
+    {
+        try
+        {
+            final URI uri = URI.create( address );
+            final String host = uri.getHost( );
+            if( host == null )
+            {
+                return false;
+            }
+            return "https".equalsIgnoreCase( uri.getScheme( ) )
+                   || "http".equalsIgnoreCase( uri.getScheme( ) )
+                      && ( !host.contains( "." ) && !host.contains( ":" ) || host.endsWith( ".local" ) || host.endsWith( ".lan" )
+                           || host.matches( "(127|10)(\\.\\d{1,3}){3}|192\\.168(\\.\\d{1,3}){2}|172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2}" )
+                           || host.equals( "[::1]" ) );
+        }
+        catch( final IllegalArgumentException e )
+        {
+            return false;
+        }
+    }
+
     private void askNameAndJoin( final String address )
     {
+        if( !isSafeAddress( address ) )
+        {
+            chat.say( "Use um endereço que começa com https://. Sem isso, a senha iria aberta pela internet." );
+            save( "servidor.url", "" ); // asks for the address again the next time
+            closeChatLater( 6000 );
+            return;
+        }
         final String name = machineName( );
         final String suggestion = name.isEmpty( ) ? System.getProperty( "user.name", "" ).toLowerCase( Locale.ROOT ) : name;
         chat.ask( "Qual nome eu uso para este computador?\n(ex.: trabalho, casa, ana)", false, suggestion, nameAnswer ->

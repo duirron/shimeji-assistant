@@ -21,7 +21,7 @@ Só a versão mais nova do branch `master` recebe correções. O projeto é mant
 ## O que você precisa saber
 
 - **Quem controla o hub conseguiria ver o que passa por ele.** Telas, mensagens e arquivos vão por HTTPS até o servidor, mas não são cifrados de ponta a ponta. Use um servidor seu.
-- A **senha do painel** abre a tela dos computadores que permitem acesso. Use uma longa e ligue a verificação em 2 etapas logo depois do deploy.
+- A **senha do painel** e a **senha dos Aizens** dão acesso à tela dos computadores que permitem. Use senhas longas e diferentes, e ligue a verificação em 2 etapas do painel logo depois do deploy. A senha dos Aizens não tem a segunda etapa, mas os outros Aizens avisam quando um computador entra.
 - O `notify.properties` pode ter senhas em texto, como a do Nextcloud. Não compartilhe.
 - A **trava de senha** do Aizen afasta curiosos, mas não substitui o bloqueio do Windows (Windows+L).
 - O **programa não tem assinatura digital**. Baixe só daqui e, se puder, compile você mesmo.

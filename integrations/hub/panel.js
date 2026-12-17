@@ -32,7 +32,7 @@ function cookies(req) {
   const list = {};
   for (const part of String(req.headers.cookie || '').split(';')) {
     const index = part.indexOf('=');
-    if (index > 0) list[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+    if (index > 0) list[part.slice(0, index).trim()] = part.slice(index + 1).trim(); // ours is only letters and numbers
   }
   return list;
 }
@@ -202,7 +202,9 @@ exports.mount = (app, {
   app.post('/painel/api/arquivo/apagar', requirePanel, express.json({ limit: '2kb' }), (req, res) => res.json({ ok: files.remove(req.body?.id) }));
 
   app.post('/painel/sair', requirePanel, (req, res) => {
-    sessions.delete(cookies(req).aizen_painel);
+    const id = cookies(req).aizen_painel;
+    sessions.delete(id);
+    remote.closeOpenedBy(id); // the screens left open in other tabs
     res.json({ ok: true });
   });
 
@@ -230,7 +232,7 @@ exports.mount = (app, {
   app.get('/painel/api/servidor', requirePanel, async (_req, res) => res.json({ resposta: await serverStatus() }));
 
   app.post('/painel/api/tela', requirePanel, express.json({ limit: '2kb' }), (req, res) => {
-    const result = remote.open(String(req.body?.nome || ''), 'painel');
+    const result = remote.open(String(req.body?.nome || ''), 'painel', cookies(req).aizen_painel);
     res.json(result.error ? { ok: false, resposta: result.error } : { ok: true, endereco: `/tela#${result.ticket}` });
   });
 

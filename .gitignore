@@ -10,6 +10,8 @@ target/
 *.lck
 Thumbs.db
 node_modules/
+integrations/hub/.env
+integrations/hub/docker-compose.override.yml
 conf/servidor.properties
 # As imagens grandes do Gemini ficam so no PC; no projeto vao os quadros cortados (img/Aizen/gestos)
 /arte/novas/*

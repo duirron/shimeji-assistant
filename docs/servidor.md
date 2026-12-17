@@ -40,7 +40,7 @@ Em **`https://<endereço do hub>/painel`** você vê todos os Aizens instalados,
 
 | Botão | O que faz |
 | --- | --- |
-| **Desativar** | Bloqueia aquele Aizen na hora. Ele avisa no balão "Este Aizen foi desativado no painel do servidor" e fica sem servidor, sem mensagens, comandos ou avisos. Nem com a senha ele consegue entrar de novo |
+| **Desativar** | Bloqueia aquele Aizen na hora. Ele avisa no balão "Este Aizen foi desativado no painel do servidor" e fica sem servidor, sem mensagens, comandos ou avisos. Com a senha, ele não entra de novo com esse nome, mas entraria com outro: para cortar alguém que sabe a senha, troque também a `SENHA` |
 | **Reativar** | Devolve o acesso. Ele volta sozinho em até 5 minutos, sem pedir nada |
 | **Remover** | Apaga o Aizen do servidor e invalida a chave dele. Para voltar, ele precisa entrar de novo com a senha (botão direito > Conectar ao servidor) |
 
@@ -115,8 +115,9 @@ O hub confere a assinatura da Amazon e o Skill ID, então só a sua skill conseg
 
 ## Segurança
 
-- Para entrar, o Aizen manda a senha para `/login` e recebe a chave de acesso, que guarda cifrada com a senha. Depois de 5 senhas erradas, o endereço espera 15 minutos.
+- Para entrar, o Aizen manda a senha para `/login` e recebe a chave de acesso, que guarda cifrada com a senha. Depois de 5 senhas erradas, o endereço espera 15 minutos. Quando um computador entra, os outros Aizens avisam.
 - Todas as outras rotas, menos `/health` e `/alexa`, exigem a chave. A rota `/alexa` é protegida pela assinatura da Amazon.
 - Os computadores não aceitam conexões de fora: são eles que vão até o hub. Cada um só executa o que está no seu `servidor.permitir`.
-- Quem souber a senha pode mandar mensagens e os comandos permitidos para os seus Aizens. Para trocar, mude `SENHA` e `TOKEN` no Coolify, e os Aizens vão pedir para entrar de novo (botão direito > Conectar ao servidor).
+- Quem souber a senha dos Aizens pode entrar com um Aizen, mandar mensagens e os comandos permitidos, e **ver e controlar os computadores que deixam acessar**. Use uma senha longa.
+- Se a senha vazar: mude `SENHA` no Coolify, faça o deploy e remova no painel os computadores que você não conhece. Os outros continuam conectados, porque cada um tem a própria chave.
 - O token de API do Coolify só precisa de leitura.

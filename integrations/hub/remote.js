@@ -35,12 +35,12 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     return ticket;
   }
 
-  /** @returns {{ticket?: string, error?: string}} */
-  function open(target, by) {
+  /** @param owner the panel's session, when it is the panel. @returns {{ticket?: string, error?: string}} */
+  function open(target, by, owner = '') {
     target = cleanName(target);
     if (!isKnown(target)) return { error: `Não conheço o computador ${target}.` };
     if (!isOnline(target)) return { error: `O computador ${target} não está conectado.` };
-    const session = { id: random(), target, by, hostKey: random(), fileKey: random(), host: null, viewer: null, timer: null };
+    const session = { id: random(), target, by, owner, hostKey: random(), fileKey: random(), host: null, viewer: null, timer: null };
     sessions.set(session.id, session);
     session.timer = setTimeout(() => close(session), TICKET_MS);
     return { ticket: newTicket(session, TICKET_MS) };
@@ -59,6 +59,11 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     for (const session of [...sessions.values()]) {
       if (session.target === name || session.by === name) close(session, 'Este computador perdeu o acesso ao servidor.');
     }
+  }
+
+  /** Somebody signed out of the panel. */
+  function closeOpenedBy(owner) {
+    for (const session of [...sessions.values()]) if (owner && session.owner === owner) close(session, 'Você saiu do painel.');
   }
 
   async function callHost(session) {
@@ -174,7 +179,7 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
   });
 
   return {
-    open, closeFor,
+    open, closeFor, closeOpenedBy,
     /** The session whose page has this key: it may pass the files that are copied and pasted. */
     byFileKey: (key) => [...sessions.values()].find((s) => s.viewer && s.fileKey === key) || null,
     watched: () => [...sessions.values()].filter((s) => s.host && s.viewer).map((s) => ({ computador: s.target, por: s.by })),
