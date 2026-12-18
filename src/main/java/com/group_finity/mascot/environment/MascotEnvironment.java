@@ -71,6 +71,19 @@ public class MascotEnvironment
             }
         }
 
+        // Under the taskbar of a monitor (the areas leave it out): back on top of it
+        final java.awt.Point anchor = mascot.getAnchor( );
+        for( Area area: impl.getScreens( ) )
+        {
+            if( area.getLeft( ) <= anchor.x && anchor.x <= area.getRight( ) && anchor.y > area.getBottom( )
+                && anchor.y <= area.getBottom( ) + 200 )
+            {
+                mascot.setAnchor( new java.awt.Point( anchor.x, area.getBottom( ) ) );
+                currentWorkArea = area;
+                return currentWorkArea;
+            }
+        }
+
         currentWorkArea = impl.getWorkArea( );
         return currentWorkArea;
     }

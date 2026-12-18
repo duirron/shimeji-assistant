@@ -73,8 +73,13 @@ public abstract class Environment
         for( int j = 0; j < gs.length; j++ )
         {
             final GraphicsDevice gd = gs[ j ];
-            screenRects.put( gd.getIDstring( ), gd.getDefaultConfiguration( ).getBounds( ) );
-            virtualBounds = virtualBounds.union( gd.getDefaultConfiguration( ).getBounds( ) );
+            final Rectangle bounds = gd.getDefaultConfiguration( ).getBounds( );
+            // Without the taskbar: every monitor may have its own, and the floor is on top of it, never behind
+            final java.awt.Insets bar = Toolkit.getDefaultToolkit( ).getScreenInsets( gd.getDefaultConfiguration( ) );
+            final Rectangle work = new Rectangle( bounds.x + bar.left, bounds.y + bar.top,
+                                                  bounds.width - bar.left - bar.right, bounds.height - bar.top - bar.bottom );
+            screenRects.put( gd.getIDstring( ), work.isEmpty( ) ? bounds : work );
+            virtualBounds = virtualBounds.union( bounds );
         }
 
         Environment.screenRects = screenRects;
