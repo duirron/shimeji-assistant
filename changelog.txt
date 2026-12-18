@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- WhatsApp in the bubble: only the name of the person or of the group, with the icon of WhatsApp (no more "falou com você no WhatsApp", nor the "~" before who is not a contact); emojis that Java cannot draw (skin tones, joined ones like families, flags) come out simple instead of broken, in every bubble.
 - Fixed: on a second monitor with its own taskbar, the Aizen stood behind the taskbar; now the floor of every monitor is on top of its taskbar, and a mascot found under it goes back on top.
 - New on the remote screen, after RustDesk: the mouse of the other computer is drawn over the picture (on the phone by default, on the computer from the menu); a "Touchpad" mode on the phone, where the finger moves the mouse little by little and a tap clicks where it is, and the zoomed picture follows the mouse; a tap of two fingers is the right button and three fingers scroll; "Atualizar a imagem", "Salvar um print" (also in the Aizen's window) and "Detalhes da conexão" (pictures and data per second, size).
 - Remote screen on "Automático": when the answers take more than 300 ms for 3 seconds the picture gets smaller (1366 wide) to keep up, and big again after 10 seconds under 150 ms.

@@ -154,8 +154,14 @@ final class WhatsAppWatcher
             final String text = event.get( "text" ).getAsString( );
             switch( event.get( "type" ).getAsString( ) )
             {
-                case "message" -> center.post( new Notification( "whatsapp", event.get( "from" ).getAsString( ) + " falou com você no WhatsApp",
-                        !showText ? "" : text.length( ) > 300 ? text.substring( 0, 300 ) + "..." : text, WhatsAppWatcher::open, 15 ) );
+                case "message" ->
+                {
+                    // The bubble has the icon of WhatsApp: the name of the person or of the group is enough.
+                    // WhatsApp puts "~ " before who is not in the contacts
+                    final String said = text.replaceAll( "(?m)^~\\s*", "" );
+                    center.post( new Notification( "whatsapp", event.get( "from" ).getAsString( ).replaceFirst( "^~\\s*", "" ),
+                            !showText ? "" : said.length( ) > 300 ? said.substring( 0, 300 ) + "..." : said, WhatsAppWatcher::open, 15 ) );
+                }
                 case "error" ->
                 {
                     if( !text.equals( lastError ) )
