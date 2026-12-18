@@ -1005,8 +1005,27 @@ public class Mascot
         final java.awt.Component component = getWindow( ).asComponent( );
         if( component.getX( ) != bounds.x || component.getY( ) != bounds.y )
         {
-            component.setLocation( bounds.x, bounds.y );
+            getWindow( ).moveTo( bounds );
         }
+    }
+
+    /**
+     * On a wall the picture goes a little past it. At the edge of the screen that is not seen,
+     * but between two monitors it showed on the other one: there it is cut at the wall.
+     */
+    private Rectangle wallClip( )
+    {
+        if( isDragging( ) || environment == null )
+        {
+            return null;
+        }
+        final com.group_finity.mascot.environment.Area work = environment.getWorkArea( );
+        final Point at = getAnchor( );
+        if( !work.getLeftBorder( ).isOn( at ) && !work.getRightBorder( ).isOn( at ) )
+        {
+            return null;
+        }
+        return new Rectangle( work.getLeft( ), -100000, work.getRight( ) - work.getLeft( ) + 1, 200000 );
     }
 
     public void apply( )
@@ -1031,6 +1050,7 @@ public class Mascot
 
                 // Set Images
                 getWindow().setImage(getImage().getImage());
+                getWindow().setClip( wallClip( ) );
 
                 // Display
                 if (!getWindow().asComponent().isVisible())

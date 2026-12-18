@@ -38,4 +38,18 @@ public interface TranslucentWindow
         asComponent( ).setBounds( bounds );
         updateImage( );
     }
+
+    /**
+     * Only this part of the screen shows the picture (null: all of it). On a wall between two
+     * monitors, what goes past the wall would show on the other monitor.
+     */
+    public default void setClip( final java.awt.Rectangle area )
+    {
+    }
+
+    /** A frame between two steps: the same picture, somewhere else. */
+    public default void moveTo( final java.awt.Rectangle bounds )
+    {
+        asComponent( ).setLocation( bounds.x, bounds.y );
+    }
 }

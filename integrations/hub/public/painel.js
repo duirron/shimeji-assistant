@@ -26,10 +26,28 @@ function element(tag, attributes, ...children) {
   return node;
 }
 
+/** White drawings in a round badge, as in the Aizen's bubbles: what the answer is about. */
+const ICONS = {
+  computador: ['#b3205c', '<rect x="6" y="6.5" width="12" height="8.5" rx="1.5" fill="none"/><path d="M10 18.5h4M12 15v3.5"/>'],
+  arquivo: ['#0f6cbd', '<path d="M8 5.5h5.5l3 3V18a.5.5 0 0 1-.5.5H8a.5.5 0 0 1-.5-.5V6a.5.5 0 0 1 .5-.5z" fill="none"/><path d="M13.5 5.5v3h3"/>'],
+  trava: ['#5b3f8c', '<rect x="7" y="11" width="10" height="7.5" rx="2" fill="#fff" stroke="none"/><path d="M9 11.5V9.5a3 3 0 0 1 6 0v2" fill="none"/>'],
+};
+
 let toastTimer;
-function toast(text) {
-  $('resposta').textContent = text;
-  $('resposta').hidden = false;
+/** The bubble at the bottom. With a kind it has its icon, and the title is only the name of what it is about. */
+function toast(text, { titulo = '', icone = '' } = {}) {
+  const box = $('resposta');
+  const words = element('span', { class: 'texto' }, titulo && element('strong', {}, titulo), element('span', {}, text));
+  const [color, drawing] = ICONS[icone] || [];
+  if (drawing) {
+    const badge = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    badge.setAttribute('viewBox', '0 0 24 24');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.innerHTML = `<circle cx="12" cy="12" r="12" fill="${color}"/><g stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${drawing}</g>`;
+    box.replaceChildren(badge, words);
+  } else box.replaceChildren(words);
+  box.classList.toggle('com-titulo', Boolean(titulo));
+  box.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('resposta').hidden = true; }, 7000);
 }
@@ -45,7 +63,7 @@ function version(number) {
 async function see(nome) {
   const tab = window.open('about:blank', '_blank'); // now, during the click, or the browser blocks it
   const reply = await api('api/tela', { nome });
-  if (!reply.ok) { tab?.close(); return toast(reply.resposta); }
+  if (!reply.ok) { tab?.close(); return toast(reply.resposta, { titulo: nome, icone: 'computador' }); }
   const address = new URL(reply.endereco, location.href).href;
   if (!tab) { location.href = address; return; }
   tab.opener = null;
@@ -53,8 +71,8 @@ async function see(nome) {
 }
 
 async function request(nome, acao, texto) {
-  toast('Pedindo...');
-  toast(`${nome}: ${(await api('api/pedir', { nome, acao, texto })).resposta}`);
+  toast('Pedindo...', { titulo: nome, icone: 'computador' });
+  toast((await api('api/pedir', { nome, acao, texto })).resposta, { titulo: nome, icone: 'computador' });
 }
 
 async function manage(nome, acao, question) {
@@ -99,7 +117,8 @@ function versionText(c, newest) {
 function waiting(p) {
   const answer = async (acao) => {
     const reply = await api('api/acao', { nome: p.nome, acao, pedido: p.pedido });
-    toast(reply.ok ? (acao === 'aprovar' ? `${p.nome} pode entrar.` : `${p.nome} foi recusado. Se não era você, troque a senha dos Aizens.`) : reply.resposta);
+    toast(reply.ok ? (acao === 'aprovar' ? 'Pode entrar.' : 'Foi recusado. Se não era você, troque a senha dos Aizens.') : reply.resposta,
+      { titulo: p.nome, icone: 'trava' });
     load();
   };
   return element('li', {}, element('div', { class: 'quem' }, element('strong', {}, `${p.nome} quer entrar`),
@@ -150,7 +169,7 @@ const size = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} 
 /** One at a time, with how much has gone. */
 let sending = Promise.resolve();
 function send(list, para) {
-  if (!para) return toast('Nenhum computador para receber.');
+  if (!para) return toast('Nenhum computador para receber.', { icone: 'arquivo' });
   for (const file of list) {
     const text = element('small', {}, 'Na fila');
     const bar = element('progress', { max: 100, value: 0 });
@@ -174,7 +193,7 @@ function send(list, para) {
         if (!cancelled) {
           let reply = 'Não consegui enviar. O arquivo pode ser grande demais ou a internet caiu.';
           try { reply = JSON.parse(upload.responseText).resposta || reply; } catch { /* no answer */ }
-          toast(`${file.name}: ${reply}`);
+          toast(reply, { titulo: file.name, icone: 'arquivo' });
         }
         $('envios').hidden = !$('envios').children.length;
         load().catch(() => {});
@@ -213,7 +232,7 @@ $('soltar').addEventListener('dragleave', () => $('soltar').classList.remove('so
 $('soltar').addEventListener('drop', (e) => {
   $('soltar').classList.remove('sobre');
   const folders = [...e.dataTransfer.items].some((i) => i.webkitGetAsEntry?.()?.isDirectory);
-  if (folders) return toast('Pasta não dá. Compacte em um zip e mande o zip.');
+  if (folders) return toast('Pasta não dá. Compacte em um zip e mande o zip.', { icone: 'arquivo' });
   send([...e.dataTransfer.files], $('destino').value);
 });
 
@@ -222,7 +241,7 @@ $('trocar').onclick = async () => {
   if (!codigo) return;
   const reply = await api('api/2fa', { codigo });
   if (reply.ok) location.reload();
-  else toast(reply.resposta);
+  else toast(reply.resposta, { titulo: 'Trocar de celular', icone: 'trava' });
 };
 
 const STATES = { rodando: 'Atualizando', finished: 'No ar', failed: 'Falhou' };

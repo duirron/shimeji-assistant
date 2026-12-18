@@ -56,7 +56,49 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
         // the animation thread (showAt) must not draw at once
         synchronized( paintLock )
         {
+            if( destination != null )
+            {
+                // the part of the picture that is shown, when it is cut at a wall
+                source = new java.awt.Point( destination.x - wholeX, destination.y - wholeY );
+            }
             paintLocked( imageHandle, alpha, destination );
+        }
+    }
+
+    /** Where the whole picture would be (the window may show only part of it) and the part shown. */
+    private int wholeX;
+    private int wholeY;
+    private java.awt.Point source = new java.awt.Point( );
+    private volatile Rectangle clip;
+
+    @Override
+    public void setClip( final Rectangle area )
+    {
+        clip = area;
+    }
+
+    /** The part of the picture at these bounds that may be seen. */
+    private Rectangle visible( final Rectangle bounds )
+    {
+        final Rectangle area = clip;
+        if( area == null )
+        {
+            return bounds;
+        }
+        final Rectangle seen = bounds.intersection( area );
+        return seen.isEmpty( ) ? bounds : seen;
+    }
+
+    @Override
+    public void moveTo( final Rectangle bounds )
+    {
+        if( clip == null )
+        {
+            setLocation( bounds.x, bounds.y );
+        }
+        else
+        {
+            showAt( bounds );
         }
     }
 
@@ -106,11 +148,13 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
                 size.cx = windowRect.Width( );
                 size.cy = windowRect.Height( );
             }
-            final POINT zero = new POINT( );
+            final POINT from = new POINT( );
+            from.x = source.x;
+            from.y = source.y;
             User32.INSTANCE.UpdateLayeredWindow( 
                             hWnd, Pointer.NULL, 
                             lt, size,
-                            memDC, zero, 0, bf, User32.ULW_ALPHA );
+                            memDC, from, 0, bf, User32.ULW_ALPHA );
 
             // Replace the bitmap you
             Gdi32.INSTANCE.SelectObject( memDC, oldBmp );
@@ -196,21 +240,33 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow
         if( current != null && isDisplayable( ) )
         {
             // Standing still: 25 times a second the same picture in the same place cost 2-3% of a core
+            final Rectangle seen = visible( bounds );
             if( isVisible( ) && current.getHandle( ).equals( shownHandle ) && getAlpha( ) == shownAlpha && bounds.equals( shownBounds )
-                && bounds.equals( getBounds( ) ) )
+                && seen.equals( getBounds( ) ) )
             {
                 return;
             }
             shownHandle = current.getHandle( );
             shownAlpha = getAlpha( );
             shownBounds = new Rectangle( bounds );
+            synchronized( paintLock )
+            {
+                wholeX = bounds.x;
+                wholeY = bounds.y;
+            }
             // Move and redraw in one native call...
-            paint( current.getHandle( ), getAlpha( ), bounds );
+            paint( current.getHandle( ), getAlpha( ), seen );
             // ...then tell Swing where the window now is (it is already there: nothing moves)
-            setBounds( bounds );
+            setBounds( seen );
         }
         else
         {
+            synchronized( paintLock )
+            {
+                wholeX = bounds.x;
+                wholeY = bounds.y;
+                source = new java.awt.Point( );
+            }
             setBounds( bounds );
             repaint( );
         }
