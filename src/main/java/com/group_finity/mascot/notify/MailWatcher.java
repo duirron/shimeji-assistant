@@ -132,7 +132,9 @@ final class MailWatcher
     {
         final MailBox.Mail mail = MailBox.read( message );
         MailBox.remember( mail );
-        center.post( new Notification( "email", "Email novo de " + mail.from( ), mail.title( ) + "\n(clique para ver mais)", ( ) -> mail.show( config ), 0 ) );
+        // The icon says it is an e-mail: the title is only who sent it, without the address
+        final String name = mail.from( ).replaceFirst( "\\s*\\([^()]*@[^()]*\\)$", "" ).strip( );
+        center.post( new Notification( "email", name.isEmpty( ) ? mail.from( ) : name, mail.title( ), ( ) -> mail.show( config ), 0 ) );
     }
 
     /** The text of an e-mail: its plain version, or the HTML one without the tags. */

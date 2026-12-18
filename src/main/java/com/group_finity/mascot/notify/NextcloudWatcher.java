@@ -144,7 +144,7 @@ final class NextcloudWatcher
 
         if( fresh.size( ) > MAX_SEPARATE )
         {
-            center.post( new Notification( "nextcloud", "Notificações novas na intranet",
+            center.post( new Notification( "nextcloud", "Intranet",
                                            fresh.size( ) + " notificações novas.", openLink( null ), 0 ) );
             return;
         }
@@ -153,8 +153,8 @@ final class NextcloudWatcher
             final String subject = text( item, "subject" );
             final String message = text( item, "message" );
             final String app = text( item, "app" );
-            center.post( new Notification( "nextcloud", "Notificação nova na intranet" + ( app.isEmpty( ) ? "" : " (" + app + ")" ),
-                                           message.isEmpty( ) ? subject : subject + "\n" + message,
+            center.post( new Notification( "nextcloud", subject.isEmpty( ) ? "Intranet" + ( app.isEmpty( ) ? "" : " (" + app + ")" ) : subject,
+                                           message,
                                            openLink( text( item, "link" ) ), 0 ) );
         }
     }

@@ -29,9 +29,9 @@ final class BubblePainter
         final int maxTextWidth = (int)Math.round( 320 * scale );
         final int fontSize = (int)Math.round( 13 * scale );
 
-        final boolean whatsApp = "whatsapp".equals( n.source( ) );
-        final int icon = whatsApp ? (int)Math.round( 22 * scale ) : 0;
-        final int iconGap = whatsApp ? (int)Math.round( 8 * scale ) : 0;
+        final boolean hasIcon = hasIcon( n.source( ) );
+        final int icon = hasIcon ? (int)Math.round( 22 * scale ) : 0;
+        final int iconGap = hasIcon ? (int)Math.round( 8 * scale ) : 0;
 
         final StringBuilder html = new StringBuilder( );
         html.append( "<b style='font-size:" ).append( fontSize + 2 ).append( "pt'>" ).append( escape( drawable( n.title( ) ) ) ).append( "</b>" );
@@ -95,16 +95,130 @@ final class BubblePainter
         g.draw( outline );
 
         g.translate( boxX + padding, padding );
-        if( whatsApp )
+        if( hasIcon )
         {
             // on the line of the title
             final int titleHeight = label.getFontMetrics( label.getFont( ).deriveFont( Font.BOLD, fontSize + 2f ) ).getHeight( );
-            paintWhatsApp( g, 0, Math.max( 0, ( titleHeight - icon ) / 2 ), icon );
+            paintIcon( g, n.source( ), 0, Math.max( 0, ( titleHeight - icon ) / 2 ), icon );
             g.translate( icon + iconGap, 0 );
         }
         label.paint( g );
         g.dispose( );
         return image;
+    }
+
+    /** Where the message came from, shown by an icon instead of words; the Aizen's own words have none. */
+    static boolean hasIcon( final String source )
+    {
+        return switch( source == null ? "" : source )
+        {
+            case "whatsapp", "email", "outlook", "calendar", "nextcloud", "lembrete", "servidor", "trava", "claude", "mensagem" -> true;
+            default -> false;
+        };
+    }
+
+    /** A white drawing in a round coloured badge, in a box of 24 units. */
+    private static void paintIcon( final Graphics2D g, final String source, final int x, final int y, final int size )
+    {
+        if( source.equals( "whatsapp" ) )
+        {
+            paintWhatsApp( g, x, y, size );
+            return;
+        }
+        final Graphics2D icon = (Graphics2D)g.create( );
+        icon.translate( x, y );
+        final double s = size / 24.0;
+        icon.scale( s, s );
+        icon.setRenderingHint( RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE );
+        icon.setColor( switch( source )
+        {
+            case "email", "outlook" -> new Color( 0x0F6CBD );
+            case "calendar" -> new Color( 0xD93025 );
+            case "nextcloud" -> new Color( 0x0082C9 );
+            case "lembrete" -> new Color( 0xE37400 );
+            case "servidor" -> new Color( 0x4A5563 );
+            case "trava" -> new Color( 0x5B3F8C );
+            case "claude" -> new Color( 0xC15F3C );
+            default -> new Color( 0xB3205C );
+        } );
+        icon.fill( new java.awt.geom.Ellipse2D.Double( 0, 0, 24, 24 ) );
+        icon.setColor( Color.WHITE );
+        icon.setStroke( new BasicStroke( 1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND ) );
+        switch( source )
+        {
+            case "email", "outlook" ->
+            {
+                icon.draw( new RoundRectangle2D.Double( 5.5, 7.5, 13, 9.5, 2, 2 ) );
+                final Path2D flap = new Path2D.Double( );
+                flap.moveTo( 6, 8.5 );
+                flap.lineTo( 12, 13 );
+                flap.lineTo( 18, 8.5 );
+                icon.draw( flap );
+            }
+            case "calendar" ->
+            {
+                icon.draw( new RoundRectangle2D.Double( 6, 7, 12, 11, 2, 2 ) );
+                icon.fill( new java.awt.geom.Rectangle2D.Double( 6, 7, 12, 3.2 ) );
+                icon.draw( new java.awt.geom.Line2D.Double( 9, 5.5, 9, 8 ) );
+                icon.draw( new java.awt.geom.Line2D.Double( 15, 5.5, 15, 8 ) );
+                for( int i = 0; i < 3; i++ )
+                {
+                    icon.fill( new java.awt.geom.Rectangle2D.Double( 8.2 + i * 3, 12, 1.8, 1.8 ) );
+                    icon.fill( new java.awt.geom.Rectangle2D.Double( 8.2 + i * 3, 15, 1.8, 1.8 ) );
+                }
+            }
+            case "nextcloud" ->
+            {
+                final java.awt.geom.Area cloud = new java.awt.geom.Area( new java.awt.geom.Ellipse2D.Double( 5, 11, 7, 6 ) );
+                cloud.add( new java.awt.geom.Area( new java.awt.geom.Ellipse2D.Double( 8.5, 7, 8, 8 ) ) );
+                cloud.add( new java.awt.geom.Area( new java.awt.geom.Ellipse2D.Double( 13, 10.5, 6.5, 6.5 ) ) );
+                cloud.add( new java.awt.geom.Area( new java.awt.geom.Rectangle2D.Double( 8.5, 13, 7.5, 4 ) ) );
+                icon.fill( cloud );
+            }
+            case "lembrete" ->
+            {
+                icon.draw( new java.awt.geom.Ellipse2D.Double( 6.5, 7, 11, 11 ) );
+                final Path2D hands = new Path2D.Double( );
+                hands.moveTo( 12, 9.5 );
+                hands.lineTo( 12, 12.5 );
+                hands.lineTo( 14.3, 14 );
+                icon.draw( hands );
+                icon.draw( new java.awt.geom.Line2D.Double( 5.5, 7.5, 7.5, 5.5 ) );
+                icon.draw( new java.awt.geom.Line2D.Double( 18.5, 7.5, 16.5, 5.5 ) );
+            }
+            case "servidor" ->
+            {
+                icon.draw( new RoundRectangle2D.Double( 6.5, 6, 11, 5, 1.5, 1.5 ) );
+                icon.draw( new RoundRectangle2D.Double( 6.5, 13, 11, 5, 1.5, 1.5 ) );
+                icon.fill( new java.awt.geom.Ellipse2D.Double( 8.5, 7.8, 1.5, 1.5 ) );
+                icon.fill( new java.awt.geom.Ellipse2D.Double( 8.5, 14.8, 1.5, 1.5 ) );
+            }
+            case "trava" ->
+            {
+                icon.fill( new RoundRectangle2D.Double( 7, 11, 10, 7.5, 2, 2 ) );
+                icon.draw( new java.awt.geom.Arc2D.Double( 9, 6, 6, 8.5, 0, 180, java.awt.geom.Arc2D.OPEN ) );
+                icon.draw( new java.awt.geom.Line2D.Double( 9, 10.3, 9, 11.5 ) );
+                icon.draw( new java.awt.geom.Line2D.Double( 15, 10.3, 15, 11.5 ) );
+            }
+            case "claude" ->
+            {
+                for( int i = 0; i < 8; i++ )
+                {
+                    final double angle = Math.PI * i / 4;
+                    icon.draw( new java.awt.geom.Line2D.Double( 12 + Math.cos( angle ) * 1.8, 12 + Math.sin( angle ) * 1.8,
+                                                                12 + Math.cos( angle ) * 6.2, 12 + Math.sin( angle ) * 6.2 ) );
+                }
+            }
+            default ->
+            {
+                final Path2D bubble = new Path2D.Double( new RoundRectangle2D.Double( 6, 6.5, 12, 8.5, 3, 3 ) );
+                bubble.moveTo( 9, 15 );
+                bubble.lineTo( 8.5, 18 );
+                bubble.lineTo( 12, 15 );
+                icon.fill( new java.awt.geom.Area( bubble ) );
+            }
+        }
+        icon.dispose( );
     }
 
     /** The green round balloon with a phone, as the icon of WhatsApp. */

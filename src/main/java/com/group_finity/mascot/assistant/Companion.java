@@ -252,7 +252,7 @@ public final class Companion
             final long now = System.currentTimeMillis( );
             for( final Reminders.Reminder reminder : reminders.takeDue( ) )
             {
-                Assistant.sayFrom( "lembrete", "Lembrete!", reminder.text( ) );
+                Assistant.sayFrom( "lembrete", reminder.text( ), "" );
                 react( "feliz" );
             }
 

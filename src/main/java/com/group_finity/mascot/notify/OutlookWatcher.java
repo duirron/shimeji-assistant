@@ -139,18 +139,19 @@ final class OutlookWatcher
             {
                 final String from = text( event, "from" );
                 final String subject = text( event, "subject" );
-                center.post( new Notification( "outlook", "Email novo" + ( from.isEmpty( ) ? "" : " de " + from ),
-                                               ( subject.isEmpty( ) ? "(sem assunto)" : subject ) + "\n(clique para ver mais)",
+                center.post( new Notification( "outlook", from.isEmpty( ) ? "E-mail novo" : from,
+                                               subject.isEmpty( ) ? "(sem assunto)" : subject,
                                                ( ) -> MailWindow.show( from, subject, text( event, "when" ), text( event, "body" ),
                                                                        open( text( event, "id" ) ), null ), 0 ) );
             }
             case "event" ->
             {
                 final int minutes = event.get( "minutes" ).getAsInt( );
-                final String when = minutes <= 0 ? "começando agora" : minutes == 1 ? "em 1 minuto" : "em " + minutes + " minutos";
+                final String when = minutes <= 0 ? "Começando agora" : minutes == 1 ? "Em 1 minuto" : "Em " + minutes + " minutos";
                 final String location = text( event, "location" );
-                center.post( new Notification( "calendar", "Evento " + when + " (" + text( event, "start" ) + ")",
-                                               text( event, "subject" ) + ( location.isEmpty( ) ? "" : "\n" + location ),
+                final String subject = text( event, "subject" );
+                center.post( new Notification( "calendar", subject.isEmpty( ) ? "Evento" : subject,
+                                               when + ", às " + text( event, "start" ) + ( location.isEmpty( ) ? "" : "\n" + location ),
                                                open( text( event, "id" ) ), 30 ) );
             }
             case "status" -> log.log( Level.INFO, "Outlook watcher: {0}", text( event, "text" ) );

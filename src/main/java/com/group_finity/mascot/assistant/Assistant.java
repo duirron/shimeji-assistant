@@ -1003,7 +1003,7 @@ public final class Assistant
             {
                 return "A mensagem veio vazia.";
             }
-            sayFrom( "mensagem", "Mensagem de " + from + ":", args.text( ) );
+            sayFrom( "mensagem", from, args.text( ) );
             Companion.react( "feliz" );
             return "Entreguei a mensagem.";
         } );

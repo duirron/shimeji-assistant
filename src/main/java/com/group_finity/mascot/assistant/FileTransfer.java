@@ -505,8 +505,8 @@ final class FileTransfer
         {
             return;
         }
-        final String who = PANEL.equals( from ) ? "do painel" : "de " + from;
-        center.post( new Notification( "mensagem", "Chegou um arquivo " + who + ".", file.getFileName( ) + " (" + readable( size ) + ")\n(clique para abrir a pasta)", ( ) ->
+        final String who = PANEL.equals( from ) ? "Do painel" : "De " + from;
+        center.post( new Notification( "mensagem", file.getFileName( ).toString( ), who + ", " + readable( size ), ( ) ->
         {
             try
             {
