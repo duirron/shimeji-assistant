@@ -19,4 +19,9 @@ public interface Dwmapi extends StdCallLibrary
     int DWMWA_CLOAKED = 14;
     
     NativeLong DwmGetWindowAttribute( Pointer hwnd, int dwAttribute, LongByReference pvAttribute, int cbAttribute );
+
+    /** The window as it is seen, without the invisible borders of Windows 10 and 11. */
+    int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    NativeLong DwmGetWindowAttribute( Pointer hwnd, int dwAttribute, RECT pvAttribute, int cbAttribute );
 }

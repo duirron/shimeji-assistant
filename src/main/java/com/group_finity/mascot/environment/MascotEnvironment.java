@@ -71,14 +71,18 @@ public class MascotEnvironment
             }
         }
 
-        // Under the taskbar of a monitor (the areas leave it out): back on top of it
+        // Under the taskbar of a monitor (the areas leave it out): he comes falling from the top.
+        // Not while he is held: only when he is let go there
         final java.awt.Point anchor = mascot.getAnchor( );
         for( Area area: impl.getScreens( ) )
         {
             if( area.getLeft( ) <= anchor.x && anchor.x <= area.getRight( ) && anchor.y > area.getBottom( )
                 && anchor.y <= area.getBottom( ) + 200 )
             {
-                mascot.setAnchor( new java.awt.Point( anchor.x, area.getBottom( ) ) );
+                if( !mascot.isDragging( ) )
+                {
+                    mascot.setAnchor( new java.awt.Point( anchor.x, area.getTop( ) + 2 ) );
+                }
                 currentWorkArea = area;
                 return currentWorkArea;
             }

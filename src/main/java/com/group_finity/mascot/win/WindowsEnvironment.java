@@ -208,15 +208,34 @@ class WindowsEnvironment extends Environment
         final RECT out = new RECT();
         User32.INSTANCE.GetWindowRect( ie, out );
         final RECT in = new RECT();
-        if( getWindowRgnBox( ie, in ) == User32.ERROR )
-        {
-            //log.log( Level.INFO, "getWindowRgnBox == User32.ERROR" );
-            in.left = 0;
-            in.top = 0;
-            in.right = out.right - out.left;
-            in.bottom = out.bottom - out.top;
-        }
+        inside( ie, out, in );
         return new Rectangle( out.left + in.left, out.top + in.top, in.Width( ), in.Height( ) );
+    }
+
+    /**
+     * The part of the window that is seen, relative to GetWindowRect: its region when it has one,
+     * else what DWM draws (without the invisible borders of Windows 10 and 11), else all of it.
+     */
+    private static void inside( final Pointer ie, final RECT out, final RECT in )
+    {
+        if( getWindowRgnBox( ie, in ) != User32.ERROR )
+        {
+            return;
+        }
+        final RECT seen = new RECT( );
+        if( Dwmapi.INSTANCE.DwmGetWindowAttribute( ie, Dwmapi.DWMWA_EXTENDED_FRAME_BOUNDS, seen, seen.size( ) ).longValue( ) == 0
+            && seen.right > seen.left && seen.bottom > seen.top )
+        {
+            in.left = seen.left - out.left;
+            in.top = seen.top - out.top + 1; // on the 1-pixel border of Windows 11, not floating over it
+            in.right = seen.right - out.left;
+            in.bottom = seen.bottom - out.top;
+            return;
+        }
+        in.left = 0;
+        in.top = 0;
+        in.right = out.right - out.left;
+        in.bottom = out.bottom - out.top;
     }
 
     private static int getWindowRgnBox( final Pointer window, final RECT rect )
@@ -249,14 +268,7 @@ class WindowsEnvironment extends Environment
         final RECT out = new RECT();
         User32.INSTANCE.GetWindowRect( ie, out );
         final RECT in = new RECT();
-        if( getWindowRgnBox( ie, in ) == User32.ERROR )
-        {
-            //log.log( Level.INFO, "getWindowRgnBox == User32.ERROR" );
-            in.left = 0;
-            in.top = 0;
-            in.right = out.right - out.left;
-            in.bottom = out.bottom - out.top;
-        }
+        inside( ie, out, in );
 
         User32.INSTANCE.MoveWindow( ie, rect.x - in.left, rect.y - in.top, rect.width + out.Width() - in.Width(),
                                     rect.height + out.Height() - in.Height(), 1 );
