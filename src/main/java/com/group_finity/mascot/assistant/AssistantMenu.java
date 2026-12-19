@@ -146,6 +146,13 @@ public final class AssistantMenu
             share.addItemListener( event -> Assistant.setClaudeShared( share.isSelected( ) ) );
             settings.addSeparator( );
         }
+        final JCheckBoxMenuItem arrow = check( settings, 0, "Brincar com a seta do mouse", Assistant.isPlaying( mascot, CursorPlay.SETTING ) );
+        arrow.setToolTipText( "Quando a seta fica parada um tempo, ele vai buscar e joga longe. Mexer no mouse acaba a brincadeira" );
+        arrow.addItemListener( event -> Assistant.setPlaying( mascot, CursorPlay.SETTING, arrow.isSelected( ) ) );
+        final JCheckBoxMenuItem windowsGame = check( settings, 0, "Empurrar as janelas", Assistant.isPlaying( mascot, "Throwing" ) );
+        windowsGame.setToolTipText( "De vez em quando ele empurra para o lado a janela que não está maximizada (sempre fica um pedaço na tela)" );
+        windowsGame.addItemListener( event -> Assistant.setPlaying( mascot, "Throwing", windowsGame.isSelected( ) ) );
+        settings.addSeparator( );
         item( settings, 0, "Trocar a cidade do clima...", Assistant::askWeatherCityNow );
         item( settings, 0, server ? "Conectar ao servidor de novo..." : "Conectar ao servidor...", ( ) -> Assistant.setupServer( mascot ) );
 

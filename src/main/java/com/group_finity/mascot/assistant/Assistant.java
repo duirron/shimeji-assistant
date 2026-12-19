@@ -425,6 +425,7 @@ public final class Assistant
             {
                 Companion.start( assistant.config, assistant.reminders );
                 assistant.weather.start( );
+                CursorPlay.start( );
             } );
             // When it opens: the microphone as it was left (a question only the first time), then the server's password (if a server is set)
             final Timer later = new Timer( 10000, e -> assistant.askPasswordAtStart( 1 ) );
@@ -1102,6 +1103,20 @@ public final class Assistant
              } );
 
         add( "obrigado", "de nada", List.of( "obrigado", "obrigada", "valeu" ), args -> "De nada!" );
+
+        // His games: the "não" ones first, because "não deixa brincar..." also has "deixa brincar..."
+        add( "seta_nao", "para de brincar com a seta do mouse",
+             List.of( "para de brincar com a seta", "não brinca com a seta", "não brinca com o mouse", "para de brincar com o mouse" ),
+             args -> args.from( ) != null ? "Isso só pedindo no próprio computador." : playSetting( CursorPlay.SETTING, false ) );
+        add( "seta_sim", "brinca com a seta do mouse",
+             List.of( "pode brincar com a seta", "brinca com a seta", "brinca com o mouse", "pode brincar com o mouse" ),
+             args -> args.from( ) != null ? "Isso só pedindo no próprio computador." : playSetting( CursorPlay.SETTING, true ) );
+        add( "janelas_nao", "para de empurrar as janelas",
+             List.of( "para de empurrar as janelas", "não empurra as janelas", "para de jogar as janelas", "não joga as janelas" ),
+             args -> args.from( ) != null ? "Isso só pedindo no próprio computador." : playSetting( "Throwing", false ) );
+        add( "janelas_sim", "empurra as janelas",
+             List.of( "pode empurrar as janelas", "empurra as janelas", "pode jogar as janelas", "joga as janelas" ),
+             args -> args.from( ) != null ? "Isso só pedindo no próprio computador." : playSetting( "Throwing", true ) );
 
         // Only through the API (from other computers or the server): no phrases of their own
         add( "mensagem", "mostra uma mensagem de outro computador", List.of( ), args ->
@@ -1786,6 +1801,37 @@ public final class Assistant
             }
         } );
         return "ok";
+    }
+
+    /** His games with the mouse arrow ("BrincarSeta") and with the windows ("Throwing"). */
+    static boolean isPlaying( final Mascot mascot, final String setting )
+    {
+        return Main.getInstance( ).getMascotBooleanSetting( setting, mascot );
+    }
+
+    static void setPlaying( final Mascot mascot, final String setting, final boolean on )
+    {
+        if( setting.equals( CursorPlay.SETTING ) )
+        {
+            CursorPlay.setOn( mascot, on );
+        }
+        else
+        {
+            Main.getInstance( ).setMascotBooleanSetting( setting, mascot, on );
+        }
+    }
+
+    private static String playSetting( final String setting, final boolean on )
+    {
+        final Mascot mascot = Main.getInstance( ).getManager( ).findMessenger( );
+        if( mascot == null )
+        {
+            return "Agora não consigo.";
+        }
+        setPlaying( mascot, setting, on );
+        final boolean arrow = setting.equals( CursorPlay.SETTING );
+        return on ? ( arrow ? "Oba! Quando a seta ficar parada um tempo, eu vou buscar." : "Pode deixar: vou empurrar as janelas de vez em quando." )
+                  : ( arrow ? "Tá bom, não mexo mais na seta." : "Tá bom, não empurro mais as janelas." );
     }
 
     static boolean isRemoteAllowed( )

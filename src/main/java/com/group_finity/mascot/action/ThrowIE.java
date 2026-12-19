@@ -56,18 +56,18 @@ public class ThrowIE extends Animate
 
         if( activeIE.isVisible( ) )
         {
-            if( getMascot( ).isLookRight( ) )
-            {
-                getEnvironment( ).moveActiveIE( new Point( activeIE.getLeft( ) + getInitialVx( ),
-                                                           activeIE.getTop( ) + getInitialVy( ) + (int)( getTime( ) * getGravity( ) ) ) );
-            }
-            else
-            {
-                getEnvironment( ).moveActiveIE( new Point( activeIE.getLeft( ) - getInitialVx( ), 
-                                                           activeIE.getTop( ) + getInitialVy( ) + (int)( getTime( ) * getGravity( ) ) ) );
-            }
+            final int dx = getMascot( ).isLookRight( ) ? getInitialVx( ) : -getInitialVx( );
+            final Point to = new Point( activeIE.getLeft( ) + dx, activeIE.getTop( ) + getInitialVy( ) + (int)( getTime( ) * getGravity( ) ) );
+            // Pushed to the side, not out of the screen: a piece of it always stays to be caught again
+            final Area screen = getEnvironment( ).getScreen( );
+            to.x = Math.max( screen.getLeft( ) - activeIE.getWidth( ) + KEEP, Math.min( screen.getRight( ) - KEEP, to.x ) );
+            to.y = Math.max( screen.getTop( ), Math.min( screen.getBottom( ) - KEEP, to.y ) );
+            getEnvironment( ).moveActiveIE( to );
         }
     }
+
+    /** How much of a pushed window stays on the screen. */
+    private static final int KEEP = 260;
 
     private int getInitialVx( ) throws VariableException
     {

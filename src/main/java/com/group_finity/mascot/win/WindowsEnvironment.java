@@ -35,6 +35,8 @@ class WindowsEnvironment extends Environment
     private static String[ ] windowTitles = null;
 
     private static String[ ] windowTitlesBlacklist = null;
+
+    private static final String OLD_DEFAULT = "Chat/Notepad/Friends/Windows Live Messenger";
     
     private enum IEResult { INVALID, NOT_IE, IE_OUT_OF_BOUNDS, IE };
     
@@ -55,6 +57,20 @@ class WindowsEnvironment extends Environment
         // optimisation to remove empty windows from consideration without the loop.
         // Program Manager hard coded exception as there's issues if we mess with it
         if( ieTitle.isEmpty( ) || ieTitle.equals( "Program Manager" ) )
+        {
+            ieCache.put( ie, false );
+            return false;
+        }
+
+        // Not his own windows (bubbles, conversations, the remote screen), nor the ones made to stay
+        // out of the way (tool windows, overlays that take no clicks), nor tiny ones
+        final com.sun.jna.ptr.IntByReference process = new com.sun.jna.ptr.IntByReference( );
+        User32.INSTANCE.GetWindowThreadProcessId( ie, process );
+        final int extended = User32.INSTANCE.GetWindowLongW( ie, -20 ); // GWL_EXSTYLE
+        final RECT box = new RECT( );
+        User32.INSTANCE.GetWindowRect( ie, box );
+        if( process.getValue( ) == (int)ProcessHandle.current( ).pid( ) || ( extended & ( 0x80 | 0x08000000 | 0x20 ) ) != 0
+            || box.right - box.left < 200 || box.bottom - box.top < 120 )
         {
             ieCache.put( ie, false );
             return false;
@@ -80,7 +96,11 @@ class WindowsEnvironment extends Environment
         // whitelist
         boolean whitelistInUse = false;
         if( windowTitles == null )
-            windowTitles = Main.getInstance( ).getProperties( ).getProperty( "InteractiveWindows", "" ).split( "/" );
+        {
+            // The old default (only chats and the Notepad) left out every program in use: it means all of them now
+            final String chosen = Main.getInstance( ).getProperties( ).getProperty( "InteractiveWindows", "" );
+            windowTitles = ( chosen.equals( OLD_DEFAULT ) ? "" : chosen ).split( "/" );
+        }
         for( String windowTitle : windowTitles )
         {
             if( !windowTitle.trim( ).isEmpty( ) )
@@ -94,16 +114,9 @@ class WindowsEnvironment extends Environment
             }
         }
         
-        if( whitelistInUse || !blacklistInUse )
-        {
-            ieCache.put( ie, false );
-            return false;
-        }
-        else
-        {
-            ieCache.put( ie, true );
-            return true;
-        }
+        // Only the ones chosen, when there is a choice; else every window not blacklisted
+        ieCache.put( ie, !whitelistInUse );
+        return !whitelistInUse;
     }
     
     private static IEResult isViableIE( Pointer ie )

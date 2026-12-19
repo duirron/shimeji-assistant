@@ -199,6 +199,13 @@ public final class Companion
 
     // ---------------------------------------------------------------- focus mode
 
+    /** In focus mode or napping: no games then. */
+    static boolean isQuiet( )
+    {
+        final Companion companion = instance;
+        return companion != null && ( companion.napping || companion.focusUntil > System.currentTimeMillis( ) );
+    }
+
     static String startFocus( final int minutes )
     {
         final Companion companion = instance;
