@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- Docs: new page "Segurança do servidor" (docs/seguranca-do-servidor.md), linked from the README and SECURITY.md: the steps every hub must have (long passwords, two step check, Cloudflare Tunnel and Turnstile, firewall that also closes the ports Docker publishes, SSH by key only, Coolify behind Cloudflare Access and refused by IP, Coolify API closed, updates, backup on the server), with checks to run from outside.
 - Fixed: on top of a window the Aizen floated one pixel above it, and on its sides and bottom he stood 7 pixels away (the invisible borders of Windows 10 and 11): now he is on the window as it is seen.
 - Fixed: let go under the taskbar, he comes falling from the top of the screen (he was pushed onto the taskbar).
 - Fixed: the Aizen never played with the windows, because only windows called "Chat", "Notepad" or "Windows Live Messenger" counted (the old default of Shimeji). Now every window that is not maximized counts (not his own ones, nor small or tool windows), and he pushes them to the side instead of out of the screen: a piece always stays visible.

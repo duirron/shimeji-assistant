@@ -60,6 +60,21 @@ O programa não tem assinatura digital, então o Windows pode mostrar "O Windows
 
 **[Guia completo, passo a passo](docs/instalar-no-coolify.md)**, com todas as variáveis, deploy automático, backup, problemas comuns e como usar sem o Coolify.
 
+### Segurança do servidor: obrigatória
+
+O hub pode mostrar e controlar a tela dos seus computadores. **Não use o projeto sem fazer tudo isto:**
+
+1. Senhas longas e diferentes em `SENHA` e `PAINEL_SENHA`, e a verificação em 2 etapas do painel ligada logo depois do deploy.
+2. O hub atrás de um **túnel da Cloudflare** (`CLOUDFLARE_TUNEL`), com o **Turnstile** no login do painel.
+3. Firewall com só as portas 80 e 443 abertas, **inclusive as que o Docker publica** (o `ufw` sozinho não as fecha).
+4. SSH só com chave, sem senha.
+5. O painel do **Coolify** só pelo túnel, protegido pelo **Cloudflare Access**, e recusado para quem chega pelo IP do servidor.
+6. A API do Coolify fechada por IP ou por token de serviço.
+7. Atualizações automáticas do sistema, `fail2ban` e backup guardado no servidor.
+8. Conferir a chave de cada computador novo e ligar o acesso remoto só onde precisa.
+
+**[Como fazer cada passo, com exemplos e testes](docs/seguranca-do-servidor.md)**. A página é pública de propósito: a proteção vem das suas senhas e regras, não de esconder como o projeto funciona. Mas **nunca publique os seus valores** (IP, domínios, e-mails, tokens, senhas).
+
 ## Instalar em outro computador
 
 Rode `build.cmd instalador` e mande o arquivo `target\Aizen.exe`. Ele leva o Java e o endereço do seu servidor, mas nunca a senha. [Passo a passo](docs/outro-computador.md)
@@ -104,6 +119,7 @@ O som do microfone não sai do computador. O acesso remoto vem **desligado**, e 
 | Documento | Sobre |
 | --- | --- |
 | [Instalar no Coolify](docs/instalar-no-coolify.md) | Subir o servidor do zero |
+| [Segurança do servidor](docs/seguranca-do-servidor.md) | **Obrigatório:** túnel, firewall, Access, senhas e testes |
 | [Servidor](docs/servidor.md) | Painel, arquivos, Wake-on-LAN, celular e Alexa |
 | [Vários computadores](docs/outro-computador.md) | Instalar em outros PCs e conversar entre eles |
 | [Acesso remoto](docs/acesso-remoto.md) | Ver a tela, copiar e colar, atualização automática, e-mail e WhatsApp |

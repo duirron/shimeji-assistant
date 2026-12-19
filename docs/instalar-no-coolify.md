@@ -7,7 +7,7 @@ Para saber o que o hub faz depois de instalado, veja [servidor.md](servidor.md).
 ## Antes de começar
 
 - Um **Coolify** funcionando (versão 4). Se ainda não tem, siga a [instalação oficial](https://coolify.io/docs).
-- Um **domínio** apontando para o servidor, por exemplo `aizen.seudominio.com.br`. Para testar, serve o endereço `sslip.io` que o Coolify gera.
+- Um **domínio** na Cloudflare (plano grátis serve), por exemplo `aizen.seudominio.com.br`. Para um teste rápido, serve o endereço `sslip.io` que o Coolify gera, mas não deixe o hub assim.
 - As portas **80 e 443** abertas no servidor, para o HTTPS.
 - O **Aizen instalado** em pelo menos um computador com Windows ([como instalar](../README.md#instalar-no-windows)).
 
@@ -77,11 +77,11 @@ Elas ficam guardadas no servidor e não mudam nos próximos deploys. Para escolh
 
 Isso é pedido uma vez só. Para os próximos computadores, veja [outro-computador.md](outro-computador.md).
 
-Pronto, o servidor está funcionando. O resto deste guia é opcional.
+O servidor está funcionando, mas **ainda não está pronto para uso**. Antes de ligar outros computadores ou o acesso remoto, faça **todos** os passos de [Segurança do servidor](seguranca-do-servidor.md). Eles são obrigatórios.
 
-## Cloudflare na frente (opcional)
+## Cloudflare na frente
 
-Para esconder o endereço do servidor e ter a proteção da Cloudflare (grátis):
+**Obrigatório.** Esconde o endereço do servidor e põe a proteção da Cloudflare (grátis) na frente do hub:
 
 1. Na Cloudflare, em **Networking > Tunnels**, crie um túnel do tipo Cloudflared e copie o token (o texto que começa com `eyJ`).
 2. No Coolify, no mesmo projeto do hub, crie um serviço Docker Compose com o `cloudflared` na rede do hub (a rede tem o nome do UUID da aplicação do hub), com o apelido `aizen-tunel`:
