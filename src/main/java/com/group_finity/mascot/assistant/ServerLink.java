@@ -127,6 +127,8 @@ final class ServerLink
     /** Sealed requests already run (each has a number of its own): one sent again is refused. */
     private final java.util.Map<String, Long> seen = new java.util.concurrent.ConcurrentHashMap<>( );
     private static final long FRESH_MILLIS = 10 * 60_000;
+    /** When the server's new address may be tried again. */
+    private volatile long nextAddressTry;
 
     ServerLink( final String url, final String token, final String name, final E2E e2e, final Handler handler )
     {
@@ -444,10 +446,11 @@ final class ServerLink
         {
             return;
         }
-        if( !"https".equals( uri.getScheme( ) ) || uri.getHost( ) == null || address.equalsIgnoreCase( url ) || !asked.add( "endereco " + address ) )
+        if( !"https".equals( uri.getScheme( ) ) || uri.getHost( ) == null || address.equalsIgnoreCase( url ) || System.currentTimeMillis( ) < nextAddressTry )
         {
             return;
         }
+        nextAddressTry = System.currentTimeMillis( ) + 10 * 60_000; // a new name may take a while to be known here
         final Thread check = new Thread( ( ) ->
         {
             try
