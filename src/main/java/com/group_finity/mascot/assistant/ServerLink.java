@@ -127,8 +127,6 @@ final class ServerLink
     /** Sealed requests already run (each has a number of its own): one sent again is refused. */
     private final java.util.Map<String, Long> seen = new java.util.concurrent.ConcurrentHashMap<>( );
     private static final long FRESH_MILLIS = 10 * 60_000;
-    /** When the server's new address may be tried again. */
-    private volatile long nextAddressTry;
 
     ServerLink( final String url, final String token, final String name, final E2E e2e, final Handler handler )
     {
@@ -446,32 +444,49 @@ final class ServerLink
         {
             return;
         }
-        if( !"https".equals( uri.getScheme( ) ) || uri.getHost( ) == null || address.equalsIgnoreCase( url ) || System.currentTimeMillis( ) < nextAddressTry )
+        if( !"https".equals( uri.getScheme( ) ) || uri.getHost( ) == null || address.equalsIgnoreCase( url ) || !asked.add( "endereco " + address ) )
         {
             return;
         }
-        nextAddressTry = System.currentTimeMillis( ) + 10 * 60_000; // a new name may take a while to be known here
         final Thread check = new Thread( ( ) ->
         {
-            try
+            // A new name may take a while to be known here (the router keeps "it does not exist" for some
+            // minutes): tried again every 10 minutes for a day, whether the server says something or not
+            for( int attempt = 0; attempt < 144 && running; attempt++ )
             {
-                final HttpResponse<String> response = client( address ).send(
-                        request( URI.create( address + "/computadores" ) ).timeout( Duration.ofSeconds( 20 ) )
-                                .header( "Authorization", "Bearer " + token ).GET( ).build( ),
-                        HttpResponse.BodyHandlers.ofString( ) );
-                if( response.statusCode( ) == 200 && JsonParser.parseString( response.body( ) ).getAsJsonObject( ).get( "ok" ).getAsBoolean( ) && running )
+                try
                 {
-                    log.log( Level.INFO, "The server moved to {0}", address );
-                    handler.moved( address, token );
-                }
-                else
-                {
+                    final HttpResponse<String> response = client( address ).send(
+                            request( URI.create( address + "/computadores" ) ).timeout( Duration.ofSeconds( 20 ) )
+                                    .header( "Authorization", "Bearer " + token ).GET( ).build( ),
+                            HttpResponse.BodyHandlers.ofString( ) );
+                    if( response.statusCode( ) == 200 && JsonParser.parseString( response.body( ) ).getAsJsonObject( ).get( "ok" ).getAsBoolean( ) )
+                    {
+                        if( running )
+                        {
+                            log.log( Level.INFO, "The server moved to {0}", address );
+                            handler.moved( address, token );
+                        }
+                        return;
+                    }
                     log.log( Level.INFO, "The new address {0} did not take this computer''s key ({1}): staying", new Object[ ] { address, response.statusCode( ) } );
+                    if( response.statusCode( ) == 401 || response.statusCode( ) == 403 )
+                    {
+                        return; // another server: never
+                    }
                 }
-            }
-            catch( final Exception e )
-            {
-                log.log( Level.INFO, "The new address {0} did not answer: staying ({1})", new Object[ ] { address, e.toString( ) } );
+                catch( final Exception e )
+                {
+                    log.log( Level.INFO, "The new address {0} did not answer: staying ({1})", new Object[ ] { address, e.toString( ) } );
+                }
+                try
+                {
+                    Thread.sleep( 10 * 60_000 );
+                }
+                catch( final InterruptedException e )
+                {
+                    return;
+                }
             }
         }, "Shimeji server address" );
         check.setDaemon( true );
