@@ -36,6 +36,7 @@
 //   RELEASE_KEY    public key that signs the Aizen updates (default: release-key.pub)
 //   PROXIES        proxies in front of the hub, to read the visitors' addresses (default 1)
 //   CLOUDFLARE_TUNEL, TURNSTILE_SITE, TURNSTILE_SEGREDO   Cloudflare in front of the hub (cloudflare.js)
+//   ENDERECO            the address the Aizens should use; those on another one move there
 //   PORT           default 3000
 
 const crypto = require('node:crypto');
@@ -378,11 +379,23 @@ function kick(name, status, body) {
   known.waiting = null;
 }
 
+// The address the Aizens should use (ENDERECO, e.g. the one through Cloudflare). An Aizen on another
+// address of this same hub moves there by itself, after its own key works there.
+const ADDRESS = (() => {
+  const value = (process.env.ENDERECO || '').trim().replace(/\/+$/, '');
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && url.pathname === '/' && !url.search && !url.hash) return value;
+  } catch {}
+  if (value) console.log('ENDERECO is not an https address: ignored');
+  return '';
+})();
+
 /** The body of a /poll answer: commands, the other computers and the newest version. */
 function pollAnswer(commands) {
   // The public key of each Aizen, for the end-to-end encryption between them (the private one never leaves it)
   const chaves = Object.fromEntries(names().map((name) => [name, devices.get(name).publicKey]).filter(([, key]) => key));
-  return { comandos: commands, computadores: names(), chaves, versao: releases.offer() || undefined };
+  return { comandos: commands, computadores: names(), chaves, versao: releases.offer() || undefined, endereco: ADDRESS || undefined };
 }
 
 /** Answers every waiting /poll now (a version was published). */

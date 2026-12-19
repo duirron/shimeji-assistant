@@ -93,6 +93,11 @@ final class ServerLink
          * somebody in the middle. Nothing goes to it encrypted until the user trusts the new key.
          */
         void keyChanged( String computer, String key );
+
+        /** The server has a new address, and this computer's key already works there: use it from now on. */
+        default void moved( String address, String token )
+        {
+        }
     }
 
     private final String url;
@@ -424,6 +429,52 @@ final class ServerLink
         handle( JsonParser.parseString( response.body( ) ).getAsJsonObject( ) );
     }
 
+    /**
+     * The server says it has another address (through Cloudflare, say). It is used only after this
+     * computer's own key works there, so the address can only lead to this same server.
+     */
+    private void checkAddress( final String address )
+    {
+        final URI uri;
+        try
+        {
+            uri = URI.create( address );
+        }
+        catch( final IllegalArgumentException e )
+        {
+            return;
+        }
+        if( !"https".equals( uri.getScheme( ) ) || uri.getHost( ) == null || address.equalsIgnoreCase( url ) || !asked.add( "endereco " + address ) )
+        {
+            return;
+        }
+        final Thread check = new Thread( ( ) ->
+        {
+            try
+            {
+                final HttpResponse<String> response = client( address ).send(
+                        request( URI.create( address + "/computadores" ) ).timeout( Duration.ofSeconds( 20 ) )
+                                .header( "Authorization", "Bearer " + token ).GET( ).build( ),
+                        HttpResponse.BodyHandlers.ofString( ) );
+                if( response.statusCode( ) == 200 && JsonParser.parseString( response.body( ) ).getAsJsonObject( ).get( "ok" ).getAsBoolean( ) && running )
+                {
+                    log.log( Level.INFO, "The server moved to {0}", address );
+                    handler.moved( address, token );
+                }
+                else
+                {
+                    log.log( Level.INFO, "The new address {0} did not take this computer''s key ({1}): staying", new Object[ ] { address, response.statusCode( ) } );
+                }
+            }
+            catch( final Exception e )
+            {
+                log.log( Level.INFO, "The new address {0} did not answer: staying ({1})", new Object[ ] { address, e.toString( ) } );
+            }
+        }, "Shimeji server address" );
+        check.setDaemon( true );
+        check.start( );
+    }
+
     private void handle( final JsonObject answer )
     {
         final JsonElement list = answer.get( "computadores" );
@@ -444,6 +495,11 @@ final class ServerLink
                 computers = List.copyOf( names );
                 handler.computers( computers );
             }
+        }
+        final JsonElement address = answer.get( "endereco" );
+        if( address != null && address.isJsonPrimitive( ) )
+        {
+            checkAddress( address.getAsString( ).strip( ).replaceAll( "/+$", "" ) );
         }
         final JsonElement keys = answer.get( "chaves" );
         if( keys != null && keys.isJsonObject( ) )

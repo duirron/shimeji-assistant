@@ -265,6 +265,24 @@ public final class Assistant
             }
 
             @Override
+            public void moved( final String address, final String token )
+            {
+                SwingUtilities.invokeLater( ( ) ->
+                {
+                    try
+                    {
+                        config.set( "servidor.url", address );
+                    }
+                    catch( final IOException e )
+                    {
+                        log.log( Level.WARNING, "Could not save the new address of the server", e );
+                        return;
+                    }
+                    connect( token );
+                } );
+            }
+
+            @Override
             public String run( final String action, final AssistantAction.Args args )
             {
                 return runFromServer( action, args );

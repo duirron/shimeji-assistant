@@ -105,7 +105,7 @@ Para esconder o endereço do servidor e ter a proteção da Cloudflare (grátis)
 3. No túnel, em **Routes > Add route > Published application**: subdomínio `aizen`, o seu domínio e Service URL `http://hub:3000`. O túnel entrega direto ao hub, sem passar pelo proxy do Coolify.
 4. No hub, ponha `CLOUDFLARE_TUNEL=aizen-tunel`: só quem chega pelo túnel tem o endereço contado pelo da Cloudflare.
 5. Em **Turnstile**, crie um widget para o domínio e ponha `TURNSTILE_SITE` e `TURNSTILE_SEGREDO`.
-6. Troque `servidor.url` dos Aizens para o endereço novo.
+6. Ponha `ENDERECO=https://aizen.seudominio.com.br` no hub: cada Aizen ligado confere que a sua chave funciona lá e passa a usar o endereço novo sozinho. Ou troque `servidor.url` dos Aizens para o endereço novo.
 
 O plano grátis aceita até 100 MB por pedido; o Aizen e o painel mandam arquivos em pedaços de 64 MB, então arquivos grandes passam.
 
@@ -164,6 +164,7 @@ Nenhuma é obrigatória. Há um modelo em [.env.example](../integrations/hub/.en
 | `PROXIES` | `1` | Quantos proxies há na frente do hub. Com o proxy da Cloudflare ligado, use `2`, para os bloqueios pegarem o endereço certo |
 | `RELEASE_KEY` | a do repositório | A sua chave pública de atualização, se você publica as suas versões |
 | `CLOUDFLARE_TUNEL` | | O nome do container do `cloudflared` que leva o túnel direto ao hub (ex.: `aizen-tunel`): só as conexões vindas dele têm o endereço lido do `CF-Connecting-IP`. `sim` acredita em qualquer conexão; use só se o túnel for a única entrada. Sem túnel, o hub só acredita nesse cabeçalho vindo de um endereço da Cloudflare |
+| `ENDERECO` | | O endereço que os Aizens devem usar (https). Um Aizen em outro endereço deste hub passa para ele sozinho, depois de conferir que a chave dele funciona lá |
 | `TURNSTILE_SITE` | | Chave do site do Turnstile da Cloudflare: liga o "não sou robô" no login do painel |
 | `TURNSTILE_SEGREDO` | | Chave secreta do mesmo Turnstile. Se o Turnstile não responder, o login é recusado |
 
