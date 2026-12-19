@@ -7,7 +7,9 @@
 //  2. The page opens /ws/ver and sends the ticket. The hub then tells the computer, through its
 //     usual /poll, to open /ws/host for that session. The computer refuses unless
 //     "Deixar acessar este computador" is on there.
-//  3. Pictures (binary) go host -> viewer; input (JSON text) goes viewer -> host.
+//  3. The two ends agree on a key of their own ("chave", the only words they say in the open): from
+//     then on pictures, mouse, keyboard and clipboard go sealed (AES-256-GCM), and the hub only
+//     passes along what it cannot read.
 //
 // Nothing that passes here is stored or logged.
 
@@ -20,7 +22,7 @@ const RESUME_MS = 2 * 60 * 1000;
 
 const random = () => crypto.randomBytes(24).toString('hex');
 
-exports.mount = (app, server, { express, requireToken, findDevice, command, isOnline, isKnown, cleanName }) => {
+exports.mount = (app, server, { express, requireToken, findDevice, command, isOnline, isKnown, cleanName, upgrades = {} }) => {
   const sessions = new Map(); // id -> { id, target, by, hostKey, host, viewer, timer }
   const tickets = new Map(); // ticket -> { session, expires }
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 16 * 1024 * 1024 });
@@ -79,13 +81,17 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     if (session.viewer) session.viewer.close();
     clearTimeout(session.timer);
     session.viewer = socket;
+    session.viewerKey = null; // this page brings its own
     send(socket, { t: 'sessao', computador: session.target, retomar: newTicket(session, 24 * 3600 * 1000), arquivos: session.fileKey });
     if (session.host) send(session.host, { t: 'inicio' });
     else callHost(session);
 
+    // Sealed between the two ends (binary): passed along as it is, the hub cannot read it
     socket.on('message', (data, binary) => {
-      if (binary || data.length > 10 * 1024 * 1024) return;
-      if (session.viewer === socket && session.host?.readyState === WebSocket.OPEN) session.host.send(data.toString());
+      if (data.length > 10 * 1024 * 1024 || session.viewer !== socket) return;
+      // The key of the page usually comes before the computer is connected: kept for when it is
+      if (!binary && data.length < 1024 && data.toString().includes('"chave"')) session.viewerKey = data.toString();
+      if (session.host?.readyState === WebSocket.OPEN) session.host.send(binary ? data : data.toString(), { binary });
     });
     socket.on('close', () => {
       if (session.viewer !== socket) return;
@@ -108,7 +114,10 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
       console.log(`Remote: session with ${session.target} ended`);
       send(session.viewer, { t: 'caiu', s: `A conexão com ${session.target} terminou.` });
     });
-    if (session.viewer) send(socket, { t: 'inicio' });
+    if (session.viewer) {
+      send(socket, { t: 'inicio' });
+      if (session.viewerKey) socket.send(session.viewerKey);
+    }
   }
 
   server.on('upgrade', (req, socket, head) => {
@@ -116,6 +125,7 @@ exports.mount = (app, server, { express, requireToken, findDevice, command, isOn
     const route = String(req.url || '').split('?')[0];
     socket.on('error', () => {});
     socket.setNoDelay(true);
+    if (Object.hasOwn(upgrades, route)) return upgrades[route](req, socket, head, refuse);
     if (route === '/ws/host') {
       const name = findDevice(req.headers.authorization);
       const session = [...sessions.values()].find((s) => s.hostKey === req.headers['x-sessao']);

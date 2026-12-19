@@ -7,6 +7,9 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -14,6 +17,12 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -24,6 +33,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
+
 /**
  * The connection to your server's Aizen hub (integrations/hub, in Coolify). This computer
  * connects to it by itself, only outgoing over HTTPS, like a browser: there is nothing to
@@ -31,12 +47,25 @@ import com.google.gson.JsonParser;
  * computer that is off can be woken up (the hub learns this computer's MAC address from
  * here), and the hub's notices (builds) arrive.
  *
- * Commands come by long polling: GET /poll waits on the server until there is something to
- * do; each command is run and answered with POST /reply.
+ * Commands come through a WebSocket that stays open (/ws/aizen): the server sends each command
+ * the moment it exists, instead of this computer asking every few seconds. Each one is run and
+ * answered with POST /reply. A server from before that has only the long polling of GET /poll.
  */
 final class ServerLink
 {
     private static final Logger log = Logger.getLogger( ServerLink.class.getName( ) );
+
+    /** How this program introduces itself to the server (instead of Java's default name). */
+    static final String AGENT = "Aizen/" + Updater.currentBuild( ) + " (Windows)";
+
+    /** A request to the server, with this program's name. */
+    static HttpRequest.Builder request( final URI uri )
+    {
+        return HttpRequest.newBuilder( uri ).header( "User-Agent", AGENT );
+    }
+
+    /** Biggest piece of a file in one request: behind Cloudflare a request may not pass 100 MB. */
+    private static final long PIECE = 64L * 1024 * 1024;
 
     /** What the link needs from the assistant. */
     interface Handler
@@ -58,6 +87,12 @@ final class ServerLink
 
         /** The server has this version of Shimeji-ee (said at every answer, also when it is the same). */
         void version( Updater.Version version );
+
+        /**
+         * The server now gives another key for this computer than the one kept here: a reinstall, or
+         * somebody in the middle. Nothing goes to it encrypted until the user trusts the new key.
+         */
+        void keyChanged( String computer, String key );
     }
 
     private final String url;
@@ -80,8 +115,17 @@ final class ServerLink
     private static final long APPROVAL_MILLIS = 10_000;
     private List<String> computers = List.of( );
 
-    ServerLink( final String url, final String token, final String name, final Handler handler )
+    /** This computer's identity and the keys of the others (end-to-end encryption). */
+    private final E2E e2e;
+    /** Keys already asked about in this run. */
+    private final java.util.Set<String> asked = java.util.concurrent.ConcurrentHashMap.newKeySet( );
+    /** Sealed requests already run (each has a number of its own): one sent again is refused. */
+    private final java.util.Map<String, Long> seen = new java.util.concurrent.ConcurrentHashMap<>( );
+    private static final long FRESH_MILLIS = 10 * 60_000;
+
+    ServerLink( final String url, final String token, final String name, final E2E e2e, final Handler handler )
     {
+        this.e2e = e2e;
         this.url = url.endsWith( "/" ) ? url.substring( 0, url.length( ) - 1 ) : url;
         this.token = token;
         this.name = name;
@@ -134,66 +178,34 @@ final class ServerLink
     private void pollLoop( )
     {
         final String mac = mac( );
-        final String query = "/poll?nome=" + encode( name ) + ( mac.isEmpty( ) ? "" : "&mac=" + encode( mac ) )
-                             + "&versao=" + Updater.currentBuild( );
         long backoff = 5_000;
-        boolean connected = false;
+        boolean socketWorks = true;
         while( running )
         {
             try
             {
-                final HttpRequest request = HttpRequest.newBuilder( URI.create( url + query ) )
-                        .timeout( Duration.ofSeconds( 45 ) )
-                        .header( "Authorization", "Bearer " + token )
-                        .GET( ).build( );
-                final HttpResponse<String> response = http.send( request, HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
-                if( response.statusCode( ) == 401 )
+                if( socketWorks )
                 {
-                    log.warning( "This Aizen was removed from the server" );
-                    running = false;
-                    handler.lostAccess( true, message( response.body( ), "Este Aizen foi removido do servidor." ) );
-                    return;
-                }
-                if( response.statusCode( ) == 403 && isWaiting( response.body( ) ) )
-                {
-                    if( !waiting )
+                    final long opened = System.currentTimeMillis( );
+                    final int refused = runSocket( mac );
+                    if( refused == 0 )
                     {
-                        log.info( "Waiting to be approved in the server's panel" );
-                        waiting = true;
+                        // It was open and closed (the server restarted, the internet blinked): again soon,
+                        // later and later if it keeps closing at once
+                        backoff = System.currentTimeMillis( ) - opened > 60_000 ? 5_000 : Math.min( 60_000, backoff * 2 );
+                        Thread.sleep( 1_000 + ( backoff - 5_000 ) );
+                        continue;
                     }
-                    connected = false;
-                    Thread.sleep( APPROVAL_MILLIS );
-                    continue;
-                }
-                if( response.statusCode( ) == 403 )
-                {
-                    if( !deactivated )
+                    if( refused != 401 && refused != 403 )
                     {
-                        log.warning( "This Aizen was deactivated in the server's panel" );
-                        deactivated = true;
-                        handler.lostAccess( false, message( response.body( ), "Este Aizen foi desativado no painel do servidor." ) );
+                        // A server from before the WebSocket (404), or something on the way that does not pass it
+                        log.log( Level.INFO, "The server did not open the WebSocket ({0}): asking it from time to time", refused );
+                        socketWorks = false;
                     }
-                    connected = false;
-                    Thread.sleep( 5 * 60_000 ); // until it is reactivated
-                    continue;
                 }
-                deactivated = false;
-                if( response.statusCode( ) != 200 )
-                {
-                    throw new java.io.IOException( "HTTP " + response.statusCode( ) );
-                }
-                if( !connected )
-                {
-                    log.log( Level.INFO, "Connected to the server {0} as \"{1}\"", new Object[ ] { url, name } );
-                    connected = true;
-                }
+                // Also says why a WebSocket was refused: removed, deactivated, or waiting for approval
+                askOnce( mac );
                 backoff = 5_000;
-                if( waiting )
-                {
-                    waiting = false;
-                    handler.approved( );
-                }
-                handle( JsonParser.parseString( response.body( ) ).getAsJsonObject( ) );
             }
             catch( final InterruptedException e )
             {
@@ -221,6 +233,197 @@ final class ServerLink
         }
     }
 
+    private boolean connected;
+    /** What the server said when it closed the WebSocket ("Este Aizen foi removido..."). */
+    private volatile String farewell;
+
+    /** The server answered: this computer is in, and maybe was just approved. */
+    private void inNow( final String how )
+    {
+        deactivated = false;
+        if( !connected )
+        {
+            log.log( Level.INFO, "Connected to the server {0} as \"{1}\" ({2})", new Object[ ] { url, name, how } );
+            connected = true;
+        }
+        if( waiting )
+        {
+            waiting = false;
+            handler.approved( );
+        }
+    }
+
+    /**
+     * The open channel: lasts until it closes. A ping comes from the server every 20 seconds; with
+     * none for 75, the connection is taken for dead.
+     *
+     * @return 0 when it was open and then ended, or the status with which the server refused it
+     */
+    private int runSocket( final String mac ) throws java.io.IOException, InterruptedException
+    {
+        final CompletableFuture<Integer> ended = new CompletableFuture<>( );
+        final AtomicLong heard = new AtomicLong( System.currentTimeMillis( ) );
+        final WebSocket.Listener listener = new WebSocket.Listener( )
+        {
+            private final StringBuilder text = new StringBuilder( );
+
+            @Override
+            public CompletionStage<?> onText( final WebSocket socket, final CharSequence data, final boolean last )
+            {
+                heard.set( System.currentTimeMillis( ) );
+                text.append( data );
+                if( last )
+                {
+                    final String message = text.toString( );
+                    text.setLength( 0 );
+                    try
+                    {
+                        final JsonObject json = JsonParser.parseString( message ).getAsJsonObject( );
+                        if( json.has( "fim" ) )
+                        {
+                            // Deactivated, removed or joined elsewhere: GET /poll tells which, as always
+                            farewell = message( message, null );
+                            ended.complete( json.has( "status" ) ? json.get( "status" ).getAsInt( ) : 401 );
+                        }
+                        else
+                        {
+                            handle( json );
+                        }
+                    }
+                    catch( final RuntimeException e )
+                    {
+                        log.log( Level.WARNING, "Bad message from the server", e );
+                    }
+                }
+                socket.request( 1 );
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onPing( final WebSocket socket, final ByteBuffer message )
+            {
+                heard.set( System.currentTimeMillis( ) ); // the answer (pong) is sent by Java itself
+                socket.request( 1 );
+                return null;
+            }
+
+            @Override
+            public CompletionStage<?> onClose( final WebSocket socket, final int status, final String reason )
+            {
+                ended.complete( 0 );
+                return null;
+            }
+
+            @Override
+            public void onError( final WebSocket socket, final Throwable error )
+            {
+                ended.complete( 0 );
+            }
+        };
+        final WebSocket.Builder builder = http.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) )
+                .header( "Authorization", "Bearer " + token ).header( "User-Agent", AGENT )
+                .header( "X-Aizen-Versao", Updater.currentBuild( ) ).header( "X-Aizen-Chave", e2e.publicKey( ) );
+        if( !mac.isEmpty( ) )
+        {
+            builder.header( "X-Aizen-Mac", mac );
+        }
+        final WebSocket socket;
+        try
+        {
+            socket = builder.buildAsync( URI.create( url.replaceFirst( "^http", "ws" ) + "/ws/aizen" ), listener ).get( 20, TimeUnit.SECONDS );
+        }
+        catch( final ExecutionException e )
+        {
+            if( e.getCause( ) instanceof WebSocketHandshakeException refused )
+            {
+                return refused.getResponse( ).statusCode( );
+            }
+            throw new java.io.IOException( e.getCause( ) );
+        }
+        catch( final TimeoutException e )
+        {
+            throw new java.io.IOException( "The WebSocket did not open in time" );
+        }
+        inNow( "WebSocket" );
+        try
+        {
+            while( true )
+            {
+                try
+                {
+                    return ended.get( 15, TimeUnit.SECONDS );
+                }
+                catch( final TimeoutException e )
+                {
+                    if( System.currentTimeMillis( ) - heard.get( ) > 75_000 )
+                    {
+                        log.warning( "Nothing from the server for 75 seconds: connecting again" );
+                        connected = false;
+                        return 0;
+                    }
+                }
+                catch( final ExecutionException e )
+                {
+                    return 0;
+                }
+            }
+        }
+        finally
+        {
+            socket.abort( );
+        }
+    }
+
+    /** One long-polling request (GET /poll): waits up to 25 seconds for commands. */
+    private void askOnce( final String mac ) throws java.io.IOException, InterruptedException
+    {
+        final HttpRequest.Builder ask = request( URI.create( url + "/poll" ) )
+                .timeout( Duration.ofSeconds( 45 ) )
+                .header( "Authorization", "Bearer " + token )
+                .header( "X-Aizen-Versao", Updater.currentBuild( ) ).header( "X-Aizen-Chave", e2e.publicKey( ) );
+        if( !mac.isEmpty( ) )
+        {
+            ask.header( "X-Aizen-Mac", mac );
+        }
+        final HttpResponse<String> response = http.send( ask.GET( ).build( ), HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+        if( response.statusCode( ) == 401 )
+        {
+            log.warning( "This Aizen was removed from the server" );
+            running = false;
+            handler.lostAccess( true, farewell != null ? farewell : message( response.body( ), "Este Aizen foi removido do servidor." ) );
+            return;
+        }
+        if( response.statusCode( ) == 403 && isWaiting( response.body( ) ) )
+        {
+            if( !waiting )
+            {
+                log.info( "Waiting to be approved in the server's panel" );
+                waiting = true;
+            }
+            connected = false;
+            Thread.sleep( APPROVAL_MILLIS );
+            return;
+        }
+        if( response.statusCode( ) == 403 )
+        {
+            if( !deactivated )
+            {
+                log.warning( "This Aizen was deactivated in the server's panel" );
+                deactivated = true;
+                handler.lostAccess( false, message( response.body( ), "Este Aizen foi desativado no painel do servidor." ) );
+            }
+            connected = false;
+            Thread.sleep( 5 * 60_000 ); // until it is reactivated
+            return;
+        }
+        if( response.statusCode( ) != 200 )
+        {
+            throw new java.io.IOException( "HTTP " + response.statusCode( ) );
+        }
+        inNow( "long polling" );
+        handle( JsonParser.parseString( response.body( ) ).getAsJsonObject( ) );
+    }
+
     private void handle( final JsonObject answer )
     {
         final JsonElement list = answer.get( "computadores" );
@@ -240,6 +443,37 @@ final class ServerLink
             {
                 computers = List.copyOf( names );
                 handler.computers( computers );
+            }
+        }
+        final JsonElement keys = answer.get( "chaves" );
+        if( keys != null && keys.isJsonObject( ) )
+        {
+            for( final var entry : keys.getAsJsonObject( ).entrySet( ) )
+            {
+                final String other = entry.getKey( );
+                final String key = entry.getValue( ).isJsonPrimitive( ) ? entry.getValue( ).getAsString( ) : "";
+                if( other.equalsIgnoreCase( name ) && E2E.isKey( key ) && !key.equals( e2e.publicKey( ) ) && asked.add( "eu " + key ) )
+                {
+                    // The server keeps the key of the login: this one is new (another Windows account?)
+                    log.log( Level.WARNING, "The server has another key for this computer ({0}): the others cannot seal for it until it joins again",
+                             E2E.fingerprint( key ) );
+                }
+                if( other.equalsIgnoreCase( name ) || !E2E.isKey( key ) )
+                {
+                    continue;
+                }
+                final String kept = e2e.known( other );
+                if( kept == null )
+                {
+                    e2e.trust( other, key ); // the first one seen of this computer
+                    log.log( Level.INFO, "Key of {0}: {1}", new Object[ ] { other, E2E.fingerprint( key ) } );
+                }
+                else if( !kept.equals( key ) && asked.add( other + " " + key ) )
+                {
+                    log.log( Level.WARNING, "The server gives another key for {0}: {1} (kept: {2})",
+                             new Object[ ] { other, E2E.fingerprint( key ), E2E.fingerprint( kept ) } );
+                    handler.keyChanged( other, key );
+                }
             }
         }
         final JsonElement version = answer.get( "versao" );
@@ -262,22 +496,69 @@ final class ServerLink
 
     private void run( final JsonObject command )
     {
-        String reply;
-        try
+        final String from = string( command, "de" );
+        String action = string( command, "acao" );
+        String text = string( command, "texto" );
+        final boolean sealed = "e2e".equals( action );
+        String reply = null;
+        String number = null; // of the sealed request: its answer is sealed for it alone
+        if( sealed )
         {
-            reply = handler.run( string( command, "acao" ),
-                                 new AssistantAction.Args( string( command, "texto" ), string( command, "de" ),
-                                                           string( command, "titulo" ), string( command, "humor" ) ) );
+            try
+            {
+                // Only the computer "de" seals with its key: whoever else wrote it, it does not open
+                final JsonObject inside = JsonParser.parseString( e2e.open( from, text == null ? "" : text, "pedido" ) ).getAsJsonObject( );
+                final long age = Math.abs( System.currentTimeMillis( ) - inside.get( "t" ).getAsLong( ) );
+                final String n = inside.get( "n" ).getAsString( );
+                seen.values( ).removeIf( time -> System.currentTimeMillis( ) - time > 2 * FRESH_MILLIS );
+                if( !from.equals( string( inside, "de" ) ) || age > FRESH_MILLIS || seen.putIfAbsent( n, System.currentTimeMillis( ) ) != null )
+                {
+                    throw new java.security.GeneralSecurityException( "Old, repeated or misaddressed request" );
+                }
+                number = n;
+                action = string( inside, "acao" );
+                text = string( inside, "texto" );
+            }
+            catch( final java.security.GeneralSecurityException | RuntimeException e )
+            {
+                log.log( Level.WARNING, "A sealed request from {0} did not open: {1}", new Object[ ] { from, e.toString( ) } );
+                reply = "Não confiei no pedido cifrado que veio de " + from + " (velho, repetido, mexido no caminho ou com outra chave).";
+                action = null;
+            }
         }
-        catch( final RuntimeException e )
+        if( action != null )
         {
-            log.log( Level.WARNING, "Command from the server failed", e );
-            reply = "Deu erro ao fazer isso.";
+            try
+            {
+                reply = handler.run( action, new AssistantAction.Args( text, from, string( command, "titulo" ), string( command, "humor" ) ) );
+            }
+            catch( final RuntimeException e )
+            {
+                log.log( Level.WARNING, "Command from the server failed", e );
+                reply = "Deu erro ao fazer isso.";
+            }
+        }
+        // A refusal goes in the open: it carries nothing, and it is not taken for an answer
+        if( number != null && reply != null )
+        {
+            try
+            {
+                reply = e2e.seal( from, reply, "resposta " + number );
+            }
+            catch( final java.security.GeneralSecurityException e )
+            {
+                reply = "Deu erro ao cifrar a resposta.";
+            }
         }
         final JsonObject body = new JsonObject( );
         body.addProperty( "id", string( command, "id" ) );
         body.addProperty( "resposta", reply );
         post( "/reply", body, 10 );
+    }
+
+    E2E e2e( )
+    {
+        return e2e;
     }
 
     // ---------------------------------------------------------------- asking
@@ -287,13 +568,49 @@ final class ServerLink
     {
         final JsonObject body = new JsonObject( );
         body.addProperty( "para", to );
-        body.addProperty( "acao", action );
         body.addProperty( "de", name );
-        if( text != null )
+        if( e2e.known( to ) == null )
         {
-            body.addProperty( "texto", text );
+            // A computer whose Aizen is from before the encryption: as before, only inside HTTPS
+            body.addProperty( "acao", action );
+            if( text != null )
+            {
+                body.addProperty( "texto", text );
+            }
+            return post( "/send", body, 20 );
         }
-        return post( "/send", body, 20 );
+        // The server sees only who sends to whom: what is asked, and the answer, only the two computers read
+        final JsonObject inside = new JsonObject( );
+        inside.addProperty( "acao", action );
+        inside.addProperty( "texto", text );
+        inside.addProperty( "de", name );
+        inside.addProperty( "t", System.currentTimeMillis( ) );
+        final String number = java.util.UUID.randomUUID( ).toString( );
+        inside.addProperty( "n", number );
+        try
+        {
+            body.addProperty( "acao", "e2e" );
+            body.addProperty( "texto", e2e.seal( to, inside.toString( ), "pedido" ) );
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            log.log( Level.WARNING, "Could not seal the request", e );
+            return "Não consegui cifrar o pedido para " + to + ".";
+        }
+        final String reply = post( "/send", body, 20 );
+        if( !reply.startsWith( E2E.SEALED ) )
+        {
+            return reply; // said by the server itself ("não está conectado"...)
+        }
+        try
+        {
+            return e2e.open( to, reply, "resposta " + number ); // the answer of this request, not of another
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            log.log( Level.WARNING, "The answer of " + to + " did not open", e );
+            return "A resposta de " + to + " não veio com a chave que eu conheço. Não confiei nela.";
+        }
     }
 
     String wake( final String computer )
@@ -323,7 +640,7 @@ final class ServerLink
     void downloadVersion( final java.nio.file.Path to ) throws java.io.IOException, InterruptedException
     {
         final HttpResponse<java.nio.file.Path> response = http.send(
-                HttpRequest.newBuilder( URI.create( url + "/versao/arquivo" ) ).timeout( Duration.ofMinutes( 15 ) )
+                request( URI.create( url + "/versao/arquivo" ) ).timeout( Duration.ofMinutes( 15 ) )
                            .header( "Authorization", "Bearer " + token ).build( ),
                 HttpResponse.BodyHandlers.ofFile( to ) );
         if( response.statusCode( ) != 200 )
@@ -363,29 +680,101 @@ final class ServerLink
         }
     }
 
+    /**
+     * Sends the file in pieces of up to 64 MB: the first one says the whole size, the others go to
+     * /arquivo/<id>/mais. @return the server's answer to the last piece (or to the one that failed)
+     */
     private HttpResponse<String> upload( final java.nio.file.Path file, final String to, final String use, final SendProgress progress ) throws java.io.IOException
     {
-        final long size = java.nio.file.Files.size( file );
-        try( java.io.InputStream in = java.nio.file.Files.newInputStream( file ) )
+        if( e2e.known( to ) == null )
         {
-            final java.io.InputStream counted = new java.io.FilterInputStream( in )
-            {
-                private long sent;
+            return upload( file, file.getFileName( ).toString( ), null, to, use, progress ); // the panel, or an Aizen from before
+        }
+        // Encrypted here with a key of its own, which goes sealed for that computer with the name:
+        // the server keeps only "arquivo.aizen" and its size
+        final java.nio.file.Path sealed = java.nio.file.Files.createTempFile( "aizen-envio", ".aizen" );
+        try
+        {
+            final byte[ ] key = E2E.newKey( );
+            E2E.sealFile( file, sealed, key );
+            final JsonObject about = new JsonObject( );
+            about.addProperty( "nome", file.getFileName( ).toString( ) );
+            about.addProperty( "chave", java.util.Base64.getEncoder( ).encodeToString( key ) );
+            about.addProperty( "tamanho", java.nio.file.Files.size( file ) );
+            return upload( sealed, "arquivo.aizen", e2e.seal( to, about.toString( ), "arquivo" ), to, use, progress );
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            throw new java.io.IOException( "Could not encrypt the file", e );
+        }
+        finally
+        {
+            java.nio.file.Files.deleteIfExists( sealed );
+        }
+    }
 
-                @Override
-                public int read( final byte[ ] buffer, final int offset, final int length ) throws java.io.IOException
+    /** @param about the real name and key, sealed for the other computer; null when the file goes as it is */
+    private HttpResponse<String> upload( final java.nio.file.Path file, final String fileName, final String about, final String to, final String use,
+                                         final SendProgress progress ) throws java.io.IOException
+    {
+        final long size = java.nio.file.Files.size( file );
+        String route = "/arquivo?para=" + encode( to ) + "&nome=" + encode( fileName ) + use + "&total=" + size;
+        try( java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open( file ) )
+        {
+            for( long from = 0; ; )
+            {
+                final long length = Math.min( PIECE, size - from );
+                final long start = from;
+                final java.io.InputStream piece = new java.io.InputStream( )
                 {
-                    final int count = super.read( buffer, offset, length );
-                    sent += Math.max( 0, count );
-                    progress.sent( Math.min( sent, size ), size );
-                    return count;
+                    private final java.io.InputStream in = java.nio.channels.Channels.newInputStream( channel.position( start ) );
+                    private long sent;
+
+                    @Override
+                    public int read( ) throws java.io.IOException
+                    {
+                        final byte[ ] one = new byte[ 1 ];
+                        return read( one, 0, 1 ) < 0 ? -1 : one[ 0 ] & 0xff;
+                    }
+
+                    @Override
+                    public int read( final byte[ ] buffer, final int offset, final int count ) throws java.io.IOException
+                    {
+                        if( sent >= length )
+                        {
+                            return -1;
+                        }
+                        final int read = in.read( buffer, offset, ( int ) Math.min( count, length - sent ) );
+                        sent += Math.max( 0, read );
+                        progress.sent( Math.min( start + sent, size ), size );
+                        return read;
+                    }
+                };
+                final HttpRequest.Builder sending = request( URI.create( url + route ) ).timeout( Duration.ofHours( 1 ) ).header( "Authorization", "Bearer " + token )
+                        .header( "Content-Type", "application/octet-stream" );
+                if( about != null && start == 0 )
+                {
+                    sending.header( "X-Aizen-Cifra", about );
                 }
-            };
-            return http.send(
-                    HttpRequest.newBuilder( URI.create( url + "/arquivo?para=" + encode( to ) + "&nome=" + encode( file.getFileName( ).toString( ) ) + use ) )
-                               .timeout( Duration.ofHours( 1 ) ).header( "Authorization", "Bearer " + token ).header( "Content-Type", "application/octet-stream" )
-                               .POST( HttpRequest.BodyPublishers.fromPublisher( HttpRequest.BodyPublishers.ofInputStream( ( ) -> counted ), size ) ).build( ),
-                    HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+                final HttpResponse<String> response = http.send(
+                        sending.POST( HttpRequest.BodyPublishers.fromPublisher( HttpRequest.BodyPublishers.ofInputStream( ( ) -> piece ), length ) ).build( ),
+                        HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+                final JsonObject answer;
+                try
+                {
+                    answer = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
+                }
+                catch( final RuntimeException e )
+                {
+                    return response;
+                }
+                if( response.statusCode( ) != 200 || !answer.has( "continua" ) || !answer.get( "continua" ).getAsBoolean( ) )
+                {
+                    return response;
+                }
+                from += length;
+                route = "/arquivo/" + encode( answer.get( "id" ).getAsString( ) ) + "/mais";
+            }
         }
         catch( final InterruptedException e )
         {
@@ -398,7 +787,7 @@ final class ServerLink
     void downloadFile( final String id, final java.nio.file.Path to ) throws java.io.IOException, InterruptedException
     {
         final HttpResponse<java.nio.file.Path> response = http.send(
-                HttpRequest.newBuilder( URI.create( url + "/arquivo/" + id ) ).timeout( Duration.ofHours( 1 ) )
+                request( URI.create( url + "/arquivo/" + id ) ).timeout( Duration.ofHours( 1 ) )
                            .header( "Authorization", "Bearer " + token ).build( ),
                 HttpResponse.BodyHandlers.ofFile( to ) );
         if( response.statusCode( ) != 200 )
@@ -432,13 +821,13 @@ final class ServerLink
     private String ask( final String path )
     {
         // Without a server there is no address to make the request with
-        return isConfigured( ) ? call( HttpRequest.newBuilder( URI.create( url + path ) ).GET( ), 15 )
+        return isConfigured( ) ? call( request( URI.create( url + path ) ).GET( ), 15 )
                                : "Não estou ligado ao servidor. Clique em mim com o botão direito > Conectar ao servidor.";
     }
 
     private String post( final String path, final JsonObject body, final int seconds )
     {
-        return call( HttpRequest.newBuilder( URI.create( url + path ) )
+        return call( request( URI.create( url + path ) )
                 .header( "Content-Type", "application/json; charset=utf-8" )
                 .POST( HttpRequest.BodyPublishers.ofString( body.toString( ), StandardCharsets.UTF_8 ) ), seconds );
     }
@@ -503,9 +892,9 @@ final class ServerLink
     static Login login( final String url, final String name, final String password, final String code )
     {
         final String base = url.endsWith( "/" ) ? url.substring( 0, url.length( ) - 1 ) : url;
+        final HttpClient http = client( url );
         final JsonObject body = new JsonObject( );
         body.addProperty( "nome", name );
-        body.addProperty( "senha", password );
         body.addProperty( "etapas", true );
         if( code != null )
         {
@@ -513,15 +902,26 @@ final class ServerLink
         }
         try
         {
-            final HttpResponse<String> response = client( url ).send( HttpRequest.newBuilder( URI.create( base + "/login" ) )
-                    .timeout( Duration.ofSeconds( 20 ) )
+            // The password never goes: only the proof that this computer knows it, for this challenge
+            final JsonObject challenge = challenge( http, base );
+            if( challenge == null )
+            {
+                // Never the password itself: whoever pretends to be an old server would get it
+                return Login.failed( "O servidor é de uma versão antiga, que pede a senha aberta. Atualize o hub no servidor e tente de novo." );
+            }
+            final byte[ ] key = passwordKey( password, challenge );
+            body.addProperty( "desafio", challenge.get( "desafio" ).getAsString( ) );
+            body.addProperty( "prova", HexFormat.of( ).formatHex( hmac( key, "aizen-login", challenge.get( "desafio" ).getAsString( ), name ) ) );
+            final HttpResponse<String> response = http.send( request( URI.create( base + "/login" ) )
+                    .timeout( Duration.ofSeconds( 30 ) )
                     .header( "Content-Type", "application/json; charset=utf-8" )
                     .POST( HttpRequest.BodyPublishers.ofString( body.toString( ), StandardCharsets.UTF_8 ) ).build( ),
                     HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
             final JsonObject json = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
-            if( response.statusCode( ) == 200 && json.has( "token" ) )
+            if( response.statusCode( ) == 200 && json.has( "cifrado" ) )
             {
-                return new Login( json.get( "token" ).getAsString( ), null, false, json.has( "aguardando" ) );
+                final String token = openToken( json.get( "cifrado" ).getAsString( ), hmac( key, "aizen-token", challenge.get( "desafio" ).getAsString( ) ) );
+                return new Login( token, null, false, json.has( "aguardando" ) );
             }
             return new Login( null, json.has( "resposta" ) ? json.get( "resposta" ).getAsString( ) : "O servidor recusou (" + response.statusCode( ) + ").",
                               json.has( "codigo" ), false );
@@ -536,6 +936,58 @@ final class ServerLink
             log.log( Level.WARNING, "Login to the server failed", e );
             return Login.failed( "Não consegui falar com o servidor. O endereço está certo e ele está no ar?" );
         }
+    }
+
+    /** A one-time challenge of the server; null when the server is from before it. */
+    private static JsonObject challenge( final HttpClient http, final String base ) throws java.io.IOException, InterruptedException
+    {
+        final HttpResponse<String> response = http.send( request( URI.create( base + "/login/desafio" ) ).timeout( Duration.ofSeconds( 20 ) ).GET( ).build( ),
+                                                          HttpResponse.BodyHandlers.ofString( StandardCharsets.UTF_8 ) );
+        if( response.statusCode( ) == 404 )
+        {
+            return null;
+        }
+        final JsonObject json = JsonParser.parseString( response.body( ) ).getAsJsonObject( );
+        if( !json.has( "desafio" ) || !json.get( "desafio" ).getAsString( ).matches( "[0-9a-f]{64}" ) )
+        {
+            throw new java.io.IOException( "Bad challenge from the server" );
+        }
+        return json;
+    }
+
+    /** PBKDF2 of the password with the server's salt: the same key the server keeps. */
+    private static byte[ ] passwordKey( final String password, final JsonObject challenge ) throws java.security.GeneralSecurityException
+    {
+        final int rounds = challenge.get( "voltas" ).getAsInt( );
+        if( rounds < 100_000 || rounds > 5_000_000 )
+        {
+            throw new java.security.GeneralSecurityException( "Odd number of rounds: " + rounds );
+        }
+        final PBEKeySpec spec = new PBEKeySpec( password.toCharArray( ), HexFormat.of( ).parseHex( challenge.get( "sal" ).getAsString( ) ), rounds, 256 );
+        try
+        {
+            return SecretKeyFactory.getInstance( "PBKDF2WithHmacSHA256" ).generateSecret( spec ).getEncoded( );
+        }
+        finally
+        {
+            spec.clearPassword( );
+        }
+    }
+
+    private static byte[ ] hmac( final byte[ ] key, final String... parts ) throws java.security.GeneralSecurityException
+    {
+        final Mac mac = Mac.getInstance( "HmacSHA256" );
+        mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
+        return mac.doFinal( String.join( "|", parts ).getBytes( StandardCharsets.UTF_8 ) );
+    }
+
+    /** The key of this computer, sent encrypted (AES-256-GCM: iv, text, tag). */
+    private static String openToken( final String sealed, final byte[ ] key ) throws java.security.GeneralSecurityException
+    {
+        final byte[ ] bytes = java.util.Base64.getDecoder( ).decode( sealed );
+        final Cipher cipher = Cipher.getInstance( "AES/GCM/NoPadding" );
+        cipher.init( Cipher.DECRYPT_MODE, new SecretKeySpec( key, "AES" ), new GCMParameterSpec( 128, bytes, 0, 12 ) );
+        return new String( cipher.doFinal( bytes, 12, bytes.length - 12 ), StandardCharsets.UTF_8 );
     }
 
     // ---------------------------------------------------------------- helpers

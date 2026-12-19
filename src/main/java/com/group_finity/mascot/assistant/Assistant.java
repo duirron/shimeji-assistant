@@ -170,10 +170,100 @@ public final class Assistant
         return config.get( "servidor.nome", "" ).toLowerCase( Locale.ROOT );
     }
 
+    private E2E identity;
+
+    /** This computer's identity for the end-to-end encryption, made on the first use. */
+    private synchronized E2E identity( )
+    {
+        if( identity == null )
+        {
+            try
+            {
+                identity = new E2E( new E2E.Store( )
+                {
+                    @Override
+                    public String get( final String key )
+                    {
+                        return config.get( key, "" );
+                    }
+
+                    @Override
+                    public void set( final String key, final String value )
+                    {
+                        try
+                        {
+                            config.set( key, value );
+                        }
+                        catch( final IOException e )
+                        {
+                            throw new java.io.UncheckedIOException( e );
+                        }
+                    }
+
+                    @Override
+                    public byte[ ] protect( final byte[ ] data )
+                    {
+                        return Platform.isWindows( ) ? com.sun.jna.platform.win32.Crypt32Util.cryptProtectData( data ) : data;
+                    }
+
+                    @Override
+                    public byte[ ] unprotect( final byte[ ] data )
+                    {
+                        return Platform.isWindows( ) ? com.sun.jna.platform.win32.Crypt32Util.cryptUnprotectData( data ) : data;
+                    }
+                } );
+                log.log( Level.INFO, "Key of this computer: {0}", identity.fingerprint( ) );
+            }
+            catch( final java.security.GeneralSecurityException e )
+            {
+                throw new IllegalStateException( "No X25519 in this Java", e );
+            }
+        }
+        return identity;
+    }
+
+    /** The server gives another key for a computer: only the user may trust it (it may be somebody in the middle). */
+    private void askAboutKey( final String computer, final String key )
+    {
+        SwingUtilities.invokeLater( ( ) ->
+        {
+            if( !openServerChat( null ) )
+            {
+                final Timer later = new Timer( 60_000, e -> askAboutKey( computer, key ) ); // the bubble is busy: in a minute
+                later.setRepeats( false );
+                later.start( );
+                return;
+            }
+            chat.ask( "A chave de cifra do computador " + computer + " mudou.\n"
+                      + "Se você reinstalou o Aizen lá, é normal. Se não, alguém pode estar no meio.\n"
+                      + "Pergunte ao Aizen de " + computer + ", lá mesmo: \"qual a sua chave\".\n"
+                      + "Se ele disser " + E2E.fingerprint( key ) + ", digite sim para confiar.",
+                      false, "", answer ->
+            {
+                if( clean( answer ).startsWith( "sim" ) )
+                {
+                    identity( ).trust( computer, key );
+                    chat.say( "Pronto, confio na chave nova de " + computer + "." );
+                }
+                else
+                {
+                    chat.say( "Não confio. Nada vai cifrado para " + computer + " até você confirmar (eu pergunto de novo quando abrir)." );
+                }
+                closeChatLater( 5000 );
+            } );
+        } );
+    }
+
     private ServerLink newLink( final String token )
     {
-        return new ServerLink( config.get( "servidor.url", "" ), token, machineName( ), new ServerLink.Handler( )
+        return new ServerLink( config.get( "servidor.url", "" ), token, machineName( ), identity( ), new ServerLink.Handler( )
         {
+            @Override
+            public void keyChanged( final String computer, final String key )
+            {
+                askAboutKey( computer, key );
+            }
+
             @Override
             public String run( final String action, final AssistantAction.Args args )
             {
@@ -1034,6 +1124,11 @@ public final class Assistant
             return "ok";
         } );
 
+        // The fingerprint of this computer's own key: compared on the other computer when it asks to trust a key
+        add( "chave", "diz a chave de cifra deste computador",
+             List.of( "qual a sua chave", "qual é a sua chave", "sua chave de cifra", "minha chave de cifra", "chave de cifra" ),
+             args -> "Minha chave de cifra: " + identity( ).fingerprint( ) );
+
         add( "arquivo", "recebe um arquivo de outro computador", List.of( ),
              args -> FileTransfer.offered( link, config, args.from( ) == null ? "alguém" : args.from( ), String.valueOf( args.text( ) ) ) );
 
@@ -1678,7 +1773,7 @@ public final class Assistant
             {
                 mascot.gesture( "luneta", false );
             }
-            RemoteViewer.open( computer, ( ) -> assistant.link.remotePage( computer ) );
+            RemoteViewer.open( computer, ( ) -> assistant.link.remotePage( computer ), assistant.identity( ) );
         }
     }
 

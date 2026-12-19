@@ -156,6 +156,7 @@ function computer(c, newest, watching) {
     element('div', { class: 'tela' },
       element('strong', {}, c.nome), element('span', { class: 'situacao' }, words[state]),
       element('small', {}, off ? (c.ultimoContato ? `Visto por último em ${when(c.ultimoContato)}` : 'Ainda não conectou') : versionText(c, newest)),
+      c.chave && element('small', { class: 'chave', title: 'Impressão da chave de cifra deste Aizen. Confira com a que ele mostra.' }, `Chave ${c.chave}`),
       element('div', { class: 'acoes' },
         off && !c.desativado && c.mac ? item('Ligar', { class: 'principal' }, () => request(c.nome, 'ligar'))
           : !off && item('Ver a tela', { class: 'principal' }, () => see(c.nome)),
@@ -179,29 +180,52 @@ function send(list, para) {
       element('button', { onclick: () => { cancelled = true; upload?.abort(); line.remove(); } }, 'Cancelar'));
     $('envios').append(line);
     $('envios').hidden = false;
-    sending = sending.then(() => cancelled || new Promise((done) => {
-      upload = new XMLHttpRequest();
-      upload.open('POST', `/painel/api/arquivo?para=${encodeURIComponent(para)}&nome=${encodeURIComponent(file.name)}`);
-      upload.setRequestHeader('X-CSRF', csrf);
-      upload.setRequestHeader('Content-Type', 'application/octet-stream');
-      upload.upload.onprogress = (e) => {
-        bar.value = Math.floor((e.loaded / Math.max(1, e.total)) * 100);
-        text.textContent = `Para ${para}: ${bar.value}% de ${size(file.size)}`;
-      };
-      upload.onloadend = () => {
-        line.remove();
-        if (!cancelled) {
-          let reply = 'Não consegui enviar. O arquivo pode ser grande demais ou a internet caiu.';
-          try { reply = JSON.parse(upload.responseText).resposta || reply; } catch { /* no answer */ }
-          toast(reply, { titulo: file.name, icone: 'arquivo' });
+    sending = sending.then(async () => {
+      if (cancelled) return;
+      let reply = 'Não consegui enviar. O arquivo pode ser grande demais ou a internet caiu.';
+      try {
+        // In pieces: behind Cloudflare a request may not pass 100 MB
+        let route = `api/arquivo?para=${encodeURIComponent(para)}&nome=${encodeURIComponent(file.name)}&total=${file.size}`;
+        for (let from = 0; ; ) {
+          const to = Math.min(file.size, from + PIECE);
+          const result = await sendPiece(route, file.slice(from, to), (loaded) => {
+            bar.value = Math.floor(((from + loaded) / Math.max(1, file.size)) * 100);
+            text.textContent = `Para ${para}: ${bar.value}% de ${size(file.size)}`;
+          }, (xhr) => { upload = xhr; });
+          reply = result.resposta || reply;
+          if (!result.ok || !result.continua) break;
+          from = to;
+          route = `api/arquivo/${encodeURIComponent(result.id)}/mais`;
         }
-        $('envios').hidden = !$('envios').children.length;
-        load().catch(() => {});
-        done();
-      };
-      upload.send(file);
-    }));
+      } catch { /* the reply above */ }
+      line.remove();
+      if (!cancelled) toast(reply, { titulo: file.name, icone: 'arquivo' });
+      $('envios').hidden = !$('envios').children.length;
+      load().catch(() => {});
+    });
   }
+}
+
+const PIECE = 64 * 1024 * 1024;
+
+/** One request of an upload, with its progress; resolves with the server's answer. */
+function sendPiece(route, blob, progress, started) {
+  return new Promise((resolve, reject) => {
+    const upload = new XMLHttpRequest();
+    started(upload);
+    upload.open('POST', `/painel/${route}`);
+    upload.setRequestHeader('X-CSRF', csrf);
+    upload.setRequestHeader('Content-Type', 'application/octet-stream');
+    upload.upload.onprogress = (e) => progress(e.loaded);
+    upload.onloadend = () => {
+      try {
+        resolve(JSON.parse(upload.responseText));
+      } catch {
+        reject(new Error('no answer'));
+      }
+    };
+    upload.send(blob);
+  });
 }
 
 const KINDS = {

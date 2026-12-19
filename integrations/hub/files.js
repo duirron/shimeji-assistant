@@ -4,6 +4,7 @@
 // itself a destination ("painel"): what goes there waits to be downloaded in the browser.
 //
 // The server's disk is shared with other things: there are limits, and free space is kept.
+// Big files come in pieces of up to 64 MB (Cloudflare refuses requests over 100 MB).
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -69,62 +70,121 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
   function offer(file) {
     if (file.para === PANEL || !isOnline(file.para)) return;
     notice(file.para, {
-      acao: 'arquivo', de: file.de, texto: JSON.stringify({ id: file.id, nome: file.nome, tamanho: file.tamanho, sha256: file.sha256, uso: file.uso }),
+      acao: 'arquivo', de: file.de, texto: JSON.stringify({ id: file.id, nome: file.nome, tamanho: file.tamanho, sha256: file.sha256, uso: file.uso, cifra: file.cifra }),
     });
   }
 
-  /** The body of the request is the file. @param from who sends it, already checked */
+  /**
+   * Uploads that come in pieces (query "total" bigger than the first piece): behind Cloudflare a
+   * request may not pass 100 MB. id -> { file, hash, got, target, busy, timer }
+   */
+  const partial = new Map();
+  const PIECE_IDLE_MS = 10 * 60 * 1000;
+
+  function dropPartial(id) {
+    const part = partial.get(id);
+    if (!part) return;
+    clearTimeout(part.timer);
+    partial.delete(id);
+    uploads.delete(id);
+    fs.rm(part.target, { force: true }, () => {});
+  }
+
+  /** Writes the body of this request at the end of the file. @returns the bytes written */
+  async function take(req, part, size) {
+    let bytes = 0;
+    await pipeline(req, new Transform({
+      transform(chunk, _encoding, done) {
+        bytes += chunk.length;
+        if (bytes > size) return done(new Error('bigger than it said'));
+        part.hash.update(chunk);
+        done(null, chunk);
+      },
+    }), fs.createWriteStream(part.target, { mode: 0o600, flags: part.got ? 'a' : 'w' }));
+    if (bytes !== size) throw new Error('cut in the middle');
+    part.got += bytes;
+  }
+
+  /** Every byte arrived: the file is offered to whoever it is for. */
+  function finish(part, res) {
+    clearTimeout(part.timer);
+    partial.delete(part.file.id);
+    uploads.delete(part.file.id);
+    const file = { ...part.file, sha256: part.hash.digest('hex'), quando: Date.now() };
+    files.set(file.id, file);
+    save();
+    console.log(`File from ${file.de} to ${file.para} (${file.tamanho} bytes)`);
+    offer(file);
+    res.json({
+      ok: true,
+      id: file.id,
+      resposta: file.para === PANEL ? 'O arquivo está no painel, por 24 horas.'
+        : isOnline(file.para) ? `Enviado para ${file.para}.` : `${file.para} está desligado: entrego quando ele ligar, se for em até 24 horas.`,
+    });
+  }
+
+  /** One more piece of the body of a file. */
+  async function piece(req, res, part, size) {
+    const refuse = (status, resposta) => res.status(status).set('Connection', 'close').json({ ok: false, resposta });
+    if (part.busy) return refuse(409, 'Esse arquivo já está chegando por outro caminho.');
+    if (!Number.isSafeInteger(size) || size < 0 || part.got + size > part.file.tamanho) {
+      dropPartial(part.file.id);
+      return refuse(400, 'O arquivo não chegou inteiro. Tente de novo.');
+    }
+    part.busy = true;
+    clearTimeout(part.timer);
+    try {
+      await take(req, part, size);
+    } catch (error) {
+      console.log(`File from ${part.file.de} not received: ${error.message}`);
+      dropPartial(part.file.id);
+      return refuse(400, 'O arquivo não chegou inteiro. Tente de novo.');
+    } finally {
+      part.busy = false;
+    }
+    if (part.got === part.file.tamanho) return finish(part, res);
+    part.timer = setTimeout(() => dropPartial(part.file.id), PIECE_IDLE_MS);
+    res.json({ ok: true, id: part.file.id, continua: true, recebido: part.got });
+  }
+
+  /**
+   * The body of the request is the file, or its first piece (query "total": the size of the whole
+   * file; the rest comes to .../arquivo/<id>/mais). @param from who sends it, already checked
+   */
   async function receive(req, res, from, to = req.query.para) {
     const refuse = (status, resposta) => res.status(status).set('Connection', 'close').json({ ok: false, resposta });
     const para = String(to || '') === PANEL ? PANEL : cleanName(to);
     const nome = cleanFileName(req.query.nome);
     const size = Number(req.get('content-length'));
+    const total = req.query.total === undefined ? size : Number(req.query.total);
     if (para !== PANEL && !isKnown(para)) return refuse(404, `Não conheço o computador ${para}.`);
     if (para === from) return refuse(400, 'Esse arquivo já está aqui.');
     if (!Number.isSafeInteger(size) || size < 0) return refuse(411, 'Não sei o tamanho do arquivo.');
-    if (size > MAX_FILE) return refuse(413, `O arquivo passa do limite de ${Math.round(MAX_FILE / MB)} MB.`);
+    if (!Number.isSafeInteger(total) || total < size) return refuse(400, 'O tamanho do arquivo não confere.');
+    if (total > MAX_FILE) return refuse(413, `O arquivo passa do limite de ${Math.round(MAX_FILE / MB)} MB.`);
     const used = [...files.values()].reduce((sum, f) => sum + f.tamanho, 0);
     const coming = [...uploads.values()].reduce((sum, n) => sum + n, 0);
     const disk = fs.statfsSync(dir);
-    if (used + coming + size > MAX_TOTAL || disk.bavail * disk.bsize - coming - size < KEEP_FREE) {
+    if (used + coming + total > MAX_TOTAL || disk.bavail * disk.bsize - coming - total < KEEP_FREE) {
       return refuse(507, 'O servidor está sem espaço para arquivos. Espere os outros serem entregues ou apague no painel.');
     }
-
     const id = crypto.randomBytes(16).toString('hex');
-    const target = path.join(dir, id);
-    uploads.set(id, size);
-    try {
-      const hash = crypto.createHash('sha256');
-      let bytes = 0;
-      await pipeline(req, new Transform({
-        transform(chunk, _encoding, done) {
-          bytes += chunk.length;
-          if (bytes > size) return done(new Error('bigger than it said'));
-          hash.update(chunk);
-          done(null, chunk);
-        },
-      }), fs.createWriteStream(target, { mode: 0o600 }));
-      if (bytes !== size) throw new Error('cut in the middle');
-      const file = { id, nome, tamanho: size, sha256: hash.digest('hex'), de: from, para, quando: Date.now() };
-      if (req.query.uso === 'colar') file.uso = 'colar'; // copied on one computer to be pasted on the other, in the remote screen
-      files.set(id, file);
-      save();
-      console.log(`File from ${from} to ${para} (${size} bytes)`);
-      offer(file);
-      res.json({
-        ok: true,
-        id,
-        resposta: para === PANEL ? 'O arquivo está no painel, por 24 horas.'
-          : isOnline(para) ? `Enviado para ${para}.` : `${para} está desligado: entrego quando ele ligar, se for em até 24 horas.`,
-      });
-    } catch (error) {
-      files.delete(id);
-      fs.rmSync(target, { force: true });
-      console.log(`File from ${from} not received: ${error.message}`);
-      if (!res.headersSent) refuse(400, 'O arquivo não chegou inteiro. Tente de novo.');
-    } finally {
-      uploads.delete(id);
-    }
+    const file = { id, nome, tamanho: total, de: from, para };
+    if (req.query.uso === 'colar') file.uso = 'colar'; // copied on one computer to be pasted on the other, in the remote screen
+    // Encrypted by the Aizen that sends it: the real name and the key, sealed for the other Aizen (unreadable here)
+    const cifra = String(req.get('x-aizen-cifra') || '');
+    if (cifra && /^e2e1\.[A-Za-z0-9_-]{40,4000}$/.test(cifra) && para !== PANEL) file.cifra = cifra;
+    const part = { file, hash: crypto.createHash('sha256'), got: 0, target: path.join(dir, id), busy: false, timer: null };
+    partial.set(id, part);
+    uploads.set(id, total);
+    return piece(req, res, part, size);
+  }
+
+  /** The next piece, only from whoever started the file. */
+  function more(req, res, from) {
+    const part = partial.get(String(req.params.id));
+    if (!part || part.file.de !== from) return res.status(404).set('Connection', 'close').json({ ok: false, resposta: 'Esse envio não existe mais. Mande o arquivo de novo.' });
+    return piece(req, res, part, Number(req.get('content-length')));
   }
 
   function download(file, res) {
@@ -142,6 +202,8 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
     if (!req.deviceName) return res.status(403).json({ ok: false, resposta: 'Só um Aizen pode mandar arquivos.' });
     return receive(req, res, req.deviceName);
   });
+
+  app.post('/arquivo/:id/mais', requireToken, (req, res) => more(req, res, req.deviceName));
 
   /** Only the computer the file is for. */
   function mine(req, res, next) {
@@ -167,6 +229,12 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
     return receive(req, res, session.by, session.target);
   });
 
+  app.post('/tela/arquivo/:id/mais', (req, res) => {
+    const session = remote.byFileKey(req.get('x-sessao'));
+    if (!session) return res.status(403).set('Connection', 'close').json({ ok: false, resposta: 'Este acesso expirou. Abra a tela de novo.' });
+    return more(req, res, session.by);
+  });
+
   app.get('/tela/arquivo/:id', (req, res) => {
     const session = remote.byFileKey(req.get('x-sessao'));
     const file = session && files.get(req.params.id);
@@ -185,6 +253,7 @@ exports.mount = (app, { dataDir, requireToken, cleanName, isKnown, isOnline, not
 
   return {
     receive,
+    more,
     download,
     /** This computer has just connected. */
     cameOnline(name) {

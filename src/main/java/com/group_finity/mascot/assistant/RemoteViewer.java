@@ -130,7 +130,7 @@ final class RemoteViewer extends JFrame
     }
 
     /** Opens the window, or brings the one already open. Any thread. */
-    static void open( final String computer, final Supplier<String> newPage )
+    static void open( final String computer, final Supplier<String> newPage, final E2E e2e )
     {
         SwingUtilities.invokeLater( ( ) ->
         {
@@ -145,7 +145,7 @@ final class RemoteViewer extends JFrame
                 }
                 return;
             }
-            final RemoteViewer viewer = new RemoteViewer( computer, newPage );
+            final RemoteViewer viewer = new RemoteViewer( computer, newPage, e2e );
             OPEN.put( computer, viewer );
             viewer.setVisible( true );
             viewer.startOver( );
@@ -162,10 +162,17 @@ final class RemoteViewer extends JFrame
         } );
     }
 
-    private RemoteViewer( final String computer, final Supplier<String> newPage )
+    /** This computer's identity: binds the session to both computers. */
+    private final transient E2E e2e;
+    /** The key of this connection, made here when it opens; agreed when the other computer answers with its own. */
+    private transient E2E.Session offered;
+    private volatile transient E2E.Session crypto;
+
+    private RemoteViewer( final String computer, final Supplier<String> newPage, final E2E e2e )
     {
         super( "Tela de " + computer );
         this.computer = computer;
+        this.e2e = e2e;
         this.newPage = newPage;
         setDefaultCloseOperation( DISPOSE_ON_CLOSE );
 
@@ -500,7 +507,7 @@ final class RemoteViewer extends JFrame
         }
         // The page's own address, as a browser says it: without the path the address may have
         final URI server = URI.create( address );
-        HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).header( "Origin", server.getScheme( ) + "://" + server.getAuthority( ) )
+        HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).header( "User-Agent", ServerLink.AGENT ).header( "Origin", server.getScheme( ) + "://" + server.getAuthority( ) )
             .buildAsync( URI.create( address.replaceFirst( "^http", "ws" ) + "/ws/ver" ), new Listener( ) )
             .exceptionally( e ->
             {
@@ -549,6 +556,13 @@ final class RemoteViewer extends JFrame
             hello.addProperty( "bilhete", ticket );
             // Straight to this connection, before anything else that may be waiting to leave
             from.sendText( hello.toString( ), true ).join( );
+            // A key only for this connection: the other computer answers with its own, and then all goes sealed
+            crypto = null;
+            offered = new E2E.Session( );
+            final JsonObject key = new JsonObject( );
+            key.addProperty( "t", "chave" );
+            key.addProperty( "e", offered.publicKey( ) );
+            from.sendText( key.toString( ), true ).join( );
             from.request( 1 );
         }
 
@@ -568,6 +582,11 @@ final class RemoteViewer extends JFrame
             {
                 final String message = text.toString( );
                 text.setLength( 0 );
+                if( agreed( from, message ) )
+                {
+                    from.request( 1 );
+                    return null;
+                }
                 SwingUtilities.invokeLater( ( ) ->
                 {
                     if( from == socket )
@@ -594,8 +613,39 @@ final class RemoteViewer extends JFrame
             frame.write( part, 0, part.length );
             if( last )
             {
-                final ByteBuffer whole = ByteBuffer.wrap( frame.toByteArray( ) );
+                final byte[ ] opened;
+                try
+                {
+                    final E2E.Session key = crypto;
+                    if( key == null )
+                    {
+                        throw new java.security.GeneralSecurityException( "Sealed before the key" );
+                    }
+                    opened = key.open( frame.toByteArray( ) );
+                }
+                catch( final java.security.GeneralSecurityException e )
+                {
+                    log.log( Level.WARNING, "Remote screen: a message did not open", e );
+                    frame.reset( );
+                    from.abort( );
+                    SwingUtilities.invokeLater( ( ) -> picture.notice( "A conexão não confere com a chave de " + computer + ". Por segurança, fechei.", true ) );
+                    return null;
+                }
                 frame.reset( );
+                if( opened.length > 0 && opened[ 0 ] == 0 )
+                {
+                    final String message = new String( opened, 1, opened.length - 1, java.nio.charset.StandardCharsets.UTF_8 );
+                    SwingUtilities.invokeLater( ( ) ->
+                    {
+                        if( from == socket )
+                        {
+                            received( message );
+                        }
+                    } );
+                    from.request( 1 );
+                    return null;
+                }
+                final ByteBuffer whole = ByteBuffer.wrap( opened, 1, opened.length - 1 ).slice( );
                 try
                 {
                     painter.execute( ( ) -> paint( whole ) );
@@ -623,6 +673,33 @@ final class RemoteViewer extends JFrame
             log.log( Level.INFO, "Remote screen connection: {0}", error.toString( ) );
             SwingUtilities.invokeLater( ( ) -> lost( from ) );
         }
+    }
+
+    /** The other computer's key for this connection: from now on all is sealed. @return whether it was that */
+    private boolean agreed( final WebSocket from, final String text )
+    {
+        if( !text.contains( "\"chave\"" ) )
+        {
+            return false;
+        }
+        try
+        {
+            final JsonObject message = JsonParser.parseString( text ).getAsJsonObject( );
+            if( !"chave".equals( message.get( "t" ).getAsString( ) ) || offered == null )
+            {
+                return false;
+            }
+            // Between two Aizens, both identities go into the key: nobody in the middle can stand for the other
+            offered.agree( message.get( "e" ).getAsString( ), false, e2e != null && e2e.known( computer ) != null ? e2e.between( computer ) : null );
+            crypto = offered;
+            offered = null;
+        }
+        catch( final java.security.GeneralSecurityException | RuntimeException e )
+        {
+            log.log( Level.WARNING, "Remote screen: bad key from the other computer", e );
+            from.abort( );
+        }
+        return true;
     }
 
     private void received( final String text )
@@ -923,9 +1000,18 @@ final class RemoteViewer extends JFrame
         {
             return;
         }
+        final E2E.Session key = crypto;
+        if( key == null )
+        {
+            return; // before the key: nobody would read it on the other side
+        }
         try
         {
-            current.sendText( message.toString( ), true ).join( );
+            current.sendBinary( ByteBuffer.wrap( key.seal( 0, message.toString( ).getBytes( java.nio.charset.StandardCharsets.UTF_8 ) ) ), true ).join( );
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            log.log( Level.WARNING, "Remote screen: could not seal", e );
         }
         catch( final RuntimeException e )
         {

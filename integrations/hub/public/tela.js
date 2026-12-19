@@ -1,6 +1,10 @@
 // The remote desktop page. Frames come as binary messages with the pieces of the screen that
 // changed; mouse, keys and clipboard go as small JSON messages. See remote.js (the hub) and
 // RemoteHost.java (the computer being seen).
+//
+// Everything between this page and the computer is sealed with a key of this connection only
+// (P-256 agreement, HKDF-SHA256, AES-256-GCM with a counter: E2E.Session in the Aizen). The hub
+// passes it along without reading it; in the open come only its own words (sessao, erro, caiu).
 'use strict';
 
 const $ = (id) => document.getElementById(id);
@@ -19,8 +23,69 @@ let ended = false;
 let retries = 0;
 let painting = Promise.resolve();
 
+// ---- the encryption of the connection
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const base64Of = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+function counter(number) {
+  const iv = new Uint8Array(12);
+  new DataView(iv.buffer).setBigUint64(4, number);
+  return iv;
+}
+
+/** A fresh key pair for this connection; its public half is sent in the open. */
+async function offer(mine) {
+  mine.pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  mine.publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', mine.pair.publicKey));
+  if (mine.readyState === WebSocket.OPEN) mine.send(JSON.stringify({ t: 'chave', e: base64Of(mine.publicKey) }));
+}
+
+/** The computer answered with its key: from now on all is sealed, both ways. */
+async function agree(mine, theirs) {
+  const hostKey = bytesOf(theirs);
+  const them = await crypto.subtle.importKey('raw', hostKey, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: them }, mine.pair.privateKey, 256);
+  const label = encoder.encode('aizen tela v1');
+  const salt = await crypto.subtle.digest('SHA-256', new Uint8Array([...label, ...hostKey, ...mine.publicKey]));
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  const key = (info, use) => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode(info) }, base,
+    { name: 'AES-GCM', length: 256 }, false, [use]);
+  mine.receiveKey = await key('host para quem ve', 'decrypt');
+  mine.sendKey = await key('quem ve para host', 'encrypt');
+  clearTimeout(mine.oldHost);
+}
+
+/** In the order they were sent: each message takes the next number. */
 function send(message) {
-  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  const mine = socket;
+  if (!mine || mine.readyState !== WebSocket.OPEN || !mine.sendKey) return; // before the key nobody would read it
+  const iv = counter(mine.sent++);
+  const plain = new Uint8Array([0, ...encoder.encode(JSON.stringify(message))]);
+  mine.outbox = mine.outbox.then(async () => {
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, mine.sendKey, plain);
+    if (mine.readyState === WebSocket.OPEN) mine.send(sealed);
+  });
+}
+
+/** A sealed message of the computer, opened in the order it came. A changed one ends the connection. */
+function arrived(mine, data) {
+  if (!mine.keyed) return; // before the computer's key: from the page that was here before
+  const iv = counter(mine.received++);
+  mine.inbox = mine.inbox.then(async () => {
+    let opened;
+    try {
+      opened = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, mine.receiveKey, data));
+    } catch {
+      ended = true;
+      mine.close();
+      notice('A conexão não confere (algo mudou no caminho). Por segurança, fechei.', true);
+      return;
+    }
+    if (mine !== socket) return;
+    if (opened[0] === 0) control(JSON.parse(decoder.decode(opened.subarray(1))));
+    else painting = painting.then(() => paint(opened.buffer.slice(1))).catch(() => send({ t: 'tudo' }));
+  });
 }
 
 function notice(text, again) {
@@ -36,11 +101,31 @@ function connect() {
   const mine = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/ver`);
   socket = mine;
   mine.binaryType = 'arraybuffer';
-  mine.onopen = () => { mine.send(JSON.stringify({ bilhete: ticket })); };
+  mine.outbox = Promise.resolve();
+  mine.inbox = Promise.resolve();
+  mine.onopen = () => {
+    mine.send(JSON.stringify({ bilhete: ticket }));
+    offer(mine).catch(() => notice('Este navegador não tem a criptografia necessária. Atualize o navegador.', false));
+  };
   mine.onmessage = (event) => {
     if (mine !== socket) return;
-    if (typeof event.data === 'string') control(JSON.parse(event.data));
-    else painting = painting.then(() => paint(event.data)).catch(() => send({ t: 'tudo' }));
+    if (typeof event.data !== 'string') return arrived(mine, event.data);
+    const message = JSON.parse(event.data);
+    if (message.t === 'chave') {
+      // The numbers start now; what comes next waits in line for the key to be ready
+      mine.keyed = true;
+      mine.sent = 0n;
+      mine.received = 0n;
+      mine.inbox = mine.inbox.then(() => agree(mine, message.e)).catch(() => mine.close());
+      return;
+    }
+    // In the open, only the hub's own words: anything else could have been written on the way
+    if (['sessao', 'erro', 'caiu'].includes(message.t)) control(message);
+    if (message.t === 'sessao') {
+      mine.oldHost = setTimeout(() => {
+        if (!mine.receiveKey && mine === socket) notice('O Aizen de lá precisa da versão nova (com cifra). Ele atualiza sozinho em instantes: tente de novo.', true);
+      }, 20000);
+    }
   };
   mine.onclose = () => {
     if (mine !== socket) return;
@@ -481,12 +566,22 @@ async function sendFiles(files) {
   try {
     for (const file of files) {
       flash(`Mandando ${file.name}...`, 600000);
-      const answer = await fetch(`/tela/arquivo?uso=colar&nome=${encodeURIComponent(file.name)}`, {
-        method: 'POST', headers: { 'X-Sessao': fileKey, 'Content-Type': 'application/octet-stream' }, body: file,
-      });
-      const result = await answer.json();
-      if (!result.ok) throw new Error(result.resposta);
-      ids.push(result.id);
+      // In pieces of 64 MB: behind Cloudflare a request may not pass 100 MB
+      let route = `/tela/arquivo?uso=colar&nome=${encodeURIComponent(file.name)}&total=${file.size}`;
+      for (let from = 0; ; ) {
+        const to = Math.min(file.size, from + 64 * 1024 * 1024);
+        const answer = await fetch(route, {
+          method: 'POST', headers: { 'X-Sessao': fileKey, 'Content-Type': 'application/octet-stream' }, body: file.slice(from, to),
+        });
+        const result = await answer.json();
+        if (!result.ok) throw new Error(result.resposta);
+        if (!result.continua) {
+          ids.push(result.id);
+          break;
+        }
+        from = to;
+        route = `/tela/arquivo/${encodeURIComponent(result.id)}/mais`;
+      }
     }
     flash('Colando lá...', 600000);
     send({ t: 'colaarq', ids, tecla: performance.now() - start < 15000 });

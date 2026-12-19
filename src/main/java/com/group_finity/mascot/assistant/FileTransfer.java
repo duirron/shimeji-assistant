@@ -325,14 +325,31 @@ final class FileTransfer
         final long size;
         final String sha256;
         final boolean copied;
+        final byte[ ] key;
         try
         {
             final JsonObject json = JsonParser.parseString( description ).getAsJsonObject( );
             id = json.get( "id" ).getAsString( );
-            name = safeName( json.get( "nome" ).getAsString( ) );
+            if( json.has( "cifra" ) )
+            {
+                // Encrypted by the other computer: the name and the key only open here, with the key of who sent it
+                final JsonObject about = JsonParser.parseString( link.e2e( ).open( from, json.get( "cifra" ).getAsString( ), "arquivo" ) ).getAsJsonObject( );
+                name = safeName( about.get( "nome" ).getAsString( ) );
+                key = java.util.Base64.getDecoder( ).decode( about.get( "chave" ).getAsString( ) );
+            }
+            else
+            {
+                name = safeName( json.get( "nome" ).getAsString( ) );
+                key = null;
+            }
             size = json.get( "tamanho" ).getAsLong( );
             sha256 = json.get( "sha256" ).getAsString( );
             copied = json.has( "uso" ) && "colar".equals( json.get( "uso" ).getAsString( ) );
+        }
+        catch( final GeneralSecurityException e )
+        {
+            log.log( Level.WARNING, "A file from " + from + " came with a key that is not the one known here: refused", e );
+            return "Não confiei no arquivo que veio de " + from + ": a chave de lá não confere.";
         }
         catch( final RuntimeException e )
         {
@@ -371,7 +388,7 @@ final class FileTransfer
                 {
                     cleanCopied( pasted );
                 }
-                final Path saved = receive( link, copied ? pasted.resolve( id ) : folder( config ), id, name, size, sha256 );
+                final Path saved = receive( link, copied ? pasted.resolve( id ) : folder( config ), id, name, size, sha256, key );
                 RECEIVED.put( id, true );
                 if( copied )
                 {
@@ -418,8 +435,9 @@ final class FileTransfer
         return chosen.isEmpty( ) ? Path.of( System.getProperty( "user.home" ), "Downloads", "Aizen" ) : Path.of( chosen );
     }
 
-    static Path receive( final ServerLink link, final Path folder, final String id, final String name, final long size, final String sha256 )
-            throws IOException, InterruptedException, GeneralSecurityException
+    /** @param key of the file, when the other computer encrypted it (end to end); null when it came as it is */
+    static Path receive( final ServerLink link, final Path folder, final String id, final String name, final long size, final String sha256,
+                         final byte[ ] key ) throws IOException, InterruptedException, GeneralSecurityException
     {
         Files.createDirectories( folder );
         if( Files.getFileStore( folder ).getUsableSpace( ) - size < KEEP_FREE )
@@ -427,6 +445,7 @@ final class FileTransfer
             throw new IOException( "not enough free space for " + size + " bytes" );
         }
         final Path partial = folder.resolve( "." + id + ".parte" );
+        final Path opened = folder.resolve( "." + id + ".aberto" );
         try
         {
             link.downloadFile( id, partial );
@@ -434,12 +453,19 @@ final class FileTransfer
             {
                 throw new IOException( "the file did not arrive whole" );
             }
-            markAsForeign( partial );
-            return keep( partial, folder, name );
+            Path arrived = partial;
+            if( key != null )
+            {
+                E2E.openFile( partial, opened, key ); // a single changed byte and nothing opens
+                arrived = opened;
+            }
+            markAsForeign( arrived );
+            return keep( arrived, folder, name );
         }
         finally
         {
             Files.deleteIfExists( partial );
+            Files.deleteIfExists( opened );
         }
     }
 

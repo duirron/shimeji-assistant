@@ -81,7 +81,7 @@ public final class Publisher
         signature.update( Updater.payload( number, sha256 ).getBytes( StandardCharsets.US_ASCII ) );
         System.out.println( "Enviando a versão " + number + " para " + url + "..." );
         final HttpResponse<String> response = HttpClient.newBuilder( ).version( HttpClient.Version.HTTP_1_1 ).build( ).send(
-                HttpRequest.newBuilder( URI.create( url + "/versao" ) ).timeout( Duration.ofMinutes( 20 ) )
+                ServerLink.request( URI.create( url + "/versao" ) ).timeout( Duration.ofMinutes( 20 ) )
                            .header( "Content-Type", "application/zip" ).header( "X-Versao", number ).header( "X-Sha256", sha256 )
                            .header( "X-Assinatura", Base64.getEncoder( ).encodeToString( signature.sign( ) ) )
                            .header( "X-Notas", URLEncoder.encode( args.length > 2 ? args[ 2 ] : "", StandardCharsets.UTF_8 ).replace( "+", "%20" ) )

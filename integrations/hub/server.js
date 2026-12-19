@@ -35,6 +35,7 @@
 //   DATA_DIR       where the token and the known computers are kept (default /data)
 //   RELEASE_KEY    public key that signs the Aizen updates (default: release-key.pub)
 //   PROXIES        proxies in front of the hub, to read the visitors' addresses (default 1)
+//   CLOUDFLARE_TUNEL, TURNSTILE_SITE, TURNSTILE_SEGREDO   Cloudflare in front of the hub (cloudflare.js)
 //   PORT           default 3000
 
 const crypto = require('node:crypto');
@@ -48,6 +49,7 @@ const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const { normalize } = require('./guard');
+const { WebSocketServer, WebSocket } = require('ws');
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const BACKUP_DIR = process.env.BACKUP_DIR || '';
@@ -75,6 +77,53 @@ process.on('unhandledRejection', (error) => console.error('Unhandled error:', er
 backups.restore(DATA_DIR, BACKUP_DIR);
 const TOKEN = loadToken();
 const PASSWORD = loadPassword();
+
+/**
+ * Joining without the password on the wire (it would be read by whoever opens the HTTPS on the way,
+ * like a Cloudflare proxy): the hub gives a one-time challenge, the Aizen answers
+ * HMAC(PBKDF2(password, salt), challenge and name), and gets its key back encrypted with a key that
+ * also comes from the password. Who only sees the traffic learns neither.
+ */
+const LOGIN_ROUNDS = 210000;
+const LOGIN_SALT = (() => {
+  const file = path.join(DATA_DIR, 'senha-sal');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(16).toString('hex'), { mode: 0o600 });
+  return fs.readFileSync(file, 'utf8').trim();
+})();
+const LOGIN_KEY = crypto.pbkdf2Sync(PASSWORD, Buffer.from(LOGIN_SALT, 'hex'), LOGIN_ROUNDS, 32, 'sha256');
+const challenges = new Map(); // challenge -> { expires, address }
+const CHALLENGE_MS = 2 * 60 * 1000;
+
+/** A new challenge, or '' when this address (or everybody together) already has too many open. */
+function newChallenge(address) {
+  for (const [old, { expires }] of challenges) if (expires < Date.now()) challenges.delete(old);
+  let mine = 0;
+  for (const one of challenges.values()) if (one.address === address) mine++;
+  if (mine >= 10 || challenges.size >= 5000) return '';
+  const challenge = crypto.randomBytes(32).toString('hex');
+  challenges.set(challenge, { expires: Date.now() + CHALLENGE_MS, address });
+  return challenge;
+}
+
+const loginMac = (label, ...parts) => crypto.createHmac('sha256', LOGIN_KEY).update([label, ...parts].join('|')).digest();
+
+/** The proof of an Aizen that knows the password; the challenge works only once. */
+function provesPassword(challenge, proof, name) {
+  challenge = String(challenge || '');
+  const expires = challenges.get(challenge)?.expires;
+  challenges.delete(challenge);
+  if (!expires || expires < Date.now() || !/^[0-9a-f]{64}$/.test(String(proof || ''))) return false;
+  return crypto.timingSafeEqual(Buffer.from(String(proof), 'hex'), loginMac('aizen-login', challenge, String(name || '')));
+}
+
+/** The new key of an Aizen: encrypted when it proved the password with a challenge. */
+function keyAnswer(key, challenge, extra = {}) {
+  if (!challenge) return { ok: true, token: key, ...extra };
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', loginMac('aizen-token', challenge), iv);
+  const sealed = Buffer.concat([iv, cipher.update(key, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  return { ok: true, cifrado: sealed.toString('base64'), ...extra };
+}
 
 /**
  * The password typed in the Aizens to join (SENHA). The computers never keep the token in
@@ -130,6 +179,11 @@ function sameToken(given) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/** What a person compares to know a key, the same the Aizen shows: "3f2a 91c0 ..." */
+function fingerprint(key) {
+  return crypto.createHash('sha256').update(Buffer.from(String(key), 'base64url')).digest('hex').slice(0, 16).match(/.{4}/g).join(' ');
+}
+
 function hash(text) {
   return crypto.createHash('sha256').update(String(text)).digest('hex');
 }
@@ -177,6 +231,7 @@ function letIn(name, keyHash) {
   remote.closeFor(name);
   kick(name, 401, { ok: false, removido: true, resposta: 'Este Aizen entrou de novo em outro lugar.' });
   known.keyHash = keyHash;
+  known.publicKey = ''; // a new login brings its own key on its first connection
   known.pending = null;
   saveDevices();
   console.log(`${name} joined`);
@@ -193,27 +248,32 @@ function codesAreOff() {
 
 const requestNews = new Map(); // name -> when the others last heard that it wants to come in
 
-function requireToken(req, res, next) {
-  const given = keyOf(req.get('authorization'));
-  if (given && sameToken(given)) {
-    req.deviceName = '';
-    return next();
-  }
+/**
+ * Who has this Authorization header: { name } of an active Aizen ('' for the internal TOKEN), or the
+ * { status, body } to refuse with.
+ */
+function whoIs(header) {
+  const given = keyOf(header);
+  if (given && sameToken(given)) return { name: '' };
   const keyHash = given ? hash(given) : '';
   for (const [name, known] of devices) {
     if (keyHash && known.pending?.keyHash === keyHash && !known.disabled) {
       // "desativado" is for the versions from before this: they wait and try again
-      return res.status(403).json({ ok: false, aguardando: true, desativado: true, resposta: WAITING });
+      return { status: 403, body: { ok: false, aguardando: true, desativado: true, resposta: WAITING } };
     }
     if (keyHash && known.keyHash === keyHash) {
-      if (known.disabled) {
-        return res.status(403).json({ ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' });
-      }
-      req.deviceName = name;
-      return next();
+      if (known.disabled) return { status: 403, body: { ok: false, desativado: true, resposta: 'Este Aizen foi desativado no painel do servidor.' } };
+      return { name };
     }
   }
-  return res.status(401).json({ ok: false, removido: true, resposta: 'Este Aizen não está mais no servidor.' });
+  return { status: 401, body: { ok: false, removido: true, resposta: 'Este Aizen não está mais no servidor.' } };
+}
+
+function requireToken(req, res, next) {
+  const who = whoIs(req.get('authorization'));
+  if (who.status) return res.status(who.status).json(who.body);
+  req.deviceName = who.name;
+  next();
 }
 
 function cleanName(name) {
@@ -263,8 +323,8 @@ function loadDevices() {
   try {
     for (const [name, info] of Object.entries(readDevices())) {
       devices.set(name, {
-        lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', keyHash: info.keyHash || '', pending: info.pending || null, disabled: Boolean(info.disabled),
-        createdAt: info.createdAt || Date.now(), queue: [], waiting: null, wakeWatchers: [],
+        lastSeen: info.lastSeen || 0, version: info.version || '', mac: info.mac || '', publicKey: info.publicKey || '', keyHash: info.keyHash || '', pending: info.pending || null, disabled: Boolean(info.disabled),
+        createdAt: info.createdAt || Date.now(), queue: [], waiting: null, socket: null, wakeWatchers: [],
       });
     }
   } catch (error) {
@@ -275,21 +335,28 @@ function loadDevices() {
 function saveDevices() {
   const data = {};
   for (const [name, known] of devices) {
-    data[name] = { version: known.version, mac: known.mac, keyHash: known.keyHash, pending: known.pending || undefined, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
+    data[name] = { version: known.version, mac: known.mac, publicKey: known.publicKey || undefined, keyHash: known.keyHash, pending: known.pending || undefined, disabled: known.disabled, createdAt: known.createdAt, lastSeen: known.lastSeen };
   }
   writeJson(DEVICES_FILE, data);
 }
 
 function device(name) {
   if (!devices.has(name)) {
-    devices.set(name, { lastSeen: 0, version: '', mac: '', keyHash: '', pending: null, disabled: false, createdAt: Date.now(), queue: [], waiting: null, wakeWatchers: [] });
+    devices.set(name, { lastSeen: 0, version: '', mac: '', keyHash: '', pending: null, disabled: false, createdAt: Date.now(), queue: [], waiting: null, socket: null, wakeWatchers: [] });
   }
   return devices.get(name);
 }
 
 function isOnline(name) {
   const known = devices.get(name);
-  return Boolean(known && !known.disabled && (known.waiting || Date.now() - known.lastSeen < ONLINE_MS));
+  return Boolean(known && !known.disabled && (known.socket || known.waiting || Date.now() - known.lastSeen < ONLINE_MS));
+}
+
+/** Sends to the open channel of an Aizen (/ws/aizen); false if it has none. */
+function push(known, body) {
+  if (known?.socket?.readyState !== WebSocket.OPEN) return false;
+  known.socket.send(JSON.stringify(body));
+  return true;
 }
 
 /** The active Aizens (deactivated ones are hidden from the others). */
@@ -300,6 +367,11 @@ function names() {
 /** Ends the waiting /poll of an Aizen with this status (deactivated, removed). */
 function kick(name, status, body) {
   const known = devices.get(name);
+  if (known?.socket) {
+    push(known, { fim: true, status, ...body });
+    known.socket.close(4000 + status);
+    known.socket = null;
+  }
   if (!known || !known.waiting) return;
   clearTimeout(known.waiting.timer);
   known.waiting.res.status(status).json(body);
@@ -308,12 +380,15 @@ function kick(name, status, body) {
 
 /** The body of a /poll answer: commands, the other computers and the newest version. */
 function pollAnswer(commands) {
-  return { comandos: commands, computadores: names(), versao: releases.offer() || undefined };
+  // The public key of each Aizen, for the end-to-end encryption between them (the private one never leaves it)
+  const chaves = Object.fromEntries(names().map((name) => [name, devices.get(name).publicKey]).filter(([, key]) => key));
+  return { comandos: commands, computadores: names(), chaves, versao: releases.offer() || undefined };
 }
 
 /** Answers every waiting /poll now (a version was published). */
 function wakeAll() {
   for (const known of devices.values()) {
+    if (push(known, pollAnswer(known.queue.splice(0)))) continue;
     if (!known.waiting) continue;
     clearTimeout(known.waiting.timer);
     known.waiting.res.json(pollAnswer(known.queue.splice(0)));
@@ -325,7 +400,12 @@ function wakeAll() {
 /** Hands the waiting /poll of a computer its queued commands. */
 function flush(name) {
   const known = devices.get(name);
-  if (!known || !known.waiting || known.queue.length === 0) return;
+  if (!known || known.queue.length === 0) return;
+  if (known.socket?.readyState === WebSocket.OPEN) {
+    push(known, pollAnswer(known.queue.splice(0)));
+    return;
+  }
+  if (!known.waiting) return;
   const { res, timer } = known.waiting;
   clearTimeout(timer);
   known.waiting = null;
@@ -596,6 +676,8 @@ app.disable('x-powered-by');
 // Behind one proxy (Coolify's): only the address it adds to X-Forwarded-For counts. Trusting the
 // whole header would let anybody invent addresses and keep guessing passwords.
 app.set('trust proxy', Number(process.env.PROXIES || 1));
+// Behind Cloudflare: the visitor's own address, from CF-Connecting-IP when it really comes from Cloudflare
+app.use(require('./cloudflare').realAddress);
 app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Strict-Transport-Security': 'max-age=31536000' }); // browsers ignore the last one without HTTPS
   next();
@@ -604,10 +686,17 @@ let backup = null;
 // Also says if the daily copy is working: only the day, nothing about the computers
 app.get('/health', (_req, res) => res.json({ ok: true, ...(backup && { backup: backup.state() }) }));
 
+app.get('/login/desafio', (req, res) => {
+  const desafio = newChallenge(normalize(req.ip));
+  if (!desafio) return res.status(429).json({ ok: false, resposta: 'Muitos pedidos para entrar. Espere 2 minutos.' });
+  res.set('Cache-Control', 'no-store').json({ ok: true, desafio, sal: LOGIN_SALT, voltas: LOGIN_ROUNDS });
+});
+
 // An Aizen joins with the password and gets its key. With the code of the authenticator app
 // ("codigo") the key works at once; without it, only after somebody approves it in the panel.
 app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   const address = normalize(req.ip);
+  const challenge = req.body?.prova ? String(req.body?.desafio || '') : '';
   const given = Buffer.from(String(req.body?.senha || ''));
   const expected = Buffer.from(PASSWORD);
   await new Promise((resolve) => setTimeout(resolve, 400)); // slows down guessing
@@ -615,7 +704,9 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   if (tooManyFailures(address)) {
     return res.status(429).json({ ok: false, resposta: 'Muitas senhas erradas. Espere 15 minutos.' });
   }
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+  const right = challenge ? provesPassword(challenge, req.body?.prova, req.body?.nome)
+    : given.length === expected.length && crypto.timingSafeEqual(given, expected); // Aizens from before the challenge
+  if (!right) {
     loginFailures.set(address, [...(loginFailures.get(address) || []), Date.now()].slice(-5));
     console.log(`Wrong password from ${address} (${cleanName(req.body?.nome) || 'no name'})`);
     return res.status(401).json({ ok: false, resposta: 'Senha errada.' });
@@ -642,7 +733,7 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   const key = crypto.randomBytes(24).toString('hex');
   if (code && codes) {
     letIn(name, hash(key));
-    return res.json({ ok: true, token: key });
+    return res.json(keyAnswer(key, challenge));
   }
   dropOldRequests();
   if (!devices.get(name)?.pending && [...devices.values()].filter((known) => known.pending).length >= MAX_WAITING) {
@@ -652,7 +743,7 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
   device(name).pending = { keyHash: hash(key), at: Date.now(), from: address };
   saveDevices();
   console.log(`${name} waits for approval in the panel (${address})`);
-  res.json({ ok: true, token: key, aguardando: true, resposta: WAITING });
+  res.json(keyAnswer(key, challenge, { aguardando: true, resposta: WAITING }));
   // Once a minute for each name (at most 10 wait): a second computer asking is always told
   if (Date.now() - (requestNews.get(name) || 0) < 60 * 1000) return;
   for (const [old, when] of requestNews) if (Date.now() - when > 60 * 1000) requestNews.delete(old);
@@ -661,6 +752,97 @@ app.post('/login', express.json({ limit: '4kb' }), async (req, res) => {
 });
 
 // A computer waits here for commands
+/** The version, the network card and the public key an Aizen tells about itself. */
+function learn(known, version, mac, publicKey) {
+  publicKey = String(publicKey || '');
+  // One key for each login: whoever only stole the server key of a computer cannot swap the key that
+  // the others use to seal for it. A reinstall logs in again (letIn), and then brings its new key.
+  if (/^[A-Za-z0-9_-]{43}$/.test(publicKey) && publicKey !== known.publicKey) {
+    if (known.publicKey) {
+      if (known.keyWarned !== publicKey) console.log(`Refused another key for an Aizen (${fingerprint(publicKey)}; it has ${fingerprint(known.publicKey)}): log in again to change it`);
+      known.keyWarned = publicKey;
+    } else {
+      known.publicKey = publicKey;
+      saveDevices();
+    }
+  }
+  version = String(version || '');
+  if (/^\d{14}$/.test(version)) known.version = version;
+  mac = String(mac || '').toUpperCase();
+  if (/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/.test(mac) && mac !== known.mac) {
+    known.mac = mac;
+    saveDevices();
+  }
+}
+
+/** A computer that was off connected: whoever asked to wake it hears it, and the others learn it exists. */
+function arrived(name) {
+  console.log(`${name} connected`);
+  cameOnline(name);
+  files.cameOnline(name);
+  // For "manda mensagem pro ..."
+  for (const [other, info] of devices) {
+    if (other === name) continue;
+    push(info, pollAnswer(info.queue.splice(0)));
+    if (info.waiting) {
+      clearTimeout(info.waiting.timer);
+      info.waiting.res.json(pollAnswer(info.queue.splice(0)));
+      info.waiting = null;
+      info.lastSeen = Date.now();
+    }
+  }
+}
+
+// ---- the open channel (/ws/aizen): the hub sends the commands the moment they exist, instead of
+// every Aizen asking every 25 seconds. It answers with POST /reply, as before.
+const channel = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 64 * 1024 });
+
+function openChannel(req, socket, head, refuse) {
+  const who = whoIs(req.headers.authorization);
+  if (who.status) return refuse(who.status === 401 ? '401 Unauthorized' : '403 Forbidden');
+  if (!who.name) return refuse('401 Unauthorized'); // the internal TOKEN is no computer
+  channel.handleUpgrade(req, socket, head, (ws) => {
+    const name = who.name;
+    const known = device(name);
+    const wasOnline = isOnline(name);
+    if (known.socket) known.socket.close(4409); // the same Aizen again: the old connection is dead
+    if (known.waiting) {
+      clearTimeout(known.waiting.timer);
+      known.waiting.res.json(pollAnswer([]));
+      known.waiting = null;
+    }
+    known.socket = ws;
+    known.lastSeen = Date.now();
+    ws.isAlive = true;
+    learn(known, req.headers['x-aizen-versao'], req.headers['x-aizen-mac'], req.headers['x-aizen-chave']);
+    ws.on('pong', () => {
+      ws.isAlive = true;
+      known.lastSeen = Date.now();
+    });
+    ws.on('error', () => {});
+    ws.on('close', () => {
+      if (known.socket !== ws) return;
+      known.socket = null;
+      known.lastSeen = Date.now(); // a short drop does not count as off
+      console.log(`${name} disconnected`);
+    });
+    if (!wasOnline) arrived(name);
+    push(known, pollAnswer(known.queue.splice(0)));
+  });
+}
+
+// Every 20 s: a connection that did not answer the last ping is gone (also keeps proxies from closing it)
+setInterval(() => {
+  for (const ws of channel.clients) {
+    if (!ws.isAlive) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 20000).unref();
+
 app.get('/poll', requireToken, (req, res) => {
   const name = req.deviceName; // from its key, never from the request
   // An Aizen with the old shared key (before each one had its own): join again with the password
@@ -668,26 +850,10 @@ app.get('/poll', requireToken, (req, res) => {
   const known = device(name);
   const wasOnline = isOnline(name);
   known.lastSeen = Date.now();
-  const version = String(req.query.versao || '');
-  if (/^\d{14}$/.test(version)) known.version = version;
-  const mac = String(req.query.mac || '').toUpperCase();
-  if (/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/.test(mac) && mac !== known.mac) {
-    known.mac = mac;
-    saveDevices();
-  }
+  // Newer Aizens say it in headers: the address of a request stays in the logs of every proxy
+  learn(known, req.get('x-aizen-versao') || req.query.versao, req.get('x-aizen-mac') || req.query.mac, req.get('x-aizen-chave'));
   if (!wasOnline) {
-    console.log(`${name} connected`);
-    cameOnline(name);
-    files.cameOnline(name);
-    // The others learn at once that this computer exists (for "manda mensagem pro ...")
-    for (const [other, info] of devices) {
-      if (other !== name && info.waiting) {
-        clearTimeout(info.waiting.timer);
-        info.waiting.res.json(pollAnswer(info.queue.splice(0)));
-        info.waiting = null;
-        info.lastSeen = Date.now();
-      }
-    }
+    arrived(name);
     // And this one gets the list right away
     if (known.waiting) {
       clearTimeout(known.waiting.timer);
@@ -725,7 +891,7 @@ app.post('/reply', requireToken, express.json({ limit: '4mb' }), // answers can 
 });
 
 // A computer (or a script) asks another one to do something
-app.post('/send', requireToken, express.json({ limit: '16kb' }), async (req, res) => {
+app.post('/send', requireToken, express.json({ limit: '64kb' }) /* sealed requests are bigger */, async (req, res) => {
   const to = cleanName(req.body?.para);
   const body = { acao: String(req.body?.acao || ''), de: req.deviceName || String(req.body?.de || ''), texto: req.body?.texto ? String(req.body.texto) : '' };
   if (!devices.has(to) || devices.get(to).disabled) return res.json({ ok: false, resposta: `Não conheço o computador ${to}.` });
@@ -760,12 +926,13 @@ server.requestTimeout = 60 * 60 * 1000; // big files on slow connections (Node's
 const releases = require('./releases').mount(app, { dataDir: DATA_DIR, requireToken, changed: wakeAll });
 const remote = require('./remote').mount(app, server, {
   express, requireToken, findDevice, command, isOnline, cleanName, isKnown: (name) => names().includes(name),
+  upgrades: { '/ws/aizen': openChannel },
 });
 const files = require('./files').mount(app, {
   dataDir: DATA_DIR, requireToken, cleanName, isKnown: (name) => names().includes(name), isOnline, notice, remote,
 });
 const panel = require('./panel').mount(app, {
-  letIn, files, announce, requireToken,
+  letIn, files, announce, requireToken, fingerprint,
   devices, isOnline, kick, saveDevices, dataDir: DATA_DIR, command, wake, serverStatus, remote, releases,
   backup: () => backup && backup.state(),
   builds: () => builds, coolifyReady: Boolean(COOLIFY_URL && COOLIFY_TOKEN),

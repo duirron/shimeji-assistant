@@ -11,6 +11,7 @@ const express = require('express');
 const qrcode = require('qrcode-generator');
 const guards = require('./guard');
 const totps = require('./totp');
+const { turnstile } = require('./cloudflare');
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
@@ -56,7 +57,7 @@ function qrSvg(text) {
 const page = (name, values) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8').replace(/%([A-Z]+)%/g, (all, key) => values[key] ?? '');
 
 exports.mount = (app, {
-  letIn, files, announce, requireToken,
+  letIn, files, announce, requireToken, fingerprint,
   devices, isOnline, kick, saveDevices, dataDir, command, wake, serverStatus, remote, releases, backup, builds, coolifyReady,
 }) => {
   const password = loadPanelPassword(dataDir);
@@ -124,7 +125,13 @@ exports.mount = (app, {
   const errorText = (text) => (text ? `<p class="erro" role="alert">${escapeHtml(text)}</p>` : '');
 
   function signInPage(req, res, error) {
+    if (turnstile.on) { // the "não sou robô" box comes from Cloudflare
+      res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; "
+        + "style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'");
+    }
     res.send(page('entrar.html', {
+      ROBO: turnstile.on ? `<div class="cf-turnstile" data-sitekey="${escapeHtml(turnstile.site)}" data-language="pt-br" data-theme="dark"></div>` : '',
+      ROBOJS: turnstile.on ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : '',
       ERRO: errorText(error),
       ENDERECO: escapeHtml(guards.normalize(req.ip)),
       CODIGO: totp.isOn() ? '<label for="codigo">Código do autenticador</label><input id="codigo" name="codigo" inputmode="text" autocomplete="one-time-code" autocapitalize="off" maxlength="20" required>' : '',
@@ -148,6 +155,10 @@ exports.mount = (app, {
     // From here to the answer nothing waits: many requests at once cannot get extra tries
     const refused = guard.refused(address);
     if (refused) return signInPage(req, res.status(429), refused);
+    // Before the password: a robot never gets to try one (and is not counted as a wrong password)
+    if (!await turnstile.passed(req.body?.['cf-turnstile-response'], address, req.hostname)) {
+      return signInPage(req, res.status(400), 'Confirme que você não é um robô e tente de novo.');
+    }
     const right = given.length === expected.length && crypto.timingSafeEqual(given, expected);
     if (!right || (totp.isOn() && !totp.check(req.body?.codigo))) { // never says which one was wrong
       console.log(`Wrong panel password or code from ${address}`);
@@ -200,6 +211,7 @@ exports.mount = (app, {
 
   // ---- files: sent from here, or sent here by an Aizen
   app.post('/painel/api/arquivo', requirePanel, (req, res) => files.receive(req, res, 'painel'));
+  app.post('/painel/api/arquivo/:id/mais', requirePanel, (req, res) => files.more(req, res, 'painel'));
 
   app.get('/painel/arquivo/:id', (req, res) => {
     const current = session(req);
@@ -223,6 +235,7 @@ exports.mount = (app, {
       computadores: [...devices].filter(([, known]) => known.keyHash || known.disabled).map(([nome, known]) => ({
         nome, ligado: isOnline(nome), desativado: Boolean(known.disabled), mac: known.mac || '', versao: known.version || '',
         ultimoContato: known.lastSeen || 0,
+        chave: known.publicKey ? fingerprint(known.publicKey) : '',
       })).sort((a, b) => a.nome.localeCompare(b.nome)),
       esperando: [...devices].filter(([, known]) => known.pending).map(([nome, known]) => ({
         nome, pedido: known.pending.keyHash.slice(0, 16), quando: known.pending.at, endereco: known.pending.from, troca: Boolean(known.keyHash),

@@ -1,5 +1,11 @@
 === Unreleased ===
 
+- Security: the password no longer goes over the network. The Aizen proves it knows it (PBKDF2, 210 thousand rounds, HMAC over a one-time challenge) and its key comes back encrypted with it. Hubs older than this version are refused.
+- Security: end to end encryption between the Aizens. Each computer has an X25519 key pair kept by Windows; commands, answers and files go encrypted (AES-256-GCM) for the key of the other computer, and the hub only passes them on. Old, repeated or changed requests are refused, and an answer only opens with its own request. A file is only "arquivo.aizen" on the server.
+- Security: the remote screen is encrypted end to end (new P-256 keys for each connection, mixed with the fixed keys of both Aizens; AES-GCM), also in the panel's page.
+- Security: the key of each computer is kept the first time it appears; if it changes, nothing goes there until you confirm. Ask "qual a sua chave" to the Aizen of that computer to compare. The panel shows the key of each computer too.
+- New: the commands come through a WebSocket opened for each Aizen; the server tells at once instead of being asked every few seconds (the old way is still the backup). The Aizen calls itself "Aizen/<version> (Windows)" on the network.
+- New (server): Cloudflare in front: CLOUDFLARE_TUNEL, the real address of visitors through Cloudflare, Turnstile on the panel's sign in (TURNSTILE_SITE, TURNSTILE_SEGREDO); files go in pieces of 64 MB, under the 100 MB limit of Cloudflare.
 - Fixed: climbing the wall between two monitors, part of the Aizen showed on the other monitor; now he is cut at the wall.
 - Panel: the bubble at the bottom has the icon of what it is about (computer, file, approval) and the name in bold, as the Aizen's bubbles.
 - Every message of the bubble that comes from somewhere has its icon (e-mail, calendar, intranet, reminder, server, lock, Claude, message, WhatsApp) and only the name in the title: the sender without the address and without "Email novo de", the event, the file, the reminder.

@@ -96,6 +96,11 @@ final class RemoteHost
     private final Map<Integer, Long> waiting = new ConcurrentHashMap<>( );
 
     private volatile WebSocket socket;
+    /**
+     * The encryption of this session, agreed with whoever sees it (each time the page connects):
+     * everything between the two goes sealed, the server only passes it along. Null until agreed.
+     */
+    private volatile E2E.Session crypto;
     private volatile boolean open = true;
     private volatile boolean watched;
     /** The server says something every 20 seconds: silence for longer means the connection died without a word. */
@@ -137,7 +142,7 @@ final class RemoteHost
         OPEN.add( host ); // already now: switching the access off while it connects also stops it
         try
         {
-            HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) )
+            HTTP.newWebSocketBuilder( ).connectTimeout( Duration.ofSeconds( 10 ) ).header( "User-Agent", ServerLink.AGENT )
                 .header( "Authorization", "Bearer " + token ).header( "X-Sessao", session )
                 .buildAsync( URI.create( url.replaceFirst( "^http", "ws" ) + "/ws/host" ), host.new Listener( ) )
                 .get( 12, TimeUnit.SECONDS );
@@ -222,14 +227,26 @@ final class RemoteHost
             {
                 final String message = text.toString( );
                 text.setLength( 0 );
-                try
-                {
-                    actions.execute( ( ) -> received( message ) );
-                }
-                catch( final java.util.concurrent.RejectedExecutionException e )
-                {
-                    return null; // closing
-                }
+                plain( message );
+            }
+            from.request( 1 );
+            return null;
+        }
+
+        private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream( );
+
+        @Override
+        public CompletionStage<?> onBinary( final WebSocket from, final ByteBuffer data, final boolean last )
+        {
+            lastHeard = System.nanoTime( );
+            final byte[ ] part = new byte[ data.remaining( ) ];
+            data.get( part );
+            bytes.write( part, 0, part.length );
+            if( last )
+            {
+                final byte[ ] sealed = bytes.toByteArray( );
+                bytes.reset( );
+                sealed( sealed );
             }
             from.request( 1 );
             return null;
@@ -248,6 +265,102 @@ final class RemoteHost
             log.log( Level.INFO, "Remote session ended: {0}", error.toString( ) );
             close( );
         }
+    }
+
+    /**
+     * Text that is not sealed: only the server's own words (the page arrived or left) and the key
+     * of whoever sees. Anything else in the open is ignored: it could have been written on the way.
+     */
+    private void plain( final String text )
+    {
+        final String type;
+        final JsonObject message;
+        try
+        {
+            message = JsonParser.parseString( text ).getAsJsonObject( );
+            type = message.get( "t" ).getAsString( );
+        }
+        catch( final RuntimeException e )
+        {
+            return;
+        }
+        switch( type )
+        {
+            case "chave" -> agree( message );
+            case "pausa" ->
+            {
+                queue( current -> crypto = null ); // after what is already leaving: the next page brings a new key
+                run( text );
+            }
+            case "inicio" -> run( text );
+            default -> log.log( Level.WARNING, "Remote: \"{0}\" came unsealed: ignored", type );
+        }
+    }
+
+    private void run( final String text )
+    {
+        try
+        {
+            actions.execute( ( ) -> received( text ) );
+        }
+        catch( final java.util.concurrent.RejectedExecutionException e )
+        {
+            // closing
+        }
+    }
+
+    /** A message of whoever sees, sealed with the key of this session; in the order it came. */
+    private void sealed( final byte[ ] data )
+    {
+        final E2E.Session current = crypto;
+        try
+        {
+            if( current == null )
+            {
+                return; // before the key, or from the page that already left
+            }
+            final byte[ ] opened = current.open( data );
+            if( opened.length > 0 && opened[ 0 ] == 0 )
+            {
+                run( new String( opened, 1, opened.length - 1, java.nio.charset.StandardCharsets.UTF_8 ) );
+            }
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            log.log( Level.WARNING, "Remote: a message did not open (changed on the way?): closing", e );
+            close( );
+        }
+    }
+
+    /**
+     * Whoever sees sent its key for this session: this side answers with its own, and from then on
+     * all goes sealed. When it is another Aizen, the identities of both computers go into the key:
+     * the server, or anybody in the middle, cannot stand for either.
+     */
+    private void agree( final JsonObject message )
+    {
+        final E2E.Session next = new E2E.Session( );
+        try
+        {
+            final E2E identity = link == null ? null : link.e2e( );
+            final boolean aizen = identity != null && identity.known( by ) != null;
+            next.agree( message.get( "e" ).getAsString( ), true, aizen ? identity.between( by ) : null );
+        }
+        catch( final java.security.GeneralSecurityException | RuntimeException e )
+        {
+            log.log( Level.WARNING, "Remote: bad session key", e );
+            close( );
+            return;
+        }
+        final JsonObject answer = message( "chave" );
+        answer.addProperty( "e", next.publicKey( ) );
+        final String text = answer.toString( );
+        queue( current ->
+        {
+            current.sendText( text, true ).join( );
+            crypto = next;
+        } );
+        run( "{\"t\":\"tudo\"}" ); // the whole screen again, now sealed
     }
 
     private void received( final String text )
@@ -927,8 +1040,7 @@ final class RemoteHost
                 frame.putShort( (short)piece.x ).putShort( (short)piece.y ).putShort( (short)piece.width ).putShort( (short)piece.height );
                 frame.putInt( picture.length ).put( picture );
             }
-            frame.flip( );
-            current.sendBinary( frame, true ).join( );
+            sendSealed( current, 1, frame.array( ) );
         } );
         return CompletableFuture.allOf( pictures.toArray( CompletableFuture[ ]::new ) ).exceptionally( error -> null );
     }
@@ -982,10 +1094,29 @@ final class RemoteHost
         return message;
     }
 
+    /** Leaves sealed, or not at all (no key yet: nobody to see it). */
     private void send( final JsonObject message )
     {
-        final String text = message.toString( );
-        queue( current -> current.sendText( text, true ).join( ) );
+        final byte[ ] text = message.toString( ).getBytes( java.nio.charset.StandardCharsets.UTF_8 );
+        queue( current -> sendSealed( current, 0, text ) );
+    }
+
+    /** Only in the sender's thread: the numbers of the messages follow the order they leave. */
+    private void sendSealed( final WebSocket current, final int kind, final byte[ ] data )
+    {
+        final E2E.Session key = crypto;
+        if( key == null || !key.ready( ) )
+        {
+            return;
+        }
+        try
+        {
+            current.sendBinary( ByteBuffer.wrap( key.seal( kind, data ) ), true ).join( );
+        }
+        catch( final java.security.GeneralSecurityException e )
+        {
+            throw new IllegalStateException( e );
+        }
     }
 
     private void queue( final Consumer<WebSocket> sending )

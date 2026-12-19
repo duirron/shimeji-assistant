@@ -40,7 +40,9 @@ Com a tela do outro computador aberta:
 
 ### Segurança
 
-- As imagens passam pelo seu hub por HTTPS, e ele não grava nada. Quem controla o hub conseguiria ver o que passa.
+- Imagem, mouse, teclado e textos vão cifrados de ponta a ponta (chaves novas a cada conexão, AES-GCM). O hub só repassa e não grava nada; ele vê o tamanho e o ritmo das mensagens, não o conteúdo.
+- Entre dois Aizens, a conexão também usa as chaves fixas de cada computador. Se a chave de um computador mudar, o Aizen pergunta antes de confiar: compare com o que o Aizen de lá responde a "qual a sua chave".
+- Uma página aberta com uma versão antiga do Aizen do outro lado avisa que ele precisa da versão nova.
 - A senha do painel abre a tela dos computadores que permitem acesso. Use uma senha longa em `PAINEL_SENHA`.
 - O endereço de cada acesso vale uma vez, por um minuto.
 
