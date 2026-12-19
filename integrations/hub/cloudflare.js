@@ -36,8 +36,8 @@ const TUNNEL_HOST = !TUNNEL_ANY && /^[a-z0-9][a-z0-9._-]{0,200}$/i.test(TUNNEL_S
 // The addresses of the cloudflared container, looked up again every minute (it gets a new one when it restarts)
 let tunnelAddresses = new Set();
 let lookedUp = 0;
-function lookUpTunnel() {
-  if (!TUNNEL_HOST || Date.now() - lookedUp < 60_000) return;
+function lookUpTunnel(soon = false) {
+  if (!TUNNEL_HOST || Date.now() - lookedUp < (soon ? 5_000 : 60_000)) return;
   lookedUp = Date.now();
   dns.lookup(TUNNEL_HOST, { all: true }, (error, found) => {
     if (error) {
@@ -57,8 +57,14 @@ function plainAddress(address) {
 function fromTunnel(req) {
   if (TUNNEL_ANY) return true;
   if (!TUNNEL_HOST) return false;
-  lookUpTunnel();
-  return tunnelAddresses.has(plainAddress(req.socket?.remoteAddress));
+  const peer = plainAddress(req.socket?.remoteAddress);
+  if (tunnelAddresses.has(peer)) {
+    lookUpTunnel();
+    return true;
+  }
+  // cloudflared restarted with a new address? Look again soon (this request still counts as its own address)
+  lookUpTunnel(true);
+  return false;
 }
 const SITE = (process.env.TURNSTILE_SITE || '').trim();
 const SECRET = (process.env.TURNSTILE_SEGREDO || '').trim();
