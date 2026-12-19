@@ -4,15 +4,17 @@
 // Behind Cloudflare every request seems to come from a few Cloudflare addresses: the blocks for wrong
 // passwords would then lock everybody out together. Cloudflare tells the real address in
 // CF-Connecting-IP, but anybody can write that header: it is believed only when the request really
-// comes from Cloudflare (its published addresses), or always with CLOUDFLARE_TUNEL=sim, when the hub
-// can only be reached through a Cloudflare Tunnel.
+// comes from Cloudflare (its published addresses) or from the tunnel's own cloudflared.
 //
 // Environment:
-//   CLOUDFLARE_TUNEL     "sim" when the only way in is the tunnel
+//   CLOUDFLARE_TUNEL     the name of the cloudflared container that sends the tunnel straight to the hub
+//                        (port 3000): only connections coming from it are believed. "sim" believes any
+//                        connection: only when the tunnel is the one way in
 //   TURNSTILE_SITE       Turnstile site key (Cloudflare > Turnstile); empty: no check
 //   TURNSTILE_SEGREDO    its secret key
 
 const net = require('node:net');
+const dns = require('node:dns');
 
 // https://www.cloudflare.com/ips/
 const RANGES = [
@@ -27,12 +29,42 @@ for (const range of RANGES) {
   cloudflare.addSubnet(address, Number(bits), net.isIPv6(address) ? 'ipv6' : 'ipv4');
 }
 
-const TUNNEL = /^(sim|s|true|1|yes)$/i.test(process.env.CLOUDFLARE_TUNEL || '');
+const TUNNEL_SETTING = (process.env.CLOUDFLARE_TUNEL || '').trim();
+const TUNNEL_ANY = /^(sim|s|true|1|yes)$/i.test(TUNNEL_SETTING);
+const TUNNEL_HOST = !TUNNEL_ANY && /^[a-z0-9][a-z0-9._-]{0,200}$/i.test(TUNNEL_SETTING) ? TUNNEL_SETTING : '';
+
+// The addresses of the cloudflared container, looked up again every minute (it gets a new one when it restarts)
+let tunnelAddresses = new Set();
+let lookedUp = 0;
+function lookUpTunnel() {
+  if (!TUNNEL_HOST || Date.now() - lookedUp < 60_000) return;
+  lookedUp = Date.now();
+  dns.lookup(TUNNEL_HOST, { all: true }, (error, found) => {
+    if (error) {
+      if (tunnelAddresses.size === 0) console.log(`CLOUDFLARE_TUNEL: ${TUNNEL_HOST} not found (${error.code})`);
+      return;
+    }
+    tunnelAddresses = new Set(found.map((entry) => plainAddress(entry.address)));
+  });
+}
+lookUpTunnel();
+
+function plainAddress(address) {
+  return String(address || '').replace(/^::ffff:(?=\d+\.)/i, '');
+}
+
+/** Whether this connection was opened by the tunnel's cloudflared itself (not what any header says). */
+function fromTunnel(req) {
+  if (TUNNEL_ANY) return true;
+  if (!TUNNEL_HOST) return false;
+  lookUpTunnel();
+  return tunnelAddresses.has(plainAddress(req.socket?.remoteAddress));
+}
 const SITE = (process.env.TURNSTILE_SITE || '').trim();
 const SECRET = (process.env.TURNSTILE_SEGREDO || '').trim();
 
 function fromCloudflare(address) {
-  const plain = String(address || '').replace(/^::ffff:(?=\d+\.)/i, '');
+  const plain = plainAddress(address);
   const kind = net.isIP(plain);
   return kind !== 0 && cloudflare.check(plain, kind === 6 ? 'ipv6' : 'ipv4');
 }
@@ -41,7 +73,7 @@ function fromCloudflare(address) {
 exports.realAddress = (req, _res, next) => {
   const seen = req.ip; // what the proxy before the hub saw (trust proxy)
   const told = String(req.get('cf-connecting-ip') || '').trim();
-  if (net.isIP(told) && (TUNNEL || fromCloudflare(seen))) {
+  if (net.isIP(told) && (fromTunnel(req) || fromCloudflare(seen))) {
     Object.defineProperty(req, 'ip', { value: told, configurable: true });
   }
   next();

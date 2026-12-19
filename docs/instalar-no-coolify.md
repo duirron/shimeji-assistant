@@ -83,10 +83,29 @@ Pronto, o servidor está funcionando. O resto deste guia é opcional.
 
 Para esconder o endereço do servidor e ter a proteção da Cloudflare (grátis):
 
-1. Em **Zero Trust > Networks > Tunnels**, crie um túnel e rode o `cloudflared` no servidor com o token dele. Aponte `aizen.seudominio.com.br` para `http://<container do hub>:3000`, ou para o proxy do Coolify.
-2. No Coolify, ponha `CLOUDFLARE_TUNEL=sim` e `PROXIES=2` se ainda passar pelo proxy do Coolify.
-3. Em **Turnstile**, crie um widget para o domínio e ponha `TURNSTILE_SITE` e `TURNSTILE_SEGREDO`.
-4. Troque `servidor.url` dos Aizens para o endereço novo.
+1. Na Cloudflare, em **Networking > Tunnels**, crie um túnel do tipo Cloudflared e copie o token (o texto que começa com `eyJ`).
+2. No Coolify, no mesmo projeto do hub, crie um serviço Docker Compose com o `cloudflared` na rede do hub (a rede tem o nome do UUID da aplicação do hub), com o apelido `aizen-tunel`:
+   ```yaml
+   services:
+     cloudflared:
+       image: cloudflare/cloudflared:latest
+       restart: always
+       command: tunnel --no-autoupdate run
+       environment:
+         - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+       networks:
+         hub:
+           aliases: [aizen-tunel]
+   networks:
+     hub:
+       name: <uuid da aplicação do hub>
+       external: true
+   ```
+   e ponha o token em `TUNNEL_TOKEN`.
+3. No túnel, em **Routes > Add route > Published application**: subdomínio `aizen`, o seu domínio e Service URL `http://hub:3000`. O túnel entrega direto ao hub, sem passar pelo proxy do Coolify.
+4. No hub, ponha `CLOUDFLARE_TUNEL=aizen-tunel`: só quem chega pelo túnel tem o endereço contado pelo da Cloudflare.
+5. Em **Turnstile**, crie um widget para o domínio e ponha `TURNSTILE_SITE` e `TURNSTILE_SEGREDO`.
+6. Troque `servidor.url` dos Aizens para o endereço novo.
 
 O plano grátis aceita até 100 MB por pedido; o Aizen e o painel mandam arquivos em pedaços de 64 MB, então arquivos grandes passam.
 
@@ -144,7 +163,7 @@ Nenhuma é obrigatória. Há um modelo em [.env.example](../integrations/hub/.en
 | `ARQUIVOS_TOTAL_MB` | `4096` | Espaço total para arquivos esperando entrega |
 | `PROXIES` | `1` | Quantos proxies há na frente do hub. Com o proxy da Cloudflare ligado, use `2`, para os bloqueios pegarem o endereço certo |
 | `RELEASE_KEY` | a do repositório | A sua chave pública de atualização, se você publica as suas versões |
-| `CLOUDFLARE_TUNEL` | | `sim` quando o hub só é alcançado por um túnel da Cloudflare: aí ele confia no `CF-Connecting-IP` vindo de qualquer lugar. Sem túnel, ele só confia nesse cabeçalho quando a conexão vem de um endereço da Cloudflare |
+| `CLOUDFLARE_TUNEL` | | O nome do container do `cloudflared` que leva o túnel direto ao hub (ex.: `aizen-tunel`): só as conexões vindas dele têm o endereço lido do `CF-Connecting-IP`. `sim` acredita em qualquer conexão; use só se o túnel for a única entrada. Sem túnel, o hub só acredita nesse cabeçalho vindo de um endereço da Cloudflare |
 | `TURNSTILE_SITE` | | Chave do site do Turnstile da Cloudflare: liga o "não sou robô" no login do painel |
 | `TURNSTILE_SEGREDO` | | Chave secreta do mesmo Turnstile. Se o Turnstile não responder, o login é recusado |
 
