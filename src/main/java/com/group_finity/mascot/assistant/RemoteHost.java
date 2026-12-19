@@ -114,6 +114,19 @@ final class RemoteHost
     /** Something was done from the other side: look at the screen right away. */
     private boolean hurry;
 
+    // What the person here lets the other side do (asked in the Aizen's balloon, or said to it)
+    private volatile boolean mayControl = true;
+    private volatile boolean mayUseFiles = true;
+    private volatile boolean mayUseClipboard = true;
+    /** Asked by the other side: when it leaves, this computer is locked. */
+    private volatile boolean lockWhenLeaving;
+    /** The black screen here and this mouse and keyboard blocked: Esc three times here ends both. */
+    private final RemoteGuard guard = new RemoteGuard( ( ) ->
+    {
+        sendGuard( );
+        tell( "Alguém aí apertou Esc três vezes: a tela de lá voltou e o mouse e o teclado de lá foram liberados." );
+    } );
+
     private RemoteHost( final ServerLink link, final String by, final Runnable ended )
     {
         this.link = link;
@@ -128,7 +141,72 @@ final class RemoteHost
 
     static void closeAll( )
     {
-        OPEN.forEach( RemoteHost::close );
+        OPEN.forEach( host -> host.close( true ) );
+    }
+
+    /** Who sees this computer now, and what they may do: for the Aizen to say. Empty when nobody. */
+    static String describe( )
+    {
+        final StringBuilder text = new StringBuilder( );
+        for( final RemoteHost host : OPEN )
+        {
+            text.append( text.length( ) == 0 ? "" : " " ).append( who( host.by ) ).append( host.watched ? " está vendo esta tela" : " está conectado" )
+                .append( host.mayControl ? " e pode mexer" : ", só vendo" ).append( host.mayUseFiles ? "" : ", sem os arquivos" )
+                .append( host.guard.isDark( ) ? ", com a tela preta aqui" : "" ).append( host.guard.isBlocking( ) ? ", com este mouse e teclado bloqueados" : "" )
+                .append( '.' );
+        }
+        return text.toString( );
+    }
+
+    static String who( final String by )
+    {
+        return "painel".equals( by ) ? "O painel do servidor" : "O computador \"" + by + "\"";
+    }
+
+    /** Lets whoever sees this computer use its mouse and keyboard, or only look. @return whether somebody sees it */
+    static boolean allowControl( final boolean allowed )
+    {
+        OPEN.forEach( host -> host.permit( allowed, host.mayUseFiles, host.mayUseClipboard ) );
+        return !OPEN.isEmpty( );
+    }
+
+    /** Lets whoever sees this computer take and put files in its folders. @return whether somebody sees it */
+    static boolean allowFiles( final boolean allowed )
+    {
+        OPEN.forEach( host -> host.permit( host.mayControl, allowed, host.mayUseClipboard ) );
+        return !OPEN.isEmpty( );
+    }
+
+    private void permit( final boolean control, final boolean files, final boolean clipboard )
+    {
+        mayControl = control;
+        mayUseFiles = files;
+        mayUseClipboard = clipboard;
+        if( !control )
+        {
+            run( "{\"t\":\"solta\"}" ); // what is held down there is let go of here
+            guard.end( ); // the black screen and the block are of whoever controls
+            sendGuard( );
+        }
+        sendPermissions( );
+    }
+
+    private void sendPermissions( )
+    {
+        final JsonObject state = message( "permissoes" );
+        state.addProperty( "controle", mayControl );
+        state.addProperty( "arquivos", mayControl && mayUseFiles );
+        state.addProperty( "area", mayUseClipboard );
+        send( state );
+    }
+
+    private void sendGuard( )
+    {
+        final JsonObject state = message( "protecao" );
+        state.addProperty( "preta", guard.isDark( ) );
+        state.addProperty( "bloqueio", guard.isBlocking( ) );
+        state.addProperty( "travarsair", lockWhenLeaving );
+        send( state );
     }
 
     /**
@@ -173,6 +251,12 @@ final class RemoteHost
 
     private void close( )
     {
+        close( false );
+    }
+
+    /** @param here ended by the person at this computer: then it is not locked */
+    private void close( final boolean here )
+    {
         synchronized( this )
         {
             if( !open )
@@ -184,6 +268,11 @@ final class RemoteHost
         OPEN.remove( this );
         wakeUp( );
         input.releaseAll( );
+        guard.end( );
+        if( lockWhenLeaving && !here )
+        {
+            RemoteInput.Win.INSTANCE.LockWorkStation( );
+        }
         final WebSocket current = socket;
         if( current != null )
         {
@@ -369,7 +458,12 @@ final class RemoteHost
         {
             final JsonObject message = JsonParser.parseString( text ).getAsJsonObject( );
             final ScreenGrabber.Monitor current = monitor;
-            switch( message.get( "t" ).getAsString( ) )
+            final String type = message.get( "t" ).getAsString( );
+            if( !allowed( type ) )
+            {
+                return;
+            }
+            switch( type )
             {
                 case "ok" ->
                 {
@@ -395,6 +489,8 @@ final class RemoteHost
                     whole = true;
                     watched = true;
                     wakeUp( );
+                    sendPermissions( );
+                    sendGuard( );
                 }
                 case "pausa" ->
                 {
@@ -470,6 +566,45 @@ final class RemoteHost
                     input.releaseAll( );
                     RemoteInput.Win.INSTANCE.LockWorkStation( );
                 }
+                case "preta" ->
+                {
+                    final String error = guard.darken( message.get( "on" ).getAsBoolean( ), who( by ).replaceFirst( "^O ", "o " ) );
+                    if( error != null )
+                    {
+                        tell( error );
+                    }
+                    sendGuard( );
+                    whole = true; // without the curtain in the picture: the same as before
+                    wakeUp( );
+                }
+                case "bloqueio" ->
+                {
+                    final String error = guard.block( message.get( "on" ).getAsBoolean( ) );
+                    if( error != null )
+                    {
+                        tell( error );
+                    }
+                    sendGuard( );
+                }
+                case "travarsair" ->
+                {
+                    lockWhenLeaving = message.get( "on" ).getAsBoolean( );
+                    sendGuard( );
+                }
+                case "sair" ->
+                {
+                    // Leaving on purpose: what it asked for ends now, not when the server gives up waiting
+                    input.releaseAll( );
+                    guard.end( );
+                    if( lockWhenLeaving )
+                    {
+                        lockWhenLeaving = false;
+                        RemoteInput.Win.INSTANCE.LockWorkStation( );
+                    }
+                }
+                case "pasta" -> send( RemoteFiles.list( message.has( "p" ) ? message.get( "p" ).getAsString( ) : "" ) );
+                case "baixa" -> giveFiles( message );
+                case "recebe" -> takeFiles( message );
                 default -> log.log( Level.FINE, "Unknown remote message: {0}", message.get( "t" ) );
             }
         }
@@ -477,6 +612,131 @@ final class RemoteHost
         {
             log.log( Level.FINE, "Bad remote message", e );
         }
+    }
+
+    /** What the person here lets the other side do. */
+    private boolean allowed( final String type )
+    {
+        return switch( type )
+        {
+            case "m", "b", "w", "k", "c", "x", "travar", "preta", "bloqueio", "travarsair" -> mayControl;
+            case "cola", "colaimg", "area", "copia", "copiou" -> mayControl && mayUseClipboard;
+            case "colaarq" -> mayControl && mayUseClipboard && mayUseFiles;
+            case "pasta", "baixa", "recebe" ->
+            {
+                // Only looking is only looking: the folders too
+                final boolean may = mayControl && mayUseFiles;
+                if( !may )
+                {
+                    final JsonObject refused = message( type.equals( "pasta" ) ? "pasta" : type.equals( "baixa" ) ? "baixou" : "recebeu" );
+                    refused.addProperty( "erro", "Quem está lá não deixou mexer nos arquivos." );
+                    send( refused );
+                }
+                yield may;
+            }
+            default -> true;
+        };
+    }
+
+    // ---------------------------------------------------------------- the file panel
+
+    /** Files of this computer to the other side, by the server, sealed. */
+    private void giveFiles( final JsonObject message )
+    {
+        final JsonElement number = message.get( "n" );
+        final List<File> files;
+        try
+        {
+            files = RemoteFiles.files( message.get( "p" ) );
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            final JsonObject answer = message( "baixou" );
+            answer.add( "n", number );
+            answer.addProperty( "erro", e instanceof IOException ? e.getMessage( ) : "Pedido inválido." );
+            send( answer );
+            return;
+        }
+        FileTransfer.sendCopied( link, by, files, false, ( ids, error ) ->
+        {
+            final JsonObject answer = message( "baixou" );
+            answer.add( "n", number );
+            if( error != null )
+            {
+                answer.addProperty( "erro", error );
+            }
+            else
+            {
+                final JsonArray list = new JsonArray( );
+                for( int i = 0; i < ids.size( ); i++ )
+                {
+                    final JsonObject file = new JsonObject( );
+                    file.addProperty( "id", ids.get( i ) );
+                    file.addProperty( "nome", files.get( i ).getName( ) );
+                    list.add( file );
+                }
+                answer.add( "arquivos", list );
+            }
+            send( answer );
+        } );
+    }
+
+    /** Files sent from the other side go into a folder here, when they are all here. */
+    private void takeFiles( final JsonObject message )
+    {
+        final JsonElement number = message.get( "n" );
+        final Path folder;
+        final List<CompletableFuture<Path>> coming = new ArrayList<>( );
+        try
+        {
+            folder = RemoteFiles.path( message.get( "p" ).getAsString( ) );
+            for( final JsonElement id : message.getAsJsonArray( "ids" ) )
+            {
+                final String name = id.getAsString( );
+                if( !name.matches( "[0-9a-f]{32}" ) )
+                {
+                    throw new IOException( "Pedido inválido." );
+                }
+                coming.add( FileTransfer.arrival( name ).copy( ) );
+            }
+        }
+        catch( final IOException | RuntimeException e )
+        {
+            final JsonObject answer = message( "recebeu" );
+            answer.add( "n", number );
+            answer.addProperty( "erro", e instanceof IOException ? e.getMessage( ) : "Pedido inválido." );
+            send( answer );
+            return;
+        }
+        CompletableFuture.allOf( coming.toArray( CompletableFuture[ ]::new ) ).orTimeout( 30, TimeUnit.MINUTES ).whenCompleteAsync( ( nothing, error ) ->
+        {
+            final JsonObject answer = message( "recebeu" );
+            answer.add( "n", number );
+            answer.addProperty( "p", folder.toString( ) );
+            try
+            {
+                if( error != null )
+                {
+                    throw error.getCause( ) instanceof IOException io ? io : new IOException( "Os arquivos não chegaram lá." );
+                }
+                if( !mayControl || !mayUseFiles )
+                {
+                    throw new IOException( "Quem está lá não deixou mexer nos arquivos." );
+                }
+                int count = 0;
+                for( final CompletableFuture<Path> one : coming )
+                {
+                    RemoteFiles.put( one.join( ), folder );
+                    count++;
+                }
+                answer.addProperty( "quantos", count );
+            }
+            catch( final IOException e )
+            {
+                answer.addProperty( "erro", e.getMessage( ) );
+            }
+            send( answer );
+        }, CLIPBOARD );
     }
 
     private void move( final ScreenGrabber.Monitor current, final JsonObject message )
@@ -626,7 +886,7 @@ final class RemoteHost
         final long size = files.stream( ).mapToLong( File::length ).sum( );
         if( size > BY_ITSELF_BYTES && !askedFor )
         {
-            tell( "São " + size / 1_000_000 + " MB: só trago se você pedir. É em Teclas e ações > Copiar de lá para cá." );
+            tell( "São " + size / 1_000_000 + " MB: só trago se você pedir. É em Ações > Copiar de lá para cá, ou pelo painel de Arquivos." );
             return;
         }
         FileTransfer.sendCopied( link, by, files, false, ( ids, error ) ->

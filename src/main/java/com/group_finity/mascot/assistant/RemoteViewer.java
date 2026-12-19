@@ -39,7 +39,6 @@ import java.util.logging.Logger;
 import javax.swing.BorderFactory;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -97,12 +96,25 @@ final class RemoteViewer extends JFrame
     private final RemotePicture picture = new RemotePicture( this );
     private final JScrollPane scroll = new JScrollPane( picture );
     private final JPanel bar = new JPanel( new BorderLayout( ) );
-    private final JPanel monitors = new JPanel( new FlowLayout( FlowLayout.LEFT, 4, 0 ) );
-    private final JLabel delay = new JLabel( " " );
+    private final javax.swing.JMenu monitors = new javax.swing.JMenu( "Monitor" );
+    private final JLabel signal = new JLabel( " " );
     private final JToggleButton control = new JToggleButton( "Controlando", true );
-    private final JToggleButton fit = new JToggleButton( "Ajustar", true );
+    private final javax.swing.JCheckBoxMenuItem fit = new javax.swing.JCheckBoxMenuItem( "Ajustar à janela", true );
     private final JToggleButton full = new JToggleButton( "Tela cheia" );
+    private final JButton filesButton = new JButton( "Arquivos" );
+    // Asked here, done there: what comes back is what is shown
+    private final javax.swing.JCheckBoxMenuItem dark = new javax.swing.JCheckBoxMenuItem( "Tela preta lá" );
+    private final javax.swing.JCheckBoxMenuItem block = new javax.swing.JCheckBoxMenuItem( "Bloquear o mouse e o teclado de lá" );
+    private final javax.swing.JCheckBoxMenuItem lockOnExit = new javax.swing.JCheckBoxMenuItem( "Travar quando eu sair" );
+    private final List<JMenuItem> needControl = new ArrayList<>( );
     private final Timer ping = new Timer( 1000, e -> sendPing( ) );
+    private transient RemoteFilePanel filePanel;
+    /** What the person there lets this side do. */
+    private volatile boolean mayControl = true;
+    private volatile long answerMillis = -1;
+    private volatile int frames;
+    private volatile long bytes;
+    private volatile String stats = "";
     private Rectangle before;
     private boolean rebuilding;
     private String remoteCursor = "default";
@@ -218,6 +230,19 @@ final class RemoteViewer extends JFrame
 
     private void shutDown( )
     {
+        // Leaving on purpose: there the black screen and the block end at once, and it locks if asked
+        try
+        {
+            sender.submit( ( ) -> transmit( message( "sair" ) ) ).get( 2, TimeUnit.SECONDS );
+        }
+        catch( final Exception e )
+        {
+            log.log( Level.FINE, "Leaving not said", e );
+        }
+        if( filePanel != null )
+        {
+            filePanel.dispose( );
+        }
         closed = true;
         ping.stop( );
         picture.stop( );
@@ -237,20 +262,89 @@ final class RemoteViewer extends JFrame
 
     private void buildBar( )
     {
-        final JPanel left = new JPanel( new FlowLayout( FlowLayout.LEFT, 6, 4 ) );
-        monitors.setVisible( false );
-        left.add( monitors );
+        // As the page's floating bar: how it is going, then Tela, Teclado, Arquivos, Ações, and control
+        signal.setIcon( new Dot( ) );
+        signal.setText( computer );
+        signal.setFont( signal.getFont( ).deriveFont( java.awt.Font.BOLD ) );
+        signal.setBorder( BorderFactory.createEmptyBorder( 0, 10, 0, 14 ) );
+        signal.setToolTipText( "Como está a conexão" );
 
-        final JComboBox<Choice> quality = new JComboBox<>( new Choice[ ] {
-                new Choice( "Automático", "auto" ), new Choice( "Mais nítido", "nitido" ), new Choice( "Mais rápido", "rapido" ) } );
-        quality.setToolTipText( "Qualidade da imagem" );
-        quality.addActionListener( e ->
+        final JPanel middle = new JPanel( new FlowLayout( FlowLayout.CENTER, 4, 4 ) );
+        middle.add( menuButton( "Tela ▾", "Monitores, tamanho e qualidade", screenMenu( ) ) );
+        middle.add( menuButton( "Teclado ▾", "Atalhos para mandar lá", keysMenu( ) ) );
+        filesButton.setToolTipText( "Arquivos deste computador e de lá, lado a lado" );
+        filesButton.addActionListener( e -> files( ) );
+        middle.add( filesButton );
+        middle.add( menuButton( "Ações ▾", "Área de transferência, privacidade e travar", actionsMenu( ) ) );
+
+        control.setToolTipText( "Desligue para só olhar, sem mexer por engano" );
+        control.addActionListener( e -> setControl( control.isSelected( ) ) );
+        middle.add( control );
+
+        full.setToolTipText( "Em tela cheia, a tecla Windows e o Alt+Tab também vão para lá. Para sair, leve o mouse ao topo da tela" );
+        full.addActionListener( e -> showFull( full.isSelected( ) ) );
+        middle.add( full );
+
+        final JButton leave = new JButton( "Sair" );
+        leave.setToolTipText( "Sair do acesso" );
+        leave.setForeground( new Color( 0xC0392B ) );
+        leave.addActionListener( e -> dispose( ) );
+        middle.add( leave );
+
+        bar.add( signal, BorderLayout.WEST );
+        bar.add( middle, BorderLayout.CENTER );
+        bar.setBorder( BorderFactory.createMatteBorder( 0, 0, 1, 0, new Color( 0xD8D2DE ) ) );
+    }
+
+    /** The coloured dot of how the connection is going. */
+    private final class Dot implements javax.swing.Icon
+    {
+        @Override
+        public void paintIcon( final java.awt.Component where, final java.awt.Graphics g, final int x, final int y )
         {
-            send( message( "qualidade", "s", ( (Choice)quality.getSelectedItem( ) ).value( ) ) );
-            picture.requestFocusInWindow( );
-        } );
-        left.add( quality );
+            final java.awt.Graphics2D pen = (java.awt.Graphics2D)g.create( );
+            pen.setRenderingHint( java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON );
+            final long ms = answerMillis;
+            pen.setColor( ms < 0 ? Color.GRAY : ms < 120 ? new Color( 0x2EAD6B ) : ms < 300 ? new Color( 0xE0A030 ) : new Color( 0xE0534A ) );
+            pen.fillOval( x, y + 2, 10, 10 );
+            pen.dispose( );
+        }
 
+        @Override
+        public int getIconWidth( )
+        {
+            return 14;
+        }
+
+        @Override
+        public int getIconHeight( )
+        {
+            return 14;
+        }
+    }
+
+    private void showStats( )
+    {
+        final long ms = answerMillis;
+        final String word = ms < 0 ? "Sem conexão" : ms < 120 ? "Conexão boa" : ms < 300 ? "Conexão média" : "Conexão fraca";
+        signal.setToolTipText( word + ( ms < 0 ? "" : ": " + stats ) );
+        signal.repaint( );
+    }
+
+    private JButton menuButton( final String label, final String tip, final JPopupMenu menu )
+    {
+        final JButton button = new JButton( label );
+        button.setToolTipText( tip );
+        button.addActionListener( e -> menu.show( button, 0, button.getHeight( ) ) );
+        return button;
+    }
+
+    private JPopupMenu screenMenu( )
+    {
+        final JPopupMenu menu = new JPopupMenu( );
+        monitors.setEnabled( false );
+        monitors.setToolTipText( "Quando lá tem mais de um monitor" );
+        menu.add( monitors );
         fit.setToolTipText( "Ajusta a imagem à janela, ou mostra no tamanho real" );
         fit.addActionListener( e ->
         {
@@ -258,42 +352,28 @@ final class RemoteViewer extends JFrame
             picture.repaint( );
             picture.requestFocusInWindow( );
         } );
-        left.add( fit );
-
-        full.setToolTipText( "Em tela cheia, a tecla Windows e o Alt+Tab também vão para lá. Para sair, leve o mouse ao topo da tela" );
-        full.addActionListener( e -> showFull( full.isSelected( ) ) );
-        left.add( full );
-        left.add( actionsButton( ) );
-
-        final JButton file = new JButton( "Mandar arquivo" );
-        file.setToolTipText( "Também dá para arrastar o arquivo para cima da tela, ou copiar aqui e colar lá com Ctrl+V" );
-        file.addActionListener( e -> Assistant.chooseFiles( computer ) );
-        left.add( file );
-
-        control.setToolTipText( "Desligue para só olhar" );
-        control.addActionListener( e ->
+        menu.add( fit );
+        menu.addSeparator( );
+        final javax.swing.ButtonGroup qualities = new javax.swing.ButtonGroup( );
+        for( final Choice choice : new Choice[ ] { new Choice( "Qualidade automática", "auto" ), new Choice( "Mais nítida", "nitido" ), new Choice( "Mais rápida", "rapido" ) } )
         {
-            controlling = control.isSelected( );
-            control.setText( controlling ? "Controlando" : "Só olhando" );
-            if( !controlling )
+            final javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem( choice.label( ), choice.value( ).equals( "auto" ) );
+            item.addActionListener( e ->
             {
-                letGo( );
-            }
-            showCursor( );
-            picture.requestFocusInWindow( );
-            keyboard.listen( controlling && picture.isFocusOwner( ) );
-        } );
-        left.add( control );
-
-        delay.setBorder( BorderFactory.createEmptyBorder( 0, 8, 0, 12 ) );
-        delay.setToolTipText( "Tempo de ida e volta até o outro computador" );
-        bar.add( left, BorderLayout.CENTER );
-        bar.add( delay, BorderLayout.EAST );
+                send( message( "qualidade", "s", choice.value( ) ) );
+                picture.requestFocusInWindow( );
+            } );
+            qualities.add( item );
+            menu.add( item );
+        }
+        menu.addSeparator( );
+        item( menu, "Atualizar a imagem", ( ) -> send( message( "tudo" ) ) );
+        item( menu, "Salvar um print", this::savePrint );
+        return menu;
     }
 
-    private JButton actionsButton( )
+    private JPopupMenu keysMenu( )
     {
-        final JButton button = new JButton( "Teclas e ações" );
         final JPopupMenu menu = new JPopupMenu( );
         keys( menu, "Gerenciador de Tarefas", "ControlLeft", "ShiftLeft", "Escape" );
         keys( menu, "Tecla Windows", "MetaLeft" );
@@ -302,14 +382,37 @@ final class RemoteViewer extends JFrame
         keys( menu, "Mostrar a área de trabalho", "MetaLeft", "KeyD" );
         keys( menu, "Explorador de Arquivos", "MetaLeft", "KeyE" );
         keys( menu, "Executar (Win + R)", "MetaLeft", "KeyR" );
+        keys( menu, "Esc", "Escape" );
+        return menu;
+    }
+
+    private JPopupMenu actionsMenu( )
+    {
+        final JPopupMenu menu = new JPopupMenu( );
+        needControl.add( item( menu, "Colar daqui para lá", ( ) -> paste( true ) ) );
+        needControl.add( item( menu, "Copiar de lá para cá", ( ) -> send( message( "copia" ) ) ) );
         menu.addSeparator( );
-        item( menu, "Colar daqui para lá", ( ) -> paste( true ) );
-        item( menu, "Copiar de lá para cá", ( ) -> send( message( "copia" ) ) );
+        dark.setToolTipText( "A tela de lá fica preta para quem está na frente dela; você continua vendo tudo" );
+        block.setToolTipText( "Quem está lá não mexe no mouse e no teclado enquanto você usa. Lá, Esc três vezes libera" );
+        lockOnExit.setToolTipText( "Quando você sair ou a conexão cair de vez, o computador de lá trava" );
+        for( final Object[ ] one : new Object[ ][ ] { { dark, "preta" }, { block, "bloqueio" }, { lockOnExit, "travarsair" } } )
+        {
+            final javax.swing.JCheckBoxMenuItem item = (javax.swing.JCheckBoxMenuItem)one[ 0 ];
+            final String type = (String)one[ 1 ];
+            item.addActionListener( e ->
+            {
+                final boolean wanted = item.isSelected( );
+                item.setSelected( !wanted ); // until the other side says it is done
+                final JsonObject message = message( type );
+                message.addProperty( "on", wanted );
+                send( message );
+                picture.requestFocusInWindow( );
+            } );
+            needControl.add( item );
+            menu.add( item );
+        }
         menu.addSeparator( );
-        item( menu, "Atualizar a imagem", ( ) -> send( message( "tudo" ) ) );
-        item( menu, "Salvar um print", this::savePrint );
-        menu.addSeparator( );
-        item( menu, "Travar o computador", ( ) ->
+        final JMenuItem lock = item( menu, "Travar o computador agora", ( ) ->
         {
             if( JOptionPane.showConfirmDialog( this, "Travar " + computer + "? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.",
                                                getTitle( ), JOptionPane.OK_CANCEL_OPTION ) == JOptionPane.OK_OPTION )
@@ -317,8 +420,66 @@ final class RemoteViewer extends JFrame
                 send( message( "travar" ) );
             }
         } );
-        button.addActionListener( e -> menu.show( button, 0, button.getHeight( ) ) );
-        return button;
+        lock.setForeground( new Color( 0xC0392B ) );
+        needControl.add( lock );
+        return menu;
+    }
+
+    private void setControl( final boolean on )
+    {
+        controlling = on && mayControl;
+        control.setSelected( controlling );
+        control.setText( controlling ? "Controlando" : "Só vendo" );
+        if( !controlling )
+        {
+            letGo( );
+        }
+        showCursor( );
+        picture.requestFocusInWindow( );
+        keyboard.listen( controlling && picture.isFocusOwner( ) );
+    }
+
+    /** What the person there lets this side do. */
+    private void permitted( final JsonObject message )
+    {
+        final boolean before = mayControl;
+        mayControl = message.get( "controle" ).getAsBoolean( );
+        control.setEnabled( mayControl );
+        control.setToolTipText( mayControl ? "Desligue para só olhar, sem mexer por engano" : "Quem está lá só deixou ver" );
+        needControl.forEach( item -> item.setEnabled( mayControl ) );
+        if( !mayControl && controlling )
+        {
+            setControl( false );
+        }
+        else if( mayControl && !before )
+        {
+            setControl( true );
+        }
+        if( before && !mayControl )
+        {
+            picture.notice( "Quem está lá só deixou ver.", false );
+            new Timer( 3000, e ->
+            {
+                ( (Timer)e.getSource( ) ).stop( );
+                picture.notice( "", false );
+            } ).start( );
+        }
+        final boolean files = message.get( "arquivos" ).getAsBoolean( );
+        filesButton.setEnabled( files );
+        filesButton.setToolTipText( files ? "Arquivos deste computador e de lá, lado a lado" : "Quem está lá não deixou mexer nos arquivos" );
+        if( !files && filePanel != null )
+        {
+            filePanel.setVisible( false );
+        }
+    }
+
+    private void files( )
+    {
+        if( filePanel == null )
+        {
+            filePanel = new RemoteFilePanel( this, computer, this::send );
+        }
+        filePanel.showPanel( );
     }
 
     /** What is on the screen now, as a PNG in the folder Aizen of Downloads. */
@@ -349,20 +510,22 @@ final class RemoteViewer extends JFrame
 
     private void keys( final JPopupMenu menu, final String label, final String... names )
     {
-        item( menu, label, ( ) ->
-        {
-            final JsonObject message = message( "c" );
-            final JsonArray list = new JsonArray( );
-            for( final String name : names )
-            {
-                list.add( name );
-            }
-            message.add( "k", list );
-            send( message );
-        } );
+        needControl.add( item( menu, label, ( ) -> sendKeys( names ) ) );
     }
 
-    private void item( final JPopupMenu menu, final String label, final Runnable action )
+    private void sendKeys( final String... names )
+    {
+        final JsonObject message = message( "c" );
+        final JsonArray list = new JsonArray( );
+        for( final String name : names )
+        {
+            list.add( name );
+        }
+        message.add( "k", list );
+        send( message );
+    }
+
+    private JMenuItem item( final JPopupMenu menu, final String label, final Runnable action )
     {
         final JMenuItem item = new JMenuItem( label );
         item.addActionListener( e ->
@@ -371,6 +534,7 @@ final class RemoteViewer extends JFrame
             picture.requestFocusInWindow( );
         } );
         menu.add( item );
+        return item;
     }
 
     /** Full screen: the bar hides, and comes back with the mouse at the top. */
@@ -420,10 +584,14 @@ final class RemoteViewer extends JFrame
         final JsonArray list = message.getAsJsonArray( "lista" );
         final int current = message.get( "atual" ).getAsInt( );
         monitors.removeAll( );
+        final javax.swing.ButtonGroup group = new javax.swing.ButtonGroup( );
         for( int i = 0; i < list.size( ); i++ )
         {
             final int index = i;
-            final JToggleButton button = new JToggleButton( "Monitor " + ( i + 1 ), i == current );
+            final JsonObject one = list.get( i ).getAsJsonObject( );
+            final javax.swing.JRadioButtonMenuItem button = new javax.swing.JRadioButtonMenuItem(
+                    "Monitor " + ( i + 1 ) + " (" + one.get( "w" ).getAsInt( ) + " × " + one.get( "h" ).getAsInt( ) + ")"
+                    + ( one.get( "p" ).getAsBoolean( ) ? ", principal" : "" ), i == current );
             button.addActionListener( e ->
             {
                 final JsonObject change = message( "monitor" );
@@ -431,11 +599,10 @@ final class RemoteViewer extends JFrame
                 send( change );
                 picture.requestFocusInWindow( );
             } );
+            group.add( button );
             monitors.add( button );
         }
-        monitors.setVisible( list.size( ) > 1 );
-        bar.revalidate( );
-        bar.repaint( );
+        monitors.setEnabled( list.size( ) > 1 );
     }
 
     private void showCursor( )
@@ -526,6 +693,8 @@ final class RemoteViewer extends JFrame
         }
         socket = null;
         keyboard.forget( );
+        answerMillis = -1;
+        showStats( );
         pastingUntil = System.nanoTime( ); // the answer of a paste will not come any more
         if( ++retries > 5 )
         {
@@ -611,6 +780,7 @@ final class RemoteViewer extends JFrame
                 return null;
             }
             frame.write( part, 0, part.length );
+            bytes += part.length;
             if( last )
             {
                 final byte[ ] opened;
@@ -721,7 +891,39 @@ final class RemoteViewer extends JFrame
                 {
                     // the mouse there: here it is already seen in the picture's place
                 }
-                case "pong" -> delay.setText( Math.round( System.nanoTime( ) / 1e6 - message.get( "q" ).getAsDouble( ) ) + " ms" );
+                case "pong" ->
+                {
+                    answerMillis = Math.round( System.nanoTime( ) / 1e6 - message.get( "q" ).getAsDouble( ) );
+                    showStats( );
+                }
+                case "permissoes" -> permitted( message );
+                case "protecao" ->
+                {
+                    dark.setSelected( message.get( "preta" ).getAsBoolean( ) );
+                    block.setSelected( message.get( "bloqueio" ).getAsBoolean( ) );
+                    lockOnExit.setSelected( message.get( "travarsair" ).getAsBoolean( ) );
+                }
+                case "pasta" ->
+                {
+                    if( filePanel != null )
+                    {
+                        filePanel.folder( message );
+                    }
+                }
+                case "baixou" ->
+                {
+                    if( filePanel != null )
+                    {
+                        filePanel.brought( message );
+                    }
+                }
+                case "recebeu" ->
+                {
+                    if( filePanel != null )
+                    {
+                        filePanel.received( message );
+                    }
+                }
                 case "clip" -> copied( message );
                 case "colou" -> pasted( message );
                 case "recado" -> Assistant.say( words.getAsString( ), null );
@@ -753,6 +955,7 @@ final class RemoteViewer extends JFrame
         try
         {
             picture.draw( frame );
+            frames++;
             retries = 0;
         }
         catch( final RuntimeException e )
@@ -964,6 +1167,12 @@ final class RemoteViewer extends JFrame
 
     private void sendPing( )
     {
+        final long rate = bytes;
+        final int shown = frames;
+        bytes = 0;
+        frames = 0;
+        stats = answerMillis + " ms, " + shown + " quadros/s, " + ( rate < 1_000_000 ? rate / 1000 + " kB/s" : String.format( "%.1f MB/s", rate / 1e6 ) );
+        showStats( );
         final WebSocket current = socket;
         if( current != null && System.nanoTime( ) - lastHeard > SILENCE_NANOS )
         {

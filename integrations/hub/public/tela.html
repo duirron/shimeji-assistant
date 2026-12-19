@@ -9,53 +9,121 @@
 <link rel="stylesheet" href="/estatico/tela.css">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-tela" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-teclado" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-mao" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.8-2.4L3.4 15.4a1.5 1.5 0 0 1 2.4-1.8L8 15.5"/></symbol>
+  <symbol id="i-olho" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-cheia" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-sair" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-recolher" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-subir" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+  <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+</svg>
+
 <header id="barra">
-  <strong id="nome">Conectando...</strong>
-  <span id="monitores" class="grupo" role="group" aria-label="Monitores" hidden></span>
-  <select id="qualidade" aria-label="Qualidade da imagem">
-    <option value="auto">Automático</option>
-    <option value="nitido">Mais nítido</option>
-    <option value="rapido">Mais rápido</option>
-  </select>
-  <button id="ajuste" aria-pressed="true" title="Ajustar a imagem à janela ou ver no tamanho real">Ajustar</button>
-  <button id="zoom" aria-pressed="false" title="Também dá para aproximar com dois dedos">Zoom</button>
-  <button id="cheia" title="Em tela cheia, Alt+Tab e a tecla Windows também vão para o outro computador (no Chrome e no Edge)">Tela cheia</button>
-  <details id="acoes">
-    <summary>Teclas e ações</summary>
-    <div class="menu">
-      <button data-teclas="ControlLeft ShiftLeft Escape">Gerenciador de Tarefas</button>
-      <button data-teclas="MetaLeft">Tecla Windows</button>
-      <button data-teclas="AltLeft Tab">Alt + Tab</button>
-      <button data-teclas="AltLeft F4">Alt + F4</button>
-      <button data-teclas="MetaLeft KeyD">Mostrar a área de trabalho</button>
-      <button data-teclas="MetaLeft KeyE">Explorador de Arquivos</button>
-      <button data-teclas="MetaLeft KeyR">Executar (Win + R)</button>
-      <button data-teclas="Escape">Esc</button>
-      <hr>
-      <button id="colar">Colar daqui para lá</button>
-      <button id="copiar">Copiar de lá para cá</button>
-      <button id="atualizar" title="Manda a tela inteira de novo, se algum pedaço ficou errado">Atualizar a imagem</button>
-      <button id="print">Salvar um print</button>
-      <hr>
-      <button id="mostrarseta" aria-pressed="false" title="Desenha o mouse de lá, para ver onde ele está">Mostrar o mouse de lá</button>
-      <button id="detalhes" aria-pressed="false" title="Quadros por segundo, dados por segundo e tamanho da imagem, ao lado dos ms">Detalhes da conexão</button>
-      <button id="teclado">Abrir o teclado (celular)</button>
-      <button id="mostrarteclas">Barra de teclas especiais</button>
-      <hr>
-      <button data-acao="travar" class="perigo">Travar o computador</button>
-    </div>
-  </details>
-  <button id="controle" aria-pressed="true" title="Desligue para só olhar">Controlando</button>
-  <span id="ms" title="Tempo de ida e volta até o outro computador"></span>
-</header>
-<main id="palco" class="ajustado" tabindex="0">
-  <canvas id="tela" width="1280" height="720"></canvas>
-  <div id="seta" hidden aria-hidden="true">
-    <svg class="seta" viewBox="0 0 17 25" width="17" height="25"><path d="M1 1v19.5l5-4.8 3.6 7.6 3.2-1.5-3.5-7.4H16z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
-    <svg class="texto" viewBox="0 0 11 23" width="11" height="23"><path d="M2 1.5h7M5.5 1.5v20M2 21.5h7" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M2 1.5h7M5.5 1.5v20M2 21.5h7" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>
+  <div class="pilula" role="toolbar" aria-label="Acesso remoto">
+    <button id="sinal" class="sinal" data-nivel="" title="Como está a conexão">
+      <i aria-hidden="true"></i><strong id="nome">Conectando...</strong><span id="ms"></span>
+    </button>
+
+    <details class="menu-botao" id="m-tela">
+      <summary title="Monitores, tamanho e qualidade"><svg class="ico"><use href="#i-tela"/></svg><span class="rotulo">Tela</span></summary>
+      <div class="menu">
+        <div id="monitores" class="secao" hidden><p class="titulo">Monitor</p><div class="lista"></div></div>
+        <p class="titulo">Imagem</p>
+        <button id="ajuste" aria-pressed="true" title="Ajustar a imagem à janela ou ver no tamanho real">Ajustar à janela</button>
+        <button id="zoom" aria-pressed="false" title="Também dá para aproximar com dois dedos">Zoom</button>
+        <p class="titulo">Qualidade</p>
+        <button data-qualidade="auto" aria-pressed="true" title="Fica menor e mais rápida sozinha quando a internet está lenta">Automática</button>
+        <button data-qualidade="nitido" aria-pressed="false">Mais nítida</button>
+        <button data-qualidade="rapido" aria-pressed="false">Mais rápida</button>
+        <hr>
+        <button id="mostrarseta" aria-pressed="false" title="Desenha o mouse de lá, para ver onde ele está">Mostrar o mouse de lá</button>
+        <button id="detalhes" aria-pressed="false" title="Ms, quadros por segundo, dados por segundo e tamanho, ao lado do nome">Detalhes da conexão</button>
+        <button id="atualizar" title="Manda a tela inteira de novo, se algum pedaço ficou errado">Atualizar a imagem</button>
+        <button id="print">Salvar um print</button>
+      </div>
+    </details>
+
+    <details class="menu-botao" id="m-teclado">
+      <summary title="Atalhos e teclas especiais"><svg class="ico"><use href="#i-teclado"/></svg><span class="rotulo">Teclado</span></summary>
+      <div class="menu">
+        <button data-teclas="ControlLeft ShiftLeft Escape">Gerenciador de Tarefas</button>
+        <button data-teclas="MetaLeft">Tecla Windows</button>
+        <button data-teclas="AltLeft Tab">Alt + Tab</button>
+        <button data-teclas="AltLeft F4">Alt + F4</button>
+        <button data-teclas="MetaLeft KeyD">Mostrar a área de trabalho</button>
+        <button data-teclas="MetaLeft KeyE">Explorador de Arquivos</button>
+        <button data-teclas="MetaLeft KeyR">Executar (Win + R)</button>
+        <button data-teclas="Escape">Esc</button>
+        <hr>
+        <button id="teclado">Abrir o teclado (celular)</button>
+        <button id="mostrarteclas">Barra de teclas especiais</button>
+      </div>
+    </details>
+
+    <button id="arquivos" title="Pegar e mandar arquivos, nas pastas de lá"><svg class="ico"><use href="#i-pasta"/></svg><span class="rotulo">Arquivos</span></button>
+
+    <details class="menu-botao" id="m-acoes">
+      <summary title="Área de transferência, privacidade e travar"><svg class="ico"><use href="#i-escudo"/></svg><span class="rotulo">Ações</span></summary>
+      <div class="menu">
+        <button id="colar">Colar daqui para lá</button>
+        <button id="copiar">Copiar de lá para cá</button>
+        <hr>
+        <button id="preta" aria-pressed="false" title="A tela de lá fica preta para quem está na frente dela; você continua vendo tudo">Tela preta lá</button>
+        <button id="bloqueio" aria-pressed="false" title="Quem está lá não mexe no mouse e no teclado enquanto você usa. Lá, Esc três vezes libera">Bloquear o mouse e o teclado de lá</button>
+        <button id="travarsair" aria-pressed="false" title="Quando você sair ou a conexão cair de vez, o computador de lá trava">Travar quando eu sair</button>
+        <hr>
+        <button data-acao="travar" class="perigo">Travar o computador agora</button>
+      </div>
+    </details>
+
+    <span class="divisor" aria-hidden="true"></span>
+    <button id="controle" class="alterna" aria-pressed="true" title="Desligue para só olhar, sem mexer por engano">
+      <svg class="ico ligado"><use href="#i-mao"/></svg><svg class="ico desligado"><use href="#i-olho"/></svg><span class="rotulo">Controlando</span>
+    </button>
+    <button id="cheia" title="Em tela cheia, Alt+Tab e a tecla Windows também vão para lá (no Chrome e no Edge)"><svg class="ico"><use href="#i-cheia"/></svg><span class="rotulo">Tela cheia</span></button>
+    <button id="sair" class="perigo" title="Sair do acesso"><svg class="ico"><use href="#i-sair"/></svg><span class="rotulo">Sair</span></button>
   </div>
-  <div id="aviso" role="status"><p>Conectando...</p><button id="denovo" hidden>Conectar de novo</button></div>
-</main>
+  <button id="recolher" class="aba" title="Esconder a barra" aria-expanded="true"><svg class="ico"><use href="#i-recolher"/></svg></button>
+</header>
+
+<div id="area">
+  <main id="palco" class="ajustado" tabindex="0">
+    <canvas id="tela" width="1280" height="720"></canvas>
+    <div id="seta" hidden aria-hidden="true">
+      <svg class="seta" viewBox="0 0 17 25" width="17" height="25"><path d="M1 1v19.5l5-4.8 3.6 7.6 3.2-1.5-3.5-7.4H16z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      <svg class="texto" viewBox="0 0 11 23" width="11" height="23"><path d="M2 1.5h7M5.5 1.5v20M2 21.5h7" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M2 1.5h7M5.5 1.5v20M2 21.5h7" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>
+    </div>
+    <div id="aviso" role="status"><p>Conectando...</p><button id="denovo" hidden>Conectar de novo</button></div>
+  </main>
+
+  <aside id="painel" hidden aria-label="Arquivos de lá">
+    <div class="cabeca">
+      <strong>Arquivos de <span id="painel-nome">lá</span></strong>
+      <button id="painel-fechar" class="icone" title="Fechar" aria-label="Fechar"><svg class="ico"><use href="#i-fechar"/></svg></button>
+    </div>
+    <div class="caminho">
+      <button id="pasta-subir" class="icone" title="Pasta de cima" aria-label="Pasta de cima"><svg class="ico"><use href="#i-subir"/></svg></button>
+      <button id="pasta-inicio" class="icone" title="Início: pastas e discos" aria-label="Início"><svg class="ico"><use href="#i-inicio"/></svg></button>
+      <span id="pasta-onde" title="">Início</span>
+    </div>
+    <ul id="pasta-itens" role="listbox" aria-multiselectable="true" aria-label="Itens da pasta"></ul>
+    <p id="pasta-estado" role="status"></p>
+    <div class="pe">
+      <button id="pasta-trazer" disabled>Trazer para cá</button>
+      <button id="pasta-mandar" title="Também dá para arrastar arquivos para esta lista">Mandar para esta pasta</button>
+      <input id="pasta-escolher" type="file" multiple hidden>
+    </div>
+  </aside>
+</div>
+
 <nav id="teclas" aria-label="Teclas especiais">
   <button id="touchpad" aria-pressed="false" title="O dedo leva o mouse aos poucos, como no touchpad do notebook; um toque clica onde ele está">Touchpad</button>
   <button id="abrirteclado" aria-pressed="false" title="Abrir ou fechar o teclado do celular">Teclado</button>

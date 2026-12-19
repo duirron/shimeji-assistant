@@ -1,5 +1,9 @@
 === Unreleased ===
 
+- New look of the remote screen, after RustDesk, in the panel's page and in the Aizen's window: a floating bar with Tela, Teclado, Arquivos and Ações; a coloured dot for how the connection is (the numbers on a click); "Só vendo"; "Sair".
+- New on the remote screen: files side by side. The folders of the other computer next to the picture; bring files from there (to the folder open here, or to Downloads in the browser) and send files into the folder open there. Folders go as a zip.
+- New on the remote screen: "Tela preta lá" (the other monitor goes black for whoever is in front of it, while you still see everything: Windows leaves it out of the picture), "Bloquear o mouse e o teclado de lá" and "Travar quando eu sair". Whoever is there ends the black screen and the block with Esc three times.
+- New: when somebody starts seeing this computer, the Aizen asks in the bubble: "Tudo bem", "Só deixar ver" or "Desconectar". Also by voice or typing: "quem está vendo a minha tela", "só deixa ver a tela", "deixa mexer na tela", "não deixa mexer nos meus arquivos", "deixa mexer nos meus arquivos". Only looking means no mouse, keyboard, clipboard or files.
 - New: the server can have a new address (ENDERECO, e.g. through Cloudflare); every Aizen checks that its own key works there and moves by itself.
 - Server: through a Cloudflare Tunnel straight to the hub, CLOUDFLARE_TUNEL is the name of the cloudflared container; only its connections have the Cloudflare address believed.
 - Security: the password no longer goes over the network. The Aizen proves it knows it (PBKDF2, 210 thousand rounds, HMAC over a one-time challenge) and its key comes back encrypted with it. Hubs older than this version are refused.

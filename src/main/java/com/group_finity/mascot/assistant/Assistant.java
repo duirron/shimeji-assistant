@@ -1178,6 +1178,30 @@ public final class Assistant
 
         add( "versao", "diz a minha versão", List.of( "qual é a sua versão", "qual a sua versão", "versão" ), args -> Updater.describe( ) );
 
+        // Only asked here: whoever sees this computer cannot give themselves more
+        add( "remoto_quem", "diz quem está vendo esta tela",
+             List.of( "quem está vendo a minha tela", "quem está vendo a tela", "tem alguém vendo a minha tela", "quem está conectado" ), args ->
+             {
+                 final String now = RemoteHost.describe( );
+                 return now.isEmpty( ) ? "Ninguém está vendo esta tela." : now;
+             } );
+        add( "remoto_so_ver", "deixa quem está vendo só olhar, sem mexer",
+             List.of( "só deixa ver a tela", "não deixa mexer na tela", "não deixa mexer no computador", "só deixa olhar" ), args ->
+             args.from( ) != null ? "Isso só pedindo no próprio computador."
+             : RemoteHost.allowControl( false ) ? "Pronto: quem está vendo só olha, sem mexer." : "Ninguém está vendo esta tela." );
+        add( "remoto_mexer", "deixa quem está vendo mexer de novo",
+             List.of( "deixa mexer na tela", "pode mexer na tela", "deixa mexer no computador" ), args ->
+             args.from( ) != null ? "Isso só pedindo no próprio computador."
+             : RemoteHost.allowControl( true ) ? "Pronto: quem está vendo pode mexer de novo." : "Ninguém está vendo esta tela." );
+        add( "remoto_arquivos_nao", "não deixa quem está vendo mexer nos arquivos",
+             List.of( "não deixa mexer nos meus arquivos", "não deixa mexer nos arquivos", "bloqueia os arquivos" ), args ->
+             args.from( ) != null ? "Isso só pedindo no próprio computador."
+             : RemoteHost.allowFiles( false ) ? "Pronto: quem está vendo não mexe mais nos arquivos daqui." : "Ninguém está vendo esta tela." );
+        add( "remoto_arquivos_sim", "deixa quem está vendo mexer nos arquivos",
+             List.of( "deixa mexer nos meus arquivos", "deixa mexer nos arquivos", "libera os arquivos" ), args ->
+             args.from( ) != null ? "Isso só pedindo no próprio computador."
+             : RemoteHost.allowFiles( true ) ? "Pronto: quem está vendo pode pegar e pôr arquivos daqui." : "Ninguém está vendo esta tela." );
+
         add( "remoto_parar", "fecha a tela para quem está vendo", List.of( "para de mostrar a tela", "fecha o acesso" ), args ->
         {
             final boolean seen = RemoteHost.isBeingSeen( );
@@ -1737,7 +1761,7 @@ public final class Assistant
         {
             return "Pedido inválido.";
         }
-        final String who = "painel".equals( args.from( ) ) ? "O painel do servidor" : "O computador \"" + args.from( ) + "\"";
+        final String who = RemoteHost.who( args.from( ) );
         try
         {
             link.openRemote( args.text( ), args.from( ), ( ) -> say( who + " não está mais vendo esta tela.", null ) );
@@ -1747,7 +1771,20 @@ public final class Assistant
             log.log( Level.WARNING, "Remote access not opened", e );
             return "O computador não conseguiu abrir a conexão.";
         }
-        say( who + " está vendo e controlando esta tela.", "Para parar: botão direito > Assistente > Deixar acessar este computador." );
+        // In the balloon, with buttons: whoever is here decides at once; nobody here, all stays as it is
+        com.group_finity.mascot.notify.QuestionBubble.ask( who + " está vendo e controlando esta tela.",
+                                                          List.of( "Tudo bem", "Só deixar ver", "Desconectar" ), 40 ).thenAccept( answer ->
+        {
+            if( answer == 1 )
+            {
+                RemoteHost.allowControl( false );
+                say( "Pronto: " + who.replaceFirst( "^O ", "o " ) + " só vê, sem mexer.", "Para deixar mexer de novo, diga: deixa mexer na tela." );
+            }
+            else if( answer == 2 )
+            {
+                RemoteHost.closeAll( );
+            }
+        } );
         return "ok";
     }
 

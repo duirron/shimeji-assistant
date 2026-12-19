@@ -131,6 +131,7 @@ function connect() {
     if (mine !== socket) return;
     held.clear();
     $('ms').textContent = '';
+    $('sinal').dataset.nivel = '';
     if (ended) return;
     if (retries++ < 5) {
       notice('A conexão caiu. Conectando de novo...', false);
@@ -154,6 +155,7 @@ function control(message) {
       fileKey = message.arquivos;
       sessionStorage.setItem('bilhete', ticket); // only this tab: F5 comes back to the same session
       $('nome').textContent = message.computador;
+      $('painel-nome').textContent = message.computador;
       document.title = `${message.computador} - acesso remoto`;
       notice(`Chamando ${message.computador}...`, false);
       break;
@@ -175,7 +177,32 @@ function control(message) {
     case 'aviso': notice(message.s, false); break;
     case 'caiu': notice(message.s, true); break;
     case 'erro': ended = Boolean(message.fim); notice(message.s, true); break;
+    case 'permissoes': permitted(message); break;
+    case 'protecao':
+      for (const id of ['preta', 'bloqueio', 'travarsair']) $(id).setAttribute('aria-pressed', String(Boolean(message[id])));
+      break;
+    case 'pasta': showFolder(message); break;
+    case 'baixou': brought(message); break;
+    case 'recebeu': received(message); break;
   }
+}
+
+/** What the person there lets this page do. */
+let mayControl = true;
+function permitted({ controle, arquivos, area }) {
+  const before = mayControl;
+  mayControl = controle;
+  const button = $('controle');
+  button.disabled = !controle;
+  button.title = controle ? 'Desligue para só olhar, sem mexer por engano' : 'Quem está lá só deixou ver';
+  if (!controle && controlling) setControl(false);
+  if (controle && !before) setControl(true);
+  if (!controle && before) flash('Quem está lá só deixou ver', 5000);
+  for (const id of ['preta', 'bloqueio', 'travarsair']) $(id).disabled = !controle;
+  for (const id of ['colar', 'copiar']) $(id).disabled = !controle || !area;
+  $('arquivos').disabled = !arquivos;
+  $('arquivos').title = arquivos ? 'Pegar e mandar arquivos, nas pastas de lá' : 'Quem está lá não deixou mexer nos arquivos';
+  if (!arquivos) $('painel').hidden = true;
 }
 
 let flashTimer;
@@ -189,12 +216,12 @@ function flash(text, time = 1500) {
 
 function showMonitors({ lista, atual }) {
   const box = $('monitores');
-  box.replaceChildren(...lista.map((m, i) => {
+  box.querySelector('.lista').replaceChildren(...lista.map((m, i) => {
     const button = document.createElement('button');
-    button.textContent = `Monitor ${i + 1}`;
-    button.title = `${m.w} x ${m.h}${m.p ? ' (principal)' : ''}`;
+    button.textContent = `Monitor ${i + 1}${m.p ? ' (principal)' : ''}`;
+    button.title = `${m.w} × ${m.h}`;
     button.setAttribute('aria-pressed', String(i === atual));
-    button.onclick = () => { send({ t: 'monitor', i }); stage.focus(); };
+    button.onclick = () => send({ t: 'monitor', i });
     return button;
   }));
   box.hidden = lista.length < 2;
@@ -240,11 +267,15 @@ let bytes = 0;
 let perSecond = { frames: 0, bytes: 0 };
 let details = localStorage.getItem('detalhes') === '1';
 
+/** A dot and a word for how it is going (the numbers only in the details), as RustDesk does. */
 function showStats() {
   const rate = perSecond.bytes < 1e6 ? `${Math.round(perSecond.bytes / 1000)} kB/s` : `${(perSecond.bytes / 1e6).toFixed(1).replace('.', ',')} MB/s`;
   const all = `${answer} ms, ${perSecond.frames} quadros/s, ${rate}, ${canvas.width} × ${canvas.height}`;
-  $('ms').textContent = details ? all : `${answer} ms`;
-  $('ms').title = `Ida e volta até o outro computador: ${all}`;
+  const level = answer < 120 ? 'boa' : answer < 300 ? 'media' : 'fraca';
+  const word = { boa: 'Conexão boa', media: 'Conexão média', fraca: 'Conexão fraca' }[level];
+  $('sinal').dataset.nivel = level;
+  $('ms').textContent = details ? all : '';
+  $('sinal').title = `${word}: ${all}. Clique para ${details ? 'esconder' : 'ver'} os números.`;
 }
 
 // ---------------------------------------------------------------- mouse
@@ -523,7 +554,7 @@ const hidden = $('digitar');
 let pasteKey = false;
 
 window.addEventListener('keydown', (event) => {
-  if (!controlling || $('barra').contains(event.target)) return;
+  if (!controlling || $('barra').contains(event.target) || $('painel').contains(event.target)) return;
   // The phone's keyboard: letters arrive through the hidden field's input event
   if (event.target === hidden && (event.isComposing || !event.code || event.key.length === 1)) return;
   // Ctrl+V: what was copied here goes along (see the paste event)
@@ -557,32 +588,53 @@ async function sendPicture(blob) {
   send({ t: 'colaimg', s: btoa(text) });
 }
 
+/** Up to the server, for the computer being seen. @returns the numbers of the files there */
+async function upload(files, tell) {
+  const ids = [];
+  for (const file of files) {
+    tell(`Mandando ${file.name}...`);
+    // In pieces of 64 MB: behind Cloudflare a request may not pass 100 MB
+    let route = `/tela/arquivo?uso=colar&nome=${encodeURIComponent(file.name)}&total=${file.size}`;
+    for (let from = 0; ; ) {
+      const to = Math.min(file.size, from + 64 * 1024 * 1024);
+      const answer = await fetch(route, {
+        method: 'POST', headers: { 'X-Sessao': fileKey, 'Content-Type': 'application/octet-stream' }, body: file.slice(from, to),
+      });
+      const result = await answer.json();
+      if (!result.ok) throw new Error(result.resposta);
+      if (!result.continua) {
+        ids.push(result.id);
+        break;
+      }
+      from = to;
+      tell(`Mandando ${file.name}... ${Math.round(to * 100 / file.size)}%`);
+      route = `/tela/arquivo/${encodeURIComponent(result.id)}/mais`;
+    }
+  }
+  return ids;
+}
+
+/** Down from the server, to this browser's Downloads. */
+async function download(files, tell) {
+  for (const file of files) {
+    tell(`Baixando ${file.nome}...`);
+    const answer = await fetch(`/tela/arquivo/${file.id}`, { headers: { 'X-Sessao': fileKey } });
+    if (!answer.ok) throw new Error('missing');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await answer.blob());
+    link.download = file.nome;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+}
+
 /** To the computer being seen, by the server; there they are pasted where the cursor is. */
 async function sendFiles(files) {
   if (pasting) return flash('Espere os outros arquivos terminarem', 3000);
   pasting = true;
   const start = performance.now();
-  const ids = [];
   try {
-    for (const file of files) {
-      flash(`Mandando ${file.name}...`, 600000);
-      // In pieces of 64 MB: behind Cloudflare a request may not pass 100 MB
-      let route = `/tela/arquivo?uso=colar&nome=${encodeURIComponent(file.name)}&total=${file.size}`;
-      for (let from = 0; ; ) {
-        const to = Math.min(file.size, from + 64 * 1024 * 1024);
-        const answer = await fetch(route, {
-          method: 'POST', headers: { 'X-Sessao': fileKey, 'Content-Type': 'application/octet-stream' }, body: file.slice(from, to),
-        });
-        const result = await answer.json();
-        if (!result.ok) throw new Error(result.resposta);
-        if (!result.continua) {
-          ids.push(result.id);
-          break;
-        }
-        from = to;
-        route = `/tela/arquivo/${encodeURIComponent(result.id)}/mais`;
-      }
-    }
+    const ids = await upload(files, (text) => flash(text, 600000));
     flash('Colando lá...', 600000);
     send({ t: 'colaarq', ids, tecla: performance.now() - start < 15000 });
   } catch (error) {
@@ -601,16 +653,7 @@ stage.addEventListener('drop', (event) => {
 async function copied(message) {
   try {
     if (message.arquivos) {
-      for (const file of message.arquivos) {
-        flash(`Baixando ${file.nome}...`, 600000);
-        const answer = await fetch(`/tela/arquivo/${file.id}`, { headers: { 'X-Sessao': fileKey } });
-        if (!answer.ok) throw new Error('missing');
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(await answer.blob());
-        link.download = file.nome;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      }
+      await download(message.arquivos, (text) => flash(text, 600000));
       flash(message.arquivos.length === 1 ? 'O arquivo está em Downloads' : 'Os arquivos estão em Downloads', 5000);
     } else if (message.img) {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(message.img), (c) => c.charCodeAt(0))]));
@@ -689,6 +732,34 @@ $('mostrarteclas').onclick = () => {
 
 // ---------------------------------------------------------------- toolbar
 
+const menus = [...document.querySelectorAll('.menu-botao')];
+
+/** The menus open under their button, over the picture; one at a time. */
+for (const menu of menus) {
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    for (const other of menus) if (other !== menu) other.open = false;
+    const box = menu.querySelector('summary').getBoundingClientRect();
+    const list = menu.querySelector('.menu');
+    list.style.top = `${Math.round(box.bottom + 8)}px`;
+    list.style.left = `${Math.round(Math.max(8, Math.min(box.left, innerWidth - list.offsetWidth - 8)))}px`;
+  });
+  menu.addEventListener('click', (event) => {
+    const target = event.target.closest('.menu button');
+    if (!target || target.disabled) return;
+    menu.open = false;
+    if (target.id !== 'teclado' && target.id !== 'mostrarteclas') stage.focus();
+    if (target.dataset.teclas) send({ t: 'c', k: target.dataset.teclas.split(' ') });
+    if (target.dataset.acao === 'travar' && confirm('Travar o computador? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.')) {
+      send({ t: 'travar' });
+    }
+  });
+}
+const closeMenus = () => { for (const menu of menus) menu.open = false; };
+stage.addEventListener('pointerdown', closeMenus);
+window.addEventListener('resize', closeMenus);
+window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && menus.some((m) => m.open)) closeMenus(); });
+
 function toggle(id, change) {
   $(id).onclick = () => {
     const on = $(id).getAttribute('aria-pressed') !== 'true';
@@ -698,14 +769,24 @@ function toggle(id, change) {
   };
 }
 toggle('ajuste', (on) => { zoom = 1; show(); fitting = on; stage.classList.toggle('ajustado', fitting); });
-toggle('controle', (on) => {
+
+function setControl(on) {
   if (!on) releaseAll();
   controlling = on;
   drawArrow();
-  $('controle').textContent = on ? 'Controlando' : 'Só olhando';
+  $('controle').setAttribute('aria-pressed', String(on));
+  $('controle').querySelector('.rotulo').textContent = on ? 'Controlando' : 'Só vendo';
   canvas.style.cursor = 'default';
-});
-$('qualidade').onchange = (event) => { send({ t: 'qualidade', s: event.target.value }); stage.focus(); };
+}
+$('controle').onclick = () => { setControl(!controlling); stage.focus(); };
+
+for (const choice of document.querySelectorAll('[data-qualidade]')) {
+  choice.onclick = () => {
+    for (const other of document.querySelectorAll('[data-qualidade]')) other.setAttribute('aria-pressed', String(other === choice));
+    send({ t: 'qualidade', s: choice.dataset.qualidade });
+  };
+}
+
 $('cheia').onclick = async () => {
   if (document.fullscreenElement) return document.exitFullscreen();
   await document.documentElement.requestFullscreen();
@@ -714,19 +795,38 @@ $('cheia').onclick = async () => {
 };
 document.addEventListener('fullscreenchange', () => {
   const full = Boolean(document.fullscreenElement);
-  $('cheia').textContent = full ? 'Sair da tela cheia (segure Esc)' : 'Tela cheia';
+  $('cheia').querySelector('.rotulo').textContent = full ? 'Sair da tela cheia' : 'Tela cheia';
+  $('cheia').title = full ? 'Ou segure Esc' : 'Em tela cheia, Alt+Tab e a tecla Windows também vão para lá (no Chrome e no Edge)';
   if (!full) navigator.keyboard?.unlock?.();
 });
-$('acoes').addEventListener('click', (event) => {
-  const target = event.target.closest('.menu button');
-  if (!target) return;
-  $('acoes').open = false;
-  if (target.id !== 'teclado' && target.id !== 'mostrarteclas') stage.focus();
-  if (target.dataset.teclas) send({ t: 'c', k: target.dataset.teclas.split(' ') });
-  if (target.dataset.acao === 'travar' && confirm('Travar o computador? Para destravar, alguém precisa digitar a senha do Windows lá: daqui não dá.')) {
-    send({ t: 'travar' });
-  }
-});
+
+$('recolher').onclick = () => {
+  const hide = !$('barra').classList.contains('recolhida');
+  closeMenus();
+  $('barra').classList.toggle('recolhida', hide);
+  $('recolher').setAttribute('aria-expanded', String(!hide));
+  $('recolher').title = hide ? 'Mostrar a barra' : 'Esconder a barra';
+  $('recolher').querySelector('use').setAttribute('href', hide ? '#i-abrir' : '#i-recolher');
+  stage.focus();
+};
+
+$('sinal').onclick = () => { $('detalhes').click(); };
+
+// Privacy, as in RustDesk: asked here, done there; what came back is what is shown
+for (const id of ['preta', 'bloqueio', 'travarsair']) {
+  $(id).onclick = () => send({ t: id, on: $(id).getAttribute('aria-pressed') !== 'true' });
+}
+
+$('sair').onclick = async () => {
+  const mine = socket;
+  ended = true;
+  send({ t: 'sair' }); // there: the black screen and the block end, and it locks if that was asked
+  await mine?.outbox;
+  sessionStorage.removeItem('bilhete');
+  mine?.close();
+  notice('Você saiu. Pode fechar esta aba.', true);
+};
+
 $('atualizar').onclick = () => { send({ t: 'tudo' }); flash('Imagem atualizada'); };
 $('print').onclick = () => canvas.toBlob((blob) => {
   if (!blob) return;
@@ -751,6 +851,135 @@ option('detalhes', details, (on) => { details = on; localStorage.setItem('detalh
 $('colar').onclick = () => navigator.clipboard.readText().then((s) => send({ t: 'cola', s, tecla: true }), () => flash('O navegador não deixou ler'));
 $('copiar').onclick = () => send({ t: 'copia' });
 $('teclado').onclick = () => hidden.focus();
-stage.addEventListener('pointerdown', () => { $('acoes').open = false; });
+
+// ---------------------------------------------------------------- the files there
+// A folder of the other computer beside the picture: files taken from it come to Downloads; files
+// chosen or dropped here go into it. They pass by the server sealed, as the copied ones.
+
+const panel = $('painel');
+let folder = '';
+let above = '';
+let asked = 0;
+const chosen = new Set();
+let note = ''; // said after the folder is shown again
+
+function openFolder(path) {
+  $('pasta-estado').textContent = 'Abrindo...';
+  send({ t: 'pasta', p: path });
+}
+
+$('arquivos').onclick = () => {
+  panel.hidden = !panel.hidden;
+  $('arquivos').setAttribute('aria-pressed', String(!panel.hidden));
+  if (!panel.hidden && !$('pasta-itens').children.length) openFolder(folder);
+  show();
+};
+$('painel-fechar').onclick = () => { panel.hidden = true; $('arquivos').setAttribute('aria-pressed', 'false'); show(); stage.focus(); };
+$('pasta-subir').onclick = () => openFolder(above);
+$('pasta-inicio').onclick = () => openFolder('');
+
+const sizeOf = (bytes) => (bytes < 1e3 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1e3)} kB`
+  : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1).replace('.', ',')} MB` : `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB`);
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ico');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', name);
+  svg.append(use);
+  return svg;
+}
+
+function showFolder(message) {
+  if (message.erro) { $('pasta-estado').textContent = message.erro; return; }
+  folder = message.p;
+  above = message.pai || '';
+  chosen.clear();
+  $('pasta-onde').textContent = folder || 'Início';
+  $('pasta-onde').title = folder;
+  $('pasta-subir').disabled = !folder;
+  $('pasta-mandar').disabled = !folder;
+  $('pasta-itens').replaceChildren(...message.itens.map((item) => {
+    const row = document.createElement('li');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+    row.tabIndex = 0;
+    row.className = item.d ? 'pasta' : 'arquivo';
+    const name = document.createElement('span');
+    name.textContent = item.n;
+    name.title = item.n;
+    const size = document.createElement('small');
+    size.textContent = item.d ? '' : sizeOf(item.s);
+    if (item.m) size.title = new Date(item.m).toLocaleString('pt-BR');
+    row.append(icon(item.d ? '#i-pasta' : '#i-arquivo'), name, size);
+    const act = () => {
+      if (item.d) return openFolder(item.c);
+      if (chosen.has(item.c)) chosen.delete(item.c); else chosen.add(item.c);
+      row.setAttribute('aria-selected', String(chosen.has(item.c)));
+      updateButtons();
+    };
+    row.onclick = act;
+    row.ondblclick = () => { if (!item.d) { chosen.clear(); chosen.add(item.c); bring(); } };
+    row.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); act(); } };
+    return row;
+  }));
+  $('pasta-estado').textContent = note || (message.itens.length ? '' : 'Pasta vazia.');
+  note = '';
+  updateButtons();
+}
+
+function updateButtons() {
+  $('pasta-trazer').disabled = !chosen.size;
+  $('pasta-trazer').textContent = chosen.size > 1 ? `Trazer ${chosen.size} para cá` : 'Trazer para cá';
+}
+
+function bring() {
+  if (!chosen.size) return;
+  asked++;
+  $('pasta-estado').textContent = chosen.size === 1 ? 'Pedindo o arquivo lá...' : `Pedindo ${chosen.size} arquivos lá...`;
+  send({ t: 'baixa', p: [...chosen], n: asked });
+}
+$('pasta-trazer').onclick = bring;
+
+async function brought(message) {
+  if (message.erro) { $('pasta-estado').textContent = message.erro; return; }
+  const tell = (text) => { $('pasta-estado').textContent = text; };
+  try {
+    await download(message.arquivos, tell);
+    tell(message.arquivos.length === 1 ? 'O arquivo está em Downloads.' : `Os ${message.arquivos.length} arquivos estão em Downloads.`);
+  } catch {
+    tell('Os arquivos não vieram.');
+  }
+}
+
+async function put(files) {
+  if (!folder || !files.length) return;
+  const tell = (text) => { $('pasta-estado').textContent = text; };
+  try {
+    const ids = await upload(files, tell);
+    tell('Guardando lá...');
+    asked++;
+    send({ t: 'recebe', ids, p: folder, n: asked });
+  } catch (error) {
+    tell(error instanceof TypeError ? 'Não consegui mandar. Se for uma pasta, mande em um zip.' : error.message);
+  }
+}
+$('pasta-mandar').onclick = () => $('pasta-escolher').click();
+$('pasta-escolher').onchange = () => { put([...$('pasta-escolher').files]); $('pasta-escolher').value = ''; };
+panel.addEventListener('dragover', (event) => { event.preventDefault(); panel.classList.add('solta'); });
+panel.addEventListener('dragleave', () => panel.classList.remove('solta'));
+panel.addEventListener('drop', (event) => {
+  event.preventDefault();
+  panel.classList.remove('solta');
+  if (!folder) { $('pasta-estado').textContent = 'Abra uma pasta primeiro.'; return; }
+  put([...event.dataTransfer.files]);
+});
+
+function received(message) {
+  if (message.erro) { $('pasta-estado').textContent = message.erro; return; }
+  const said = message.quantos === 1 ? 'Arquivo guardado lá.' : `${message.quantos} arquivos guardados lá.`;
+  $('pasta-estado').textContent = said;
+  if (message.p === folder) { note = said; send({ t: 'pasta', p: folder }); }
+}
 
 connect();
