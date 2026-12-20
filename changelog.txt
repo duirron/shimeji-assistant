@@ -1,7 +1,6 @@
 === Unreleased ===
 
-- Removed: the Aizen on the Windows lock screen (the AizenBloqueio service). Turning on the new access below takes it away and brings back the clock screen of Windows.
-- New: remote screen while Windows is locked, as AnyDesk does: whoever is connected sees the password screen and types the password there. Asked on that computer: "deixa acessar com a tela travada" (Windows asks for the administrator once); "não deixa acessar com a tela travada" takes it away. A small service (integrations/telatravada) copies the picture of the password screen and passes on mouse and keyboard, only while the computer is locked and only to the Aizen of whoever is signed in there.
+- Removed: the Aizen on the Windows lock screen (the AizenBloqueio service). Nothing of the Aizen runs on the lock screen any more.
 - Fixed: on the wall between two monitors half of the Aizen was cut off, and a line one pixel wide showed on the other monitor. Now all of him stays on his side of the line.
 - Docs: new page "Segurança do servidor" (docs/seguranca-do-servidor.md), linked from the README and SECURITY.md: the steps every hub must have (long passwords, two step check, Cloudflare Tunnel and Turnstile, firewall that also closes the ports Docker publishes, SSH by key only, Coolify behind Cloudflare Access and refused by IP, Coolify API closed, updates, backup on the server), with checks to run from outside.
 - Fixed: on top of a window the Aizen floated one pixel above it, and on its sides and bottom he stood 7 pixels away (the invisible borders of Windows 10 and 11): now he is on the window as it is seen.

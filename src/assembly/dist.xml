@@ -23,13 +23,6 @@
 
     <fileSets>
         <fileSet>
-            <directory>${project.build.directory}/telatravada</directory>
-            <outputDirectory>/telatravada</outputDirectory>
-            <includes>
-                <include>AizenTelaTravada.exe</include>
-            </includes>
-        </fileSet>
-        <fileSet>
             <directory>${project.basedir}</directory>
             <outputDirectory>/</outputDirectory>
             <includes>

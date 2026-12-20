@@ -1071,31 +1071,18 @@ final class RemoteHost
                 {
                     using.join( );
                 }
-                final boolean wasLocked = LockedScreen.inUse( );
-                final boolean grabbed = grabber.grab( now );
-                if( grabbed && wasLocked )
+                if( !grabber.grab( now ) )
                 {
-                    LockedScreen.back( ); // unlocked: the normal screen again
-                }
-                // Locked: the password screen comes from the service that may see it (if installed)
-                if( !grabbed && !LockedScreen.grab( grabber.monitor( ), grabber.width( ), grabber.height( ), grabber.fast( ), now ) )
-                {
-                    // The administrator questions belong to Windows alone, and so does the lock screen without the service
+                    // The lock screen and the administrator questions belong to Windows alone
                     if( failures++ == 3 )
                     {
                         final JsonObject notice = message( "aviso" );
-                        notice.addProperty( "s", LockedScreen.isInstalled( )
-                                ? "O Windows de lá está pedindo permissão de administrador. Essa tela só aparece no próprio computador."
-                                : "O Windows de lá está travado ou pedindo permissão de administrador. Para ver a tela travada, peça lá ao Aizen: \"deixa acessar com a tela travada\"." );
+                        notice.addProperty( "s", "O Windows de lá está travado ou pedindo permissão de administrador. Essa tela só aparece no próprio computador." );
                         send( notice );
                     }
                     whole = true;
                     pause( 400 );
                     continue;
-                }
-                if( grabbed != !wasLocked || failures > 0 )
-                {
-                    whole = true; // the other screen: all of it again
                 }
                 failures = 0;
 

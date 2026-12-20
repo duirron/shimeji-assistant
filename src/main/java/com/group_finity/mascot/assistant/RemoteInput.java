@@ -252,11 +252,6 @@ final class RemoteInput
         input.input.mi.dy = new LONG( y );
         input.input.mi.mouseData = new DWORD( data & 0xFFFFFFFFL );
         input.input.mi.dwFlags = new DWORD( flags );
-        if( LockedScreen.inUse( ) )
-        {
-            LockedScreen.input( 0, x, y, data, flags ); // the password screen
-            return;
-        }
         User32.INSTANCE.SendInput( new DWORD( 1 ), new WinUser.INPUT[ ] { input }, input.size( ) );
     }
 
@@ -268,11 +263,6 @@ final class RemoteInput
         input.input.ki.wVk = new WORD( virtualKey );
         input.input.ki.wScan = new WORD( scan );
         input.input.ki.dwFlags = new DWORD( flags );
-        if( LockedScreen.inUse( ) )
-        {
-            LockedScreen.input( 1, virtualKey, scan, 0, flags );
-            return;
-        }
         User32.INSTANCE.SendInput( new DWORD( 1 ), new WinUser.INPUT[ ] { input }, input.size( ) );
     }
 }
