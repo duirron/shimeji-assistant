@@ -68,7 +68,7 @@ public final class Assistant
             "conversa", "vibrar", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** Actions that take a few seconds: never run on the Swing thread. */
-    private static final Set<String> SLOW = Set.of( "clima", "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "bloqueio_ficar", "bloqueio_sair", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
+    private static final Set<String> SLOW = Set.of( "clima", "agenda", "reuniao", "servidor", "builds", "email_novo", "email_ler", "seguranca", "tela_travada_sim", "tela_travada_nao", "remoto_abrir", "claude_tela", "claude_clique", "claude_texto", "claude_tecla" );
 
     /** What the shimeji does while it gives each answer (pictures in img/Aizen/gestos). "" = goes on with what it is doing. */
     private static final Map<String, String> GESTURES = Map.ofEntries(
@@ -1063,16 +1063,19 @@ public final class Assistant
                          ? "Computador travado." : "Não consegui travar o computador." );
         }
 
-        if( Platform.isWindows( ) && LockScreen.isAvailable( ) )
+        if( Platform.isWindows( ) && LockedScreen.isAvailable( ) )
         {
-            // Only asked here: Windows asks for the administrator, and somebody has to be in front of it
-            add( "bloqueio_ficar", "fica na tela de bloqueio do Windows",
-                 List.of( "fica na tela de bloqueio", "aparece na tela de bloqueio", "quero você na tela de bloqueio" ),
-                 args -> args.from( ) == null ? LockScreen.install( ) : "Isso só pedindo no próprio computador." );
+            // Only asked here: Windows asks for the administrator, and somebody has to be in front of it.
+            // The "no" ones first: "não deixa acessar com a tela travada" also has the "yes" words
+            add( "tela_travada_nao", "não deixa o acesso remoto ver a tela travada",
+                 List.of( "não deixa acessar com a tela travada", "desliga o acesso com a tela travada", "tira o acesso com a tela travada",
+                          "sai da tela de bloqueio" ),
+                 args -> args.from( ) == null ? LockedScreen.remove( ) : "Isso só pedindo no próprio computador." );
 
-            add( "bloqueio_sair", "sai da tela de bloqueio do Windows",
-                 List.of( "sai da tela de bloqueio", "não aparece mais na tela de bloqueio" ),
-                 args -> args.from( ) == null ? LockScreen.remove( ) : "Isso só pedindo no próprio computador." );
+            add( "tela_travada_sim", "deixa o acesso remoto ver e usar a tela travada (como o AnyDesk)",
+                 List.of( "deixa acessar com a tela travada", "acesso remoto com a tela travada", "liga o acesso com a tela travada",
+                          "quero acessar com a tela travada" ),
+                 args -> args.from( ) == null ? LockedScreen.install( ) : "Isso só pedindo no próprio computador." );
         }
 
         add( "status", "diz se o computador está ligado, em uso ou travado",

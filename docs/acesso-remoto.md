@@ -68,9 +68,23 @@ Com a tela do outro computador aberta:
 - O que a pessoa que está no outro computador copia não é enviado: só o que você copia pela tela.
 - Os arquivos passam pelo seu servidor e são apagados de lá quando chegam. No computador ficam 2 dias em Downloads\Aizen\copiados.
 
+### Com o computador travado
+
+Como no AnyDesk: com o computador travado (Windows+L), quem acessa vê a tela de senha e digita a senha nela. Para ligar, peça **no próprio computador**: **"deixa acessar com a tela travada"**. O Windows pede a permissão de administrador uma vez. Para desligar: **"não deixa acessar com a tela travada"**, ou em Configurações > Aplicativos, "Aizen: acesso remoto com a tela travada".
+
+A tela de senha é do sistema, e o Aizen é um programa comum. Por isso isso é feito por um serviço pequeno e separado (`integrations/telatravada`):
+
+- Ele não desenha nada e não usa internet. Com o computador travado, ele só copia a imagem da tela de senha e repassa o mouse e o teclado. Quem fala com ele é o Aizen, que continua cuidando da conexão cifrada.
+- Só atende com o computador **travado**: nunca nos pedidos de administrador (UAC) nem na área de trabalho, e se fecha assim que o computador é destravado.
+- Só o Aizen de quem está logado naquele computador consegue falar com ele, nunca pela rede.
+- Depois de ligar o computador, antes de alguém entrar, não funciona: o Aizen só abre depois que alguém entra no Windows.
+- Fica em `C:\Program Files\Aizen`, onde só um administrador altera. As atualizações automáticas não mexem nele: para trocar pela versão nova, peça de novo "deixa acessar com a tela travada". Se algo der errado, o motivo está em `C:\Program Files\Aizen\telatravada.log`.
+- Ao ligar, ele tira o antigo "Aizen na tela de bloqueio", se estiver instalado, e devolve a tela do relógio do Windows.
+
 ### O que ele não faz
 
-- **Ctrl+Alt+Del, tela de bloqueio e pedidos de administrador (UAC).** O Windows só mostra essas telas para um serviço instalado com permissão de administrador, e o Aizen é um programa comum. Se o computador for travado, só dá para destravar nele.
+- **Ctrl+Alt+Del e pedidos de administrador (UAC).** O Windows só mostra essas telas para quem está no computador.
+- **A tela travada**, só se você ligar (veja abaixo). Sem isso, com o computador travado, só dá para destravar nele.
 - **Janelas abertas como administrador** aparecem, mas o Windows não deixa clicar nem digitar nelas.
 - Som.
 - Vídeo de verdade (H.264): a imagem vai em pedaços JPEG só do que mudou. Funciona bem para trabalhar, mas vídeo em tela cheia gasta mais internet que no RustDesk.

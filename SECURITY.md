@@ -21,7 +21,7 @@ Só a versão mais nova do branch `master` recebe correções. O projeto é mant
 - Na tela remota, quem está do outro lado pode ser limitado a só ver, sem arquivos nem área de transferência. A tela preta, o bloqueio de teclado e mouse e o travar ao sair são opcionais, e Esc três vezes devolve o computador a quem está nele.
 - Um computador novo só entra com a senha e o código do autenticador, ou com a aprovação no painel.
 - O painel tem senha própria, verificação em 2 etapas e bloqueio por endereço.
-- O acesso remoto vem desligado, e o Aizen avisa quem está vendo.
+- O acesso remoto vem desligado, e o Aizen avisa quem está vendo. Ver a tela **travada** é outra permissão, que pede o administrador do Windows; o serviço que faz isso só atende o Aizen de quem está logado e só com o computador travado.
 - As atualizações são assinadas (Ed25519). A chave privada fica só no computador de quem publica.
 - Outro computador só pode pedir ações de uma lista fixa (`servidor.permitir`).
 - A API local só aceita o próprio computador e exige um token.

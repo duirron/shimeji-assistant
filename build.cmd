@@ -15,9 +15,9 @@ if not defined JAVA21 (
 echo Using Java in %JAVA21%
 set "JAVA_HOME=%JAVA21%"
 call "%~dp0mvnw.cmd" -B clean
-rem The lock screen service only goes in the package when asked (set AIZEN_BLOQUEIO=1): it is not signed,
-rem and the antivirus of the other computers may take it for a virus
-if not errorlevel 1 if defined AIZEN_BLOQUEIO call "%~dp0integrations\bloqueio\compilar.cmd" "%~dp0target\bloqueio"
+rem The remote screen while Windows is locked: a small service, made with the C# compiler of Windows.
+rem It goes in every package but is only installed when the person asks for it (it needs the administrator)
+if not errorlevel 1 call "%~dp0integrations\telatravada\compilar.cmd" "%~dp0target\telatravada"
 if not errorlevel 1 call "%~dp0mvnw.cmd" -B package
 if errorlevel 1 (
   echo.

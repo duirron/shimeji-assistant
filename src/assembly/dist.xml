@@ -23,10 +23,10 @@
 
     <fileSets>
         <fileSet>
-            <directory>${project.build.directory}/bloqueio</directory>
-            <outputDirectory>/bloqueio</outputDirectory>
+            <directory>${project.build.directory}/telatravada</directory>
+            <outputDirectory>/telatravada</outputDirectory>
             <includes>
-                <include>AizenBloqueio.exe</include>
+                <include>AizenTelaTravada.exe</include>
             </includes>
         </fileSet>
         <fileSet>

@@ -91,18 +91,6 @@ Esc cancela a configuração. "Trava de senha ligada", no mesmo menu, liga e des
 
 A senha não fica guardada: só um hash dela (PBKDF2) vai para o `conf\settings.properties`. Ctrl+Alt+Del sempre funciona (o Windows não deixa nenhum programa bloqueá-lo), e fechar o Shimeji por ali solta tudo na hora. Para travar o computador com a segurança do Windows, use Windows+L.
 
-## Na tela de bloqueio do Windows
-
-Diga ou escreva **"fica na tela de bloqueio"**. O Windows pede a permissão de administrador uma vez, e a partir daí ele aparece na tela de senha do Windows+L e na de entrada, depois de ligar o computador. Para tirar: **"sai da tela de bloqueio"**, ou em Configurações > Aplicativos, "Aizen na tela de bloqueio".
-
-Nessa tela só entra programa do sistema, então isso é feito por um serviço separado (`integrations/bloqueio`), e não pelo Aizen, que tem internet, microfone e acesso remoto:
-
-- Ele só desenha e pode ser pego com o mouse: arraste, jogue ou clique para ele pular. Não usa internet nem teclado (o campo da senha continua com o foco) e não mostra avisos lá.
-- O Windows não deixa nada aparecer por cima da tela do relógio. Por isso a instalação liga a opção do próprio Windows que pula essa tela (`NoLockScreen`), e o Windows+L abre direto na da senha. Ao remover, a tela do relógio volta.
-- Só vai no pacote montado com `AIZEN_BLOQUEIO=1`, porque não tem assinatura digital e o antivírus pode acusar um alarme falso.
-- Fica em `C:\Program Files\Aizen`, onde só um administrador altera. As atualizações automáticas não mexem nele: para trocar pela versão nova, peça de novo "fica na tela de bloqueio".
-- Se algo der errado, o motivo está em `C:\Program Files\Aizen\bloqueio.log`.
-
 ## Instalar, abrir com o Windows e trocar de personagem
 
 O `Shimeji-ee.bat`, na pasta do projeto, faz tudo:
