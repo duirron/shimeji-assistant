@@ -139,6 +139,16 @@ public class Mascot
     /** Moves longer than this in one step are jumps (respawn, teleport): not smoothed. */
     private static final int MAX_SMOOTHED_STEP = 256;
 
+    /**
+     * How far the picture is moved sideways so that it does not show on the monitor next to his,
+     * now and at the start of the last logic step (see besideSeam).
+     */
+    private int seamShift = 0;
+    private int seamShiftFrom = 0;
+
+    /** How fast the picture slides to the other side of the line between two monitors, per step. */
+    private static final int SEAM_STEP = 16;
+
     private MascotEnvironment environment = new MascotEnvironment( this );
 
     private String sound = null;
@@ -980,7 +990,7 @@ public class Mascot
         {
             return target;
         }
-        final int dx = getAnchor( ).x - from.x;
+        final int dx = getAnchor( ).x + seamShift - from.x - seamShiftFrom;
         final int dy = getAnchor( ).y - from.y;
         if( Math.abs( dx ) > MAX_SMOOTHED_STEP || Math.abs( dy ) > MAX_SMOOTHED_STEP )
         {
@@ -1005,27 +1015,64 @@ public class Mascot
         final java.awt.Component component = getWindow( ).asComponent( );
         if( component.getX( ) != bounds.x || component.getY( ) != bounds.y )
         {
-            getWindow( ).moveTo( bounds );
+            component.setLocation( bounds.x, bounds.y );
         }
     }
 
     /**
-     * On a wall the picture goes a little past it. At the edge of the screen that is not seen,
-     * but between two monitors it showed on the other one: there it is cut at the wall.
+     * On a wall the picture goes a little past the anchor. At the edge of the screen that is not seen,
+     * but between two monitors it showed on the other one: there the whole picture stays on his side.
+     * Says how far it has to move (0: nowhere near another monitor).
      */
-    private Rectangle wallClip( )
+    private int besideSeam( )
     {
-        if( isDragging( ) || environment == null )
+        if( isDragging( ) || environment == null || getImage( ) == null )
         {
-            return null;
+            return 0;
         }
         final com.group_finity.mascot.environment.Area work = environment.getWorkArea( );
         final Point at = getAnchor( );
-        if( !work.getLeftBorder( ).isOn( at ) && !work.getRightBorder( ).isOn( at ) )
+        final int left = at.x - getImage( ).getCenter( ).x + getImage( ).getDrawnLeft( );
+        final int right = at.x - getImage( ).getCenter( ).x + getImage( ).getDrawnRight( );
+        if( right > work.getRight( ) && at.x <= work.getRight( ) && isMonitorBeside( work, true ) )
         {
-            return null;
+            return work.getRight( ) - right;
         }
-        return new Rectangle( work.getLeft( ), -100000, work.getRight( ) - work.getLeft( ) + 1, 200000 );
+        if( left < work.getLeft( ) && at.x >= work.getLeft( ) && isMonitorBeside( work, false ) )
+        {
+            return work.getLeft( ) - left;
+        }
+        return 0;
+    }
+
+    private boolean isMonitorBeside( final com.group_finity.mascot.environment.Area work, final boolean onTheRight )
+    {
+        for( final com.group_finity.mascot.environment.Area other : environment.getComplexScreen( ).getAreas( ) )
+        {
+            // A taskbar on the side may be between the two areas
+            final int gap = onTheRight ? other.getLeft( ) - work.getRight( ) : work.getLeft( ) - other.getRight( );
+            if( gap >= 0 && gap <= 100 && getAnchor( ).y >= other.getTop( ) && getAnchor( ).y - getImage( ).getSize( ).height <= other.getBottom( ) )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Once per step: going from one monitor to the other he slides over, instead of jumping. */
+    private void updateSeamShift( )
+    {
+        final int wanted = besideSeam( );
+        final Point from = renderFrom;
+        final boolean jumped = from == null || Math.abs( getAnchor( ).x - from.x ) > MAX_SMOOTHED_STEP;
+        seamShiftFrom = seamShift;
+        seamShift = isDragging( ) || jumped ? wanted
+                  : seamShift + Math.max( -SEAM_STEP, Math.min( SEAM_STEP, wanted - seamShift ) );
+        if( Math.abs( wanted - seamShiftFrom ) <= 4 && getAnchor( ).x == ( from == null ? getAnchor( ).x : from.x ) )
+        {
+            // Climbing, each drawing is a pixel or two wider or narrower: the new one is right from the start
+            seamShiftFrom = seamShift;
+        }
     }
 
     public void apply( )
@@ -1046,11 +1093,11 @@ public class Mascot
             {
                 // Start of a step: the new pose, drawn where the step starts (renderBounds at 0);
                 // the frames until the next step carry it to the new anchor
+                updateSeamShift( );
                 final Rectangle bounds = renderBounds( 0f );
 
                 // Set Images
                 getWindow().setImage(getImage().getImage());
-                getWindow().setClip( wallClip( ) );
 
                 // Display
                 if (!getWindow().asComponent().isVisible())
@@ -1178,7 +1225,7 @@ public class Mascot
         {
             // Central area of the window find the image coordinates and ground coordinates. The centre has already been adjusted for scaling
             final int top = getAnchor( ).y - getImage( ).getCenter( ).y;
-            final int left = getAnchor( ).x - getImage( ).getCenter( ).x;
+            final int left = getAnchor( ).x - getImage( ).getCenter( ).x + seamShift;
 
             final Rectangle result = new Rectangle( left, top, getImage( ).getSize( ).width, getImage( ).getSize( ).height );
 
