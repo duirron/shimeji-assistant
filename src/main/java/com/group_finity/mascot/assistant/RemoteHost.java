@@ -510,9 +510,14 @@ final class RemoteHost
                     whole = true;
                     wakeUp( );
                 }
-                case "m" -> move( current, message );
+                case "m" ->
+                {
+                    unblock( );
+                    move( current, message );
+                }
                 case "b" ->
                 {
+                    unblock( );
                     move( current, message );
                     mayCopy( ); // "Copiar" in a menu
                     input.button( message.get( "b" ).getAsInt( ), message.get( "d" ).getAsBoolean( ) );
@@ -520,11 +525,13 @@ final class RemoteHost
                 }
                 case "w" ->
                 {
+                    unblock( );
                     input.wheel( message.get( "x" ).getAsInt( ), message.get( "y" ).getAsInt( ) );
                     wakeUp( );
                 }
                 case "k" ->
                 {
+                    unblock( );
                     final String name = message.get( "c" ).getAsString( );
                     if( name.equals( "KeyC" ) || name.equals( "KeyX" ) )
                     {
@@ -535,6 +542,7 @@ final class RemoteHost
                 }
                 case "c" ->
                 {
+                    unblock( );
                     final List<String> keys = new ArrayList<>( );
                     for( final JsonElement key : message.getAsJsonArray( "k" ) )
                     {
@@ -545,6 +553,7 @@ final class RemoteHost
                 }
                 case "x" ->
                 {
+                    unblock( );
                     input.type( message.get( "s" ).getAsString( ) );
                     wakeUp( );
                 }
@@ -737,6 +746,35 @@ final class RemoteHost
             }
             send( answer );
         }, CLIPBOARD );
+    }
+
+    /** When the mouse or a key last checked for a window run as administrator in front. */
+    private long checkedAdmin;
+    private String adminTold;
+
+    /** Mouse and keyboard from far away do not go into a window run as administrator: it is taken out of the front. */
+    private void unblock( )
+    {
+        final long now = System.nanoTime( );
+        if( now - checkedAdmin < TimeUnit.MILLISECONDS.toNanos( 400 ) )
+        {
+            return;
+        }
+        checkedAdmin = now;
+        final String title = RemoteInput.leaveAdminWindow( );
+        if( title == null )
+        {
+            return;
+        }
+        log.log( Level.INFO, "Remote screen: the window in front ran as administrator, focus moved to the taskbar" );
+        if( !title.equals( adminTold ) )
+        {
+            adminTold = title;
+            final JsonObject told = message( "recado" );
+            told.addProperty( "s", "Uma janela de administrador estava na frente" + ( title.isBlank( ) ? "" : " (" + title + ")" )
+                    + ". Ela não aceita mouse nem teclado de longe: tirei ela da frente (ela continua aberta)." );
+            send( told );
+        }
     }
 
     private void move( final ScreenGrabber.Monitor current, final JsonObject message )

@@ -71,7 +71,7 @@ Com a tela do outro computador aberta:
 ### O que ele não faz
 
 - **Ctrl+Alt+Del, tela de bloqueio e pedidos de administrador (UAC).** O Windows só mostra essas telas para quem está no computador. Se o computador for travado, só dá para destravar nele.
-- **Janelas abertas como administrador** aparecem, mas o Windows não deixa clicar nem digitar nelas.
+- **Janelas abertas como administrador** aparecem, mas o Windows não deixa clicar nem digitar nelas, e enquanto uma delas está na frente ele joga fora todo o mouse e o teclado que vêm de longe. Por isso, quando você mexe e uma janela dessas está na frente, o Aizen tira ela da frente (como o Windows+D duas vezes: ela continua aberta, no mesmo lugar) e avisa.
 - Som.
 - Vídeo de verdade (H.264): a imagem vai em pedaços JPEG só do que mudou. Funciona bem para trabalhar, mas vídeo em tela cheia gasta mais internet que no RustDesk.
 

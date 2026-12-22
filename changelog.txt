@@ -1,5 +1,6 @@
 === Unreleased ===
 
+- Fixed: on the remote screen nothing could be clicked while a window run as administrator was in front there (Windows throws away the mouse and keyboard sent by normal programs then). The Aizen now takes that window out of the front, without closing it, and says so.
 - Removed: the Aizen on the Windows lock screen (the AizenBloqueio service). Nothing of the Aizen runs on the lock screen any more.
 - Fixed: on the wall between two monitors half of the Aizen was cut off, and a line one pixel wide showed on the other monitor. Now all of him stays on his side of the line.
 - Docs: new page "Segurança do servidor" (docs/seguranca-do-servidor.md), linked from the README and SECURITY.md: the steps every hub must have (long passwords, two step check, Cloudflare Tunnel and Turnstile, firewall that also closes the ports Docker publishes, SSH by key only, Coolify behind Cloudflare Access and refused by IP, Coolify API closed, updates, backup on the server), with checks to run from outside.

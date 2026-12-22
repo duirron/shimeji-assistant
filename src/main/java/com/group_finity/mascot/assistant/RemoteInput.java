@@ -39,6 +39,116 @@ final class RemoteInput
         boolean LockWorkStation( );
 
         int GetClipboardSequenceNumber( );
+
+        void SwitchToThisWindow( Pointer window, boolean altTab );
+    }
+
+    /** What jna-platform does not have, with plain pointers. */
+    interface Process extends StdCallLibrary
+    {
+        Process KERNEL = Native.load( "kernel32", Process.class, W32APIOptions.DEFAULT_OPTIONS );
+        Process ADVAPI = Native.load( "advapi32", Process.class, W32APIOptions.DEFAULT_OPTIONS );
+
+        Pointer OpenProcess( int access, boolean inherit, int pid );
+
+        boolean CloseHandle( Pointer handle );
+
+        Pointer GetCurrentProcess( );
+
+        boolean OpenProcessToken( Pointer process, int access, com.sun.jna.ptr.PointerByReference token );
+
+        boolean GetTokenInformation( Pointer token, int what, Pointer into, int size, com.sun.jna.ptr.IntByReference needed );
+    }
+
+    private static final int QUERY_LIMITED = 0x1000;
+    private static final int TOKEN_QUERY = 0x0008;
+    private static final int TOKEN_ELEVATION = 20;
+
+    /** Whether the process is run as administrator. Not even allowed to look: it is above this one too. */
+    private static boolean isAdmin( final Pointer process )
+    {
+        final com.sun.jna.ptr.PointerByReference token = new com.sun.jna.ptr.PointerByReference( );
+        if( !Process.ADVAPI.OpenProcessToken( process, TOKEN_QUERY, token ) )
+        {
+            return true;
+        }
+        try
+        {
+            final com.sun.jna.Memory answer = new com.sun.jna.Memory( 4 );
+            final boolean known = Process.ADVAPI.GetTokenInformation( token.getValue( ), TOKEN_ELEVATION, answer, 4, new com.sun.jna.ptr.IntByReference( ) );
+            return !known || answer.getInt( 0 ) != 0;
+        }
+        finally
+        {
+            Process.KERNEL.CloseHandle( token.getValue( ) );
+        }
+    }
+
+    private static final boolean SELF_ADMIN = isAdmin( Process.KERNEL.GetCurrentProcess( ) );
+
+    /**
+     * A window run as administrator in front takes no mouse or keyboard from a normal program, and
+     * Windows throws away all that is sent while it is there. The focus goes to the taskbar instead.
+     * When Windows does not let this program choose the window in front (it was put there by another
+     * one), the taskbar shows the desktop and then the windows again, as Windows+D twice: the window
+     * stays open and where it was, only no longer in front.
+     *
+     * @return the title of the window that was in front, or null if there was none such
+     */
+    static String leaveAdminWindow( )
+    {
+        if( SELF_ADMIN )
+        {
+            return null;
+        }
+        final com.sun.jna.platform.win32.WinDef.HWND front = User32.INSTANCE.GetForegroundWindow( );
+        if( front == null )
+        {
+            return null;
+        }
+        final com.sun.jna.ptr.IntByReference pid = new com.sun.jna.ptr.IntByReference( );
+        User32.INSTANCE.GetWindowThreadProcessId( front, pid );
+        if( pid.getValue( ) == 0 || pid.getValue( ) == ProcessHandle.current( ).pid( ) )
+        {
+            return null;
+        }
+        final Pointer process = Process.KERNEL.OpenProcess( QUERY_LIMITED, false, pid.getValue( ) );
+        if( process == null )
+        {
+            return null; // gone, or a part of Windows itself
+        }
+        try
+        {
+            if( !isAdmin( process ) )
+            {
+                return null;
+            }
+        }
+        finally
+        {
+            Process.KERNEL.CloseHandle( process );
+        }
+        final char[ ] text = new char[ 200 ];
+        final int length = User32.INSTANCE.GetWindowText( front, text, text.length );
+        final com.sun.jna.platform.win32.WinDef.HWND bar = User32.INSTANCE.FindWindow( "Shell_TrayWnd", null );
+        if( bar == null )
+        {
+            return null;
+        }
+        User32.INSTANCE.SetForegroundWindow( bar );
+        if( front.equals( User32.INSTANCE.GetForegroundWindow( ) ) )
+        {
+            showDesktop( bar );
+            if( !front.equals( User32.INSTANCE.GetForegroundWindow( ) ) )
+            {
+                showDesktop( bar ); // the windows back
+                if( front.equals( User32.INSTANCE.GetForegroundWindow( ) ) )
+                {
+                    showDesktop( bar ); // it came back in front: the desktop stays
+                }
+            }
+        }
+        return new String( text, 0, Math.max( 0, length ) );
     }
 
     @Structure.FieldOrder( { "cbSize", "flags", "hCursor", "ptScreenPos" } )
@@ -217,6 +327,20 @@ final class RemoteInput
         for( final int button : List.copyOf( buttonsDown ) )
         {
             button( button, false );
+        }
+    }
+
+    /** What the taskbar does with Windows+D. */
+    private static void showDesktop( final com.sun.jna.platform.win32.WinDef.HWND bar )
+    {
+        User32.INSTANCE.PostMessage( bar, 0x0111, new com.sun.jna.platform.win32.WinDef.WPARAM( 407 ), new com.sun.jna.platform.win32.WinDef.LPARAM( 0 ) );
+        try
+        {
+            Thread.sleep( 600 );
+        }
+        catch( final InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
         }
     }
 
