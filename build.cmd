@@ -42,17 +42,8 @@ set "STAGE=target\instalador"
 if exist "%STAGE%" rmdir /s /q "%STAGE%"
 robocopy "%BUILT%" "%STAGE%\Shimeji-ee" /E /NFL /NDL /NJH /NJS /NP /XF *.log *.lck >nul
 if errorlevel 8 exit /b 1
-rem The Java runtime: Eclipse Temurin 21 JRE for 64-bit Windows, downloaded once from Adoptium
-rem (checked against its SHA-256) and kept in %LOCALAPPDATA%\Shimeji-ee-build
 echo Getting the Java runtime for the installer...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $cache = Join-Path $env:LOCALAPPDATA 'Shimeji-ee-build'; New-Item -ItemType Directory -Force $cache | Out-Null;" ^
-  "$info = (Invoke-RestMethod 'https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse')[0].binary.package;" ^
-  "$zip = Join-Path $cache $info.name;" ^
-  "if (-not (Test-Path $zip)) { Write-Host ('Downloading ' + $info.name); Invoke-WebRequest $info.link -OutFile ($zip + '.part'); Move-Item ($zip + '.part') $zip };" ^
-  "if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $info.checksum.ToUpper()) { Remove-Item $zip; throw 'Java download does not match its SHA-256' };" ^
-  "$tmp = Join-Path $cache 'unzip'; if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }; Expand-Archive $zip $tmp;" ^
-  "Move-Item (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName '%STAGE%\Shimeji-ee\runtime'; Remove-Item -Recurse -Force $tmp"
+powershell -NoProfile -ExecutionPolicy Bypass -File "integrations\instalador\java.ps1" "%STAGE%\Shimeji-ee\runtime"
 if errorlevel 1 (
   echo Could not get the Java runtime.
   exit /b 1
