@@ -1,6 +1,6 @@
 === Unreleased ===
 
-- New: "Baixar o Aizen" in the panel: whoever is signed in downloads the installer (Aizen.exe) from anywhere. It is made and sent, signed, with publicar.cmd "what is new" instalador.
+- New: "Baixar o Aizen" in the panel: whoever is signed in downloads the installer (Aizen.exe) from anywhere. publicar.cmd makes it and sends it, signed, with every version.
 - Fixed: on the remote screen nothing could be clicked while a window run as administrator was in front there (Windows throws away the mouse and keyboard sent by normal programs then). The Aizen now takes that window out of the front, without closing it, and says so.
 - Removed: the Aizen on the Windows lock screen (the AizenBloqueio service). Nothing of the Aizen runs on the lock screen any more.
 - Fixed: on the wall between two monitors half of the Aizen was cut off, and a line one pixel wide showed on the other monitor. Now all of him stays on his side of the line.

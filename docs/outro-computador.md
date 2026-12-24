@@ -42,15 +42,15 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 
 ### Baixar pelo painel
 
-Para ter o instalador sempre à mão, rode, no computador que tem a chave de publicação:
+Cada versão publicada leva junto o instalador. No computador que tem a chave de publicação:
 
 ```
-publicar.cmd "novidades" instalador
+publicar.cmd "novidades"
 ```
 
 Ele publica a versão e manda também o `Aizen.exe` para o servidor. Daí em diante, entre no painel de qualquer lugar e clique em **Baixar o Aizen**. Só baixa quem entrou no painel (senha e código do autenticador). O servidor só aceita o instalador assinado pela sua chave.
 
-Não precisa repetir isso a cada versão: depois de conectar ao servidor, o Aizen instalado se atualiza sozinho.
+O instalador do painel é sempre o da última versão. Depois de conectar ao servidor, o Aizen instalado se atualiza sozinho.
 
 ## 3. Instalar no outro computador
 
