@@ -299,6 +299,10 @@ async function load() {
   $('versao').textContent = all.versao
     ? `Publicada em ${when(all.versao.publicada)}${all.versao.notas ? `: ${all.versao.notas}` : ''}. Os Aizens instalam sozinhos.`
     : 'Nenhuma versão publicada. No computador onde o Aizen é feito, rode publicar.cmd.';
+  $('baixar').hidden = !all.instalador;
+  $('instalador').textContent = all.instalador
+    ? `Instalador para Windows no botão "Baixar o Aizen" (${size(all.instalador.tamanho)}). Se o Windows bloquear, clique em Mais informações e em Executar assim mesmo.`
+    : 'O instalador para baixar aqui ainda não foi enviado. No computador onde o Aizen é feito, rode publicar.cmd "novidades" instalador.';
   const chosen = $('destino').value;
   $('destino').replaceChildren(...all.computadores.filter((c) => !c.desativado).map((c) => element('option', { value: c.nome }, c.ligado ? c.nome : `${c.nome} (desligado)`)));
   if ([...$('destino').options].some((o) => o.value === chosen)) $('destino').value = chosen;

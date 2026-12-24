@@ -40,9 +40,21 @@ Ele cria **`target\Aizen.exe`**, um arquivo só, com uns 84 MB, e também `targe
 - O zip já traz o Java dentro, então lá não precisa instalar Java.
 - Também traz **o endereço do seu servidor**, copiado do seu computador. Ele **não** leva a senha nem a chave de acesso: sem a senha e a sua aprovação, ninguém entra no servidor com ele.
 
+### Baixar pelo painel
+
+Para ter o instalador sempre à mão, rode, no computador que tem a chave de publicação:
+
+```
+publicar.cmd "novidades" instalador
+```
+
+Ele publica a versão e manda também o `Aizen.exe` para o servidor. Daí em diante, entre no painel de qualquer lugar e clique em **Baixar o Aizen**. Só baixa quem entrou no painel (senha e código do autenticador). O servidor só aceita o instalador assinado pela sua chave.
+
+Não precisa repetir isso a cada versão: depois de conectar ao servidor, o Aizen instalado se atualiza sozinho.
+
 ## 3. Instalar no outro computador
 
-1. Mande o **`Aizen.exe`** (Google Drive, pendrive... O WhatsApp e o Gmail costumam bloquear .exe; nesse caso, mande o zip).
+1. Baixe o **`Aizen.exe`** pelo painel, ou mande o arquivo (Google Drive, pendrive... O WhatsApp e o Gmail costumam bloquear .exe; nesse caso, mande o zip).
 2. Dois cliques no `Aizen.exe`. Ele se abre sozinho, instala e abre o Aizen.
    - Como o .exe não tem assinatura digital, o Windows mostra "O Windows protegeu o computador". Clique em **Mais informações > Executar assim mesmo**.
    - Com o zip: botão direito > **Extrair tudo** e dois cliques em **Instalar.cmd**.

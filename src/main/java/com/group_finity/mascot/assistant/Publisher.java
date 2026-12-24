@@ -28,6 +28,7 @@ import com.sun.jna.platform.win32.Crypt32Util;
  * <pre>
  * java -cp Shimeji-ee.jar ...Publisher chave FILE...       makes the key pair; writes the public key to the files
  * java -cp Shimeji-ee.jar ...Publisher publicar ZIP NOTES  signs and sends
+ * java -cp Shimeji-ee.jar ...Publisher instalador EXE      signs and sends Aizen.exe, for the panel's download
  * </pre>
  *
  * The private key stays in the user's folder, protected by Windows (only this account on
@@ -58,9 +59,10 @@ public final class Publisher
             System.out.println( "Chave criada em " + keyFile );
             return;
         }
-        if( args.length < 2 || !args[ 0 ].equals( "publicar" ) )
+        final boolean installer = args.length >= 2 && args[ 0 ].equals( "instalador" );
+        if( args.length < 2 || !installer && !args[ 0 ].equals( "publicar" ) )
         {
-            fail( "Uso: publicar ZIP [NOTAS]" );
+            fail( "Uso: publicar ZIP [NOTAS] ou instalador EXE" );
         }
         if( !Files.exists( keyFile ) )
         {
@@ -78,17 +80,22 @@ public final class Publisher
                                          .generatePrivate( new PKCS8EncodedKeySpec( Crypt32Util.cryptUnprotectData( Files.readAllBytes( keyFile ) ) ) );
         final Signature signature = Signature.getInstance( "Ed25519" );
         signature.initSign( key );
-        signature.update( Updater.payload( number, sha256 ).getBytes( StandardCharsets.US_ASCII ) );
-        System.out.println( "Enviando a versão " + number + " para " + url + "..." );
+        // The Aizens only install what is signed as an update: the installer has its own name in the signature
+        signature.update( ( installer ? "aizen-installer\n" + number + "\n" + sha256 : Updater.payload( number, sha256 ) ).getBytes( StandardCharsets.US_ASCII ) );
+        System.out.println( "Enviando " + ( installer ? "o instalador da versão " : "a versão " ) + number + " para " + url + "..." );
         final HttpResponse<String> response = HttpClient.newBuilder( ).version( HttpClient.Version.HTTP_1_1 ).build( ).send(
-                ServerLink.request( URI.create( url + "/versao" ) ).timeout( Duration.ofMinutes( 20 ) )
-                           .header( "Content-Type", "application/zip" ).header( "X-Versao", number ).header( "X-Sha256", sha256 )
+                ServerLink.request( URI.create( url + ( installer ? "/instalador" : "/versao" ) ) ).timeout( Duration.ofMinutes( 20 ) )
+                           .header( "Content-Type", installer ? "application/octet-stream" : "application/zip" ).header( "X-Versao", number ).header( "X-Sha256", sha256 )
                            .header( "X-Assinatura", Base64.getEncoder( ).encodeToString( signature.sign( ) ) )
                            .header( "X-Notas", URLEncoder.encode( args.length > 2 ? args[ 2 ] : "", StandardCharsets.UTF_8 ).replace( "+", "%20" ) )
                            .POST( HttpRequest.BodyPublishers.ofFile( zip ) ).build( ), HttpResponse.BodyHandlers.ofString( ) );
         if( response.statusCode( ) == 404 )
         {
             fail( "O servidor ainda não tem a central de atualização: suba o hub novo no Coolify." );
+        }
+        if( response.statusCode( ) == 413 )
+        {
+            fail( "O arquivo passou do limite de envio (100 MB atrás da Cloudflare)." );
         }
         String reply = "HTTP " + response.statusCode( );
         try
@@ -103,7 +110,7 @@ public final class Publisher
         {
             fail( reply );
         }
-        System.out.println( reply + " Os Aizens ligados se atualizam em menos de um minuto." );
+        System.out.println( reply + ( installer ? " O painel já tem o instalador para baixar." : " Os Aizens ligados se atualizam em menos de um minuto." ) );
     }
 
     private static void fail( final String message )

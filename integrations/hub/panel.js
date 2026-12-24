@@ -220,6 +220,17 @@ exports.mount = (app, {
     files.download(file, res);
   });
 
+  // The installer, to put the Aizen on a new computer: only for whoever is signed in here
+  app.get('/painel/aizen', (req, res) => {
+    const current = session(req);
+    const file = current && !current.segredo && releases.installer.file();
+    if (!file) return res.redirect(303, '/painel');
+    secure(res).set('X-Content-Type-Options', 'nosniff');
+    res.download(file, 'Aizen.exe', { cacheControl: false }, (error) => {
+      if (error && !res.headersSent) res.redirect(303, '/painel');
+    });
+  });
+
   app.post('/painel/api/arquivo/apagar', requirePanel, express.json({ limit: '2kb' }), (req, res) => res.json({ ok: files.remove(req.body?.id) }));
 
   app.post('/painel/sair', requirePanel, (req, res) => {
@@ -231,6 +242,7 @@ exports.mount = (app, {
   app.get('/painel/api/tudo', requirePanel, (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const version = releases.current();
+    const installer = releases.installer.current();
     res.json({
       computadores: [...devices].filter(([, known]) => known.keyHash || known.disabled).map(([nome, known]) => ({
         nome, ligado: isOnline(nome), desativado: Boolean(known.disabled), mac: known.mac || '', versao: known.version || '',
@@ -243,6 +255,7 @@ exports.mount = (app, {
       builds: builds().slice(0, 15),
       coolify: coolifyReady,
       versao: version && { numero: version.numero, notas: version.notas, publicada: version.publicada },
+      instalador: installer && { numero: installer.numero, tamanho: installer.tamanho },
       backup: backup(),
       arquivos: files.list(),
       seguranca: { bloqueados: guard.list(), reservas: totp.spareLeft() },
